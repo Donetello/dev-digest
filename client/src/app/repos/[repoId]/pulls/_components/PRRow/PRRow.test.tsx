@@ -1,6 +1,6 @@
 /**
- * PRRow — the Cost cell shows the cost of the PR's latest review (same run as the
- * score ring). Unknown/never-reviewed → an em-dash.
+ * PRRow — the Cost cell shows the total cost of all agent runs of the PR.
+ * Unknown/never-reviewed → an em-dash.
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
@@ -44,9 +44,9 @@ function renderRow(p: PrMeta) {
 }
 
 describe("PRRow — Cost cell", () => {
-  it("shows the latest review's cost with a tooltip", () => {
+  it("shows the PR's total run cost with a tooltip", () => {
     renderRow(pr({ cost_usd: 0.014 }));
-    expect(screen.getByText("$0.014")).toHaveAttribute("title", "Cost of this review");
+    expect(screen.getByText("$0.014")).toHaveAttribute("title", "Total cost of all agent runs on this PR");
   });
 
   it("shows an em-dash when the cost is unknown", () => {

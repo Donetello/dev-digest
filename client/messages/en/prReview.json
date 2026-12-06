@@ -96,7 +96,7 @@
       "cost": "Cost",
       "updated": "Updated"
     },
-    "costTitle": "Cost of this review",
+    "costTitle": "Total cost of all agent runs on this PR",
     "filesCount": "{count} files",
     "errorTitle": "Couldn’t load pull requests",
     "errorBody": "The engine returned an error.",

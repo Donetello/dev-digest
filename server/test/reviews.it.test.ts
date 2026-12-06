@@ -217,7 +217,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await app.close();
   });
 
-  it('PR list: cost_usd is the cost of the run behind the LATEST review (same run as score)', async () => {
+  it('PR list: cost_usd is the TOTAL cost of all agent runs of the PR', async () => {
     const app = await buildApp({
       config: config(),
       db: pg.handle.db,
@@ -234,7 +234,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       return list.find((p: { id: string }) => p.id === pr.id).cost_usd;
     };
 
-    // never reviewed → null
+    // no runs → null
     expect(await listCost()).toBeNull();
 
     const agent = (
@@ -251,15 +251,21 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await pg.handle.db.update(t.agentRuns).set({ costUsd: 0.5 }).where(eq(t.agentRuns.id, first!.id));
     expect(await listCost()).toBe(0.5);
 
-    // 2nd review → the list switches to the NEW run's cost (not a sum with the first)
+    // 2nd review → the list shows the SUM of both runs
     await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } });
     const runs = await waitForPrRuns(pg.handle.db, pr.id, { expected: 2 });
     const second = runs.find((r) => r.id !== first!.id)!;
     expect(second.costUsd).toBeGreaterThan(0);
-    expect(await listCost()).toBe(second.costUsd);
+    expect(await listCost()).toBeCloseTo(0.5 + second.costUsd!, 10);
 
-    // a review not linked to a run (reviews.run_id has no FK) → null, not an error
+    // the total comes from agent_runs, so a review not linked to a run does not change it
     await pg.handle.db.update(t.reviews).set({ runId: null }).where(eq(t.reviews.prId, pr.id));
+    expect(await listCost()).toBeCloseTo(0.5 + second.costUsd!, 10);
+
+    // a run without a known cost adds nothing; no priced run at all → null
+    await pg.handle.db.update(t.agentRuns).set({ costUsd: null }).where(eq(t.agentRuns.id, second.id));
+    expect(await listCost()).toBe(0.5);
+    await pg.handle.db.update(t.agentRuns).set({ costUsd: null }).where(eq(t.agentRuns.id, first!.id));
     expect(await listCost()).toBeNull();
 
     await app.close();

@@ -131,18 +131,19 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
       }
     }
 
-    // Cost (USD) of the run behind each PR's latest review. Same run as `score`, so the two
-    // columns always describe the same review. `reviews.run_id` has no FK: a null/dangling id → null.
-    const costByRun = new Map<string, number | null>();
-    const runIds = [...latestReviewByPr.values()]
-      .map((rv) => rv.runId)
-      .filter((id): id is string => !!id);
-    if (runIds.length > 0) {
+    // Total cost (USD) of ALL agent runs of each PR (every agent, every re-run) — what the PR has
+    // cost so far, unlike `score`, which describes the latest review only. Runs without a known
+    // cost (failed/cancelled/pre-cost) add nothing; a PR with no priced run at all → null ("—").
+    const totalCostByPr = new Map<string, number>();
+    if (prIds.length > 0) {
       const runRows = await container.db
-        .select({ id: t.agentRuns.id, costUsd: t.agentRuns.costUsd })
+        .select({ prId: t.agentRuns.prId, costUsd: t.agentRuns.costUsd })
         .from(t.agentRuns)
-        .where(inArray(t.agentRuns.id, runIds));
-      for (const run of runRows) costByRun.set(run.id, run.costUsd);
+        .where(inArray(t.agentRuns.prId, prIds));
+      for (const run of runRows) {
+        if (run.prId === null || run.costUsd === null) continue;
+        totalCostByPr.set(run.prId, (totalCostByPr.get(run.prId) ?? 0) + run.costUsd);
+      }
     }
 
     const now = Date.now();
@@ -169,7 +170,7 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
         opened_at: r.openedAt?.toISOString() ?? null,
         updated_at: r.updatedAt?.toISOString() ?? null,
         score: review ? review.score : null,
-        cost_usd: review?.runId ? (costByRun.get(review.runId) ?? null) : null,
+        cost_usd: totalCostByPr.get(r.id) ?? null,
       };
     });
   });

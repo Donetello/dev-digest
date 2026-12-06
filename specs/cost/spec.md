@@ -5,7 +5,7 @@
 План виконання: [plan.md](plan.md)
 
 ## 1. Мета
-Показати, **скільки коштує рев'ю**: у списку PR (вартість останнього рев'ю), у запусках агентів на сторінці PR (вартість конкретного запуску біля часу) і в панелі запуску (Run Trace) у ряду Duration / Tokens / Cost / Findings.
+Показати, **скільки коштує рев'ю**: у списку PR (сумарна вартість усіх запусків агентів по PR), у запусках агентів на сторінці PR (вартість конкретного запуску біля часу) і в панелі запуску (Run Trace) у ряду Duration / Tokens / Cost / Findings.
 
 ## 2. Що вже є (виявлено в коді)
 - `reviewer-core` рахує `costUsd` на кожен LLM-виклик і **підсумовує** його для запуску (`reviewer-core/src/review/run.ts`; `null`, якщо хоч один виклик без ціни). Для OpenRouter береться `usage.cost` з API, інакше оцінка `PriceBook` / статична таблиця `adapters/llm/pricing.ts`; невідома модель → `null`.
@@ -14,7 +14,7 @@
 ## 3. Екрани і місця показу (звірено з макетом)
 | # | Екран у макеті | Де в коді | Що саме (за макетом) |
 |---|---|---|---|
-| 1 | «Pull Requests · Run Review + auto-status + Cost» | `client/…/pulls/` (`COLUMN_KEYS`, `GRID`, `PRRow`) | Колонка **Cost** одразу **після Status**, перед Updated; заголовок «Cost»; комірка — `CostBadge`; значення = вартість **останнього рев'ю** (підказка «Cost of this review») |
+| 1 | «Pull Requests · Run Review + auto-status + Cost» | `client/…/pulls/` (`COLUMN_KEYS`, `GRID`, `PRRow`) | Колонка **Cost** одразу **після Status**, перед Updated; заголовок «Cost»; комірка — `CostBadge`; значення = **сума вартості всіх запусків агентів** по PR (підказка «Total cost of all agent runs on this PR») |
 | 2a | «PR Detail · Agent runs» — Timeline | `…/[number]/_components/RunHistory/RunHistory.tsx` | У правому стовпчику під часом запуску: `{tokens_in} tok · {cost}` (mono, tabular, дрібний `secondary`); лише для запусків без помилки |
 | 2b | «PR Detail · Agent runs» — Review Runs (акордеон) | `…/ReviewRunAccordion/ReviewRunAccordion.tsx` | У заголовку між score і часом: `CostBadge` вартості цього рев'ю |
 | 3 | «Run Trace · completed» (панель, напр. General Reviewer) | `…/RunTraceDrawer/_components/TraceBody/TraceBody.tsx` | Ряд статів: **DURATION · TOKENS · COST · FINDINGS** (Cost між Tokens і Findings) |
@@ -30,7 +30,7 @@
 - `RunStats.cost_usd: number | null | undefined` (`.nullish()` — **старі трейси в `run_traces` не мають поля й мусять парситись**).
 - `PrMeta.cost_usd: number | null | undefined` (`.nullish()`, список PR).
 
-**FR-3. Список PR.** `GET /repos/:id/pulls` повертає `cost_usd` = `agent_runs.cost_usd` запуску **останнього рев'ю** PR. «Останнє рев'ю» — як для `score`: найновіший рядок `reviews` з `kind='review'`; запуск = `reviews.run_id` → `agent_runs.id`. Так Score і Cost в одному рядку описують **той самий запуск**. Немає рев'ю / `run_id` порожній / вартість невідома → `null`.
+**FR-3. Список PR.** `GET /repos/:id/pulls` повертає `cost_usd` = **сума `agent_runs.cost_usd` усіх запусків PR** (`agent_runs.pr_id`; усі агенти й повторні запуски). Запуски без відомої вартості нічого не додають; жодного запуску з вартістю → `null`. Score і далі описує лише останнє рев'ю. _(Змінено 2026-12-06 за відгуком ментора: раніше — вартість запуску останнього рев'ю.)_
 
 **FR-4. Таймлайн (2a).** `listRunsForPull` віддає `cost_usd`; `RunHistory` показує рядок `{tokens_in} tok · {cost}` для запусків `done`. «tok» = `tokens_in` (так у макеті). Невідома вартість → «—».
 
