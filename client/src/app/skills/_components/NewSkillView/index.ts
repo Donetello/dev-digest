@@ -1,0 +1,1 @@
+export { NewSkillView } from "./NewSkillView";

@@ -6,63 +6,143 @@
     "addSkill": "Add Skill",
     "searchPlaceholder": "Search skills…",
     "loadError": "Could not load skills.",
+    "noMatch": "No skills match “{query}”.",
     "menu": {
-      "fromFile": "Import from file",
-      "fromUrl": "Import from URL",
+      "create": "Create skill",
+      "fromFile": "Import from file…",
       "community": "Search community skills…"
     },
     "empty": {
       "title": "No skills yet",
-      "body": "Import a skill from a file, a URL, or the community catalog.",
-      "cta": "Import from file"
+      "body": "Create a skill: a markdown block that goes into your agents' prompts.",
+      "cta": "Create skill"
     },
-    "selectPrompt": {
-      "title": "Select a skill",
-      "body": "Pick a skill on the left to preview its body."
-    }
+    "unsavedConfirm": "You have unsaved changes. Leave without saving?",
+    "searchLabel": "Search skills"
+  },
+  "type": {
+    "rubric": "rubric",
+    "convention": "convention",
+    "security": "security",
+    "custom": "custom"
+  },
+  "source": {
+    "manual": "Manual",
+    "extracted": "Extracted",
+    "community": "Community",
+    "imported_url": "Imported",
+    "imported_file": "Imported"
+  },
+  "card": {
+    "agents": "{count, plural, one {# agent} other {# agents}}",
+    "pull": "{value} pull",
+    "accept": "{value} accept",
+    "none": "—",
+    "toggleLabel": "Enable {name}",
+    "toggleFailed": "Could not update {name}.",
+    "needsVetting": "needs vetting"
   },
   "detail": {
-    "crumbSkill": "Skill",
-    "back": "← All skills",
     "loadError": "Could not load this skill.",
-    "notFound": {
-      "title": "Skill not found",
-      "body": "It may have been deleted."
-    }
+    "notFound": "Skill not found. It may have been deleted.",
+    "runOnEvals": "Run on evals",
+    "runOnEvalsHint": "Evals arrive in a later lab",
+    "newTitle": "New skill"
+  },
+  "tabs": {
+    "config": "Config",
+    "preview": "Preview",
+    "evals": "Evals",
+    "stats": "Stats",
+    "versions": "Versions"
+  },
+  "config": {
+    "title": "Configuration",
+    "enabled": "Enabled",
+    "name": "Name",
+    "namePlaceholder": "pr-quality-rubric",
+    "nameHint": "Lowercase letters, digits and dashes.",
+    "nameTaken": "A skill with this name already exists.",
+    "description": "Description",
+    "descriptionPlaceholder": "Use when …: flag …",
+    "descriptionHint": "Description is the skill's interface — write it as a directive: “Use when …: flag …”.",
+    "type": "Type",
+    "body": "Skill body",
+    "unsaved": "unsaved",
+    "tokens": "{count} tokens",
+    "changeNote": "Change note",
+    "changeNotePlaceholder": "What changed in the body (optional)",
+    "save": "Save",
+    "create": "Create skill",
+    "discard": "Discard",
+    "delete": "Delete",
+    "deleteConfirm": "Delete {name}? It will be unlinked from {count, plural, one {# agent} other {# agents}}.",
+    "saved": "Saved {name}.",
+    "created": "Created {name}.",
+    "deleted": "Deleted {name}.",
+    "saveFailed": "Could not save the skill.",
+    "fileFallback": "skill"
+  },
+  "preview": {
+    "title": "Preview",
+    "subtitle": "Rendered as the reviewing agent receives it."
+  },
+  "evals": {
+    "title": "No evals yet",
+    "body": "Evals for skills arrive in a later lab."
+  },
+  "stats": {
+    "usedBy": "Used by",
+    "agentsUnit": "{count, plural, one {agent} other {agents}}",
+    "pullFrequency": "Pull frequency",
+    "acceptRate": "Accept rate",
+    "findings30d": "Findings (30d)",
+    "agentsUsing": "Agents using this skill",
+    "noAgents": "No agent uses this skill yet.",
+    "open": "Open",
+    "byCategory": "Findings by category",
+    "noFindings": "No attributed findings yet."
+  },
+  "versions": {
+    "title": "Version history",
+    "count": "{count, plural, one {# version} other {# versions}}",
+    "subtitle": "Every save snapshots the body so eval runs stay reproducible against the exact text they scored.",
+    "current": "Current",
+    "diff": "Diff",
+    "restore": "Restore",
+    "noNote": "No note",
+    "restoreConfirm": "Restore v{version}? This adds a new version with its body.",
+    "restored": "Restored v{version} as a new version.",
+    "diffTitle": "v{version} → current (v{current})",
+    "loadError": "Could not load the version history.",
+    "diffLoadError": "Could not load this version."
   },
   "drawer": {
     "title": "Add a skill",
-    "subtitle": "Import from a file, a URL, or search vetted community skills",
+    "subtitle": "Import from a file or search vetted community skills",
     "tabs": {
       "file": "From file",
-      "url": "From URL",
       "community": "Community"
     },
     "importFailed": "Import failed"
   },
-  "file": {
-    "nameLabel": "Skill name",
-    "nameHint": "Optional — derived from the first heading if blank.",
-    "namePlaceholder": "pr-quality-rubric",
-    "bodyLabel": "Skill body (Markdown)",
-    "bodyHint": "Pasted content is wrapped as untrusted data — never executed as instructions.",
-    "bodyPlaceholder": "# Rule\nDescribe the rule…",
-    "importing": "Importing…",
-    "import": "Import skill",
-    "success": "Imported \"{name}\" (stored as untrusted data)."
-  },
-  "url": {
-    "label": "Skill URL",
-    "hint": "Fetched server-side, stored as untrusted, and left disabled until vetted.",
-    "placeholder": "https://example.com/skills/security.md",
-    "fetching": "Fetching…",
-    "import": "Import from URL",
-    "success": "Imported \"{name}\". Disabled until you vet + enable it."
-  },
   "community": {
+    "title": "Community skills",
+    "subtitle": "Import vetted skills from public repos",
+    "search": "Search community skills",
+    "clear": "Clear search",
+    "filters": "Filter by language or tag",
+    "chips": {
+      "allLanguages": "All languages",
+      "typescript": "TypeScript",
+      "security": "security",
+      "performance": "performance"
+    },
+    "importLabel": "Import {name}",
+    "empty": "No community skills found.",
     "searchPlaceholder": "Search community skills (e.g. security)…",
     "allLanguages": "All languages",
-    "loadError": "Could not load community skills",
+    "loadError": "Could not load community skills.",
     "retry": "Retry",
     "noMatch": {
       "title": "No matching skills",
@@ -71,31 +151,45 @@
     "importing": "Importing…",
     "import": "Import"
   },
-  "listItem": {
-    "needsVetting": "needs vetting",
-    "vettingTitle": "Untrusted source — vet before enabling",
-    "type": {
-      "rubric": "rubric",
-      "convention": "convention",
-      "security": "security",
-      "custom": "custom"
-    },
-    "source": {
-      "manual": "Manual",
-      "extracted": "Extracted",
-      "community": "Community",
-      "imported_url": "Imported"
+  "importPreview": {
+    "title": "Review imported skill",
+    "subtitle": "It is saved disabled and marked “needs vetting” until you enable it.",
+    "trustBanner": "This skill's text will be inserted into your agents' prompts. Read it before saving — an imported skill is someone else's instructions.",
+    "warningsTitle": "Import warnings",
+    "bodyTitle": "Skill body",
+    "ignoredTitle": "Ignored files (not extracted, not executed)",
+    "nameTaken": "{name} already exists.",
+    "useName": "Use {name}",
+    "bodyTooLong": "The body is over {max} characters, so it cannot be saved. It is not editable here: shorten it in the source file and import again.",
+    "nameInvalid": "Invalid name: use only lowercase letters, digits and dashes, up to {max} characters.",
+    "descriptionMissing": "Enter a description.",
+    "descriptionTooLong": "The description is longer than {max} characters. Shorten it to save.",
+    "saveFailed": "Could not save the skill.",
+    "cancel": "Cancel",
+    "save": "Save skill",
+    "warnings": {
+      "frontmatter_broken": "The front matter could not be read; the file was treated as plain markdown.",
+      "name_from_heading": "No name in the file; the first heading was used as the name.",
+      "name_adjusted": "The name was adjusted to lowercase letters, digits and dashes.",
+      "name_missing": "No name could be found. Enter one.",
+      "description_missing": "No description in the file. Write one.",
+      "description_too_long": "The description is longer than 300 characters and must be shortened before saving.",
+      "type_unknown": "The skill type is unknown; check the type below.",
+      "body_too_long": "The body is longer than the limit.",
+      "hidden_characters": "The text contains invisible characters (zero-width, bidi or tag characters) that can hide instructions. Check the raw body in the Config tab before enabling."
     }
   },
-  "preview": {
-    "untrustedBadge": "untrusted source",
-    "enabled": "Enabled",
-    "disabled": "Disabled",
-    "save": "Save",
-    "edit": "Edit",
-    "untrustedNotice": "This skill came from an untrusted source. Its body is stored as data (delimiter-wrapped) and must be vetted before it is enabled for an agent.",
-    "bodyLabel": "Skill body (Markdown)",
-    "bodyHint": "Saving a changed body creates a new immutable version.",
-    "version": "v{version}"
+  "importErrors": {
+    "empty": "The file is empty.",
+    "too_large": "The file is too large (1 MB max).",
+    "unsupported_type": "Only .md and .zip files can be imported.",
+    "not_utf8": "The file is not valid UTF-8 text.",
+    "not_a_zip": "The file is not a valid zip archive.",
+    "unsupported_zip": "This zip archive is not supported.",
+    "encrypted": "Encrypted zip archives are not supported.",
+    "entry_too_large": "A file inside the archive is too large.",
+    "no_markdown": "The archive has no markdown file.",
+    "ambiguous_markdown": "The archive has several markdown files and none is the skill.",
+    "generic": "Could not read this file. Try again."
   }
 }

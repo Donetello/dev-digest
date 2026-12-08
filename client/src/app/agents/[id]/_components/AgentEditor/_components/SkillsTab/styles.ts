@@ -1,0 +1,46 @@
+import type { CSSProperties } from "react";
+
+/** Styles shared by SkillsTab and its rows. */
+export const s = {
+  wrap: { maxWidth: 760 } satisfies CSSProperties,
+  header: { display: "flex", alignItems: "baseline", gap: 12, marginBottom: 14 } satisfies CSSProperties,
+  h2: { fontSize: 18, fontWeight: 700 } satisfies CSSProperties,
+  count: { fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
+  list: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+  } satisfies CSSProperties,
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    padding: "8px 10px",
+    borderRadius: 8,
+    border: "1px solid var(--border)",
+    background: "var(--bg-elevated)",
+  } satisfies CSSProperties,
+  grip: { cursor: "grab", color: "var(--text-muted)", userSelect: "none", letterSpacing: -2 } satisfies CSSProperties,
+  name: { fontFamily: "var(--font-mono)", fontSize: 13 } satisfies CSSProperties,
+  muted: { opacity: 0.55 } satisfies CSSProperties,
+  note: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  push: { marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 } satisfies CSSProperties,
+  switchLabel: { display: "inline-flex" } satisfies CSSProperties,
+  hint: { fontSize: 12.5, color: "var(--text-muted)", marginTop: 10, lineHeight: 1.5 } satisfies CSSProperties,
+  tokens: { fontSize: 12.5, color: "var(--text-secondary)", marginTop: 4 } satisfies CSSProperties,
+  empty: { fontSize: 13, color: "var(--text-muted)", padding: "10px 0" } satisfies CSSProperties,
+  section: { marginTop: 28 } satisfies CSSProperties,
+  h3: { fontSize: 14, fontWeight: 600, marginBottom: 10 } satisfies CSSProperties,
+  filter: { display: "block", marginBottom: 10 } satisfies CSSProperties,
+  visuallyHidden: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    overflow: "hidden",
+    clip: "rect(0 0 0 0)",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+} as const;

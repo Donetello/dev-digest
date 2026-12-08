@@ -1,0 +1,51 @@
+import type { CSSProperties } from "react";
+
+/** Co-located styles for the import preview modal. */
+export const s = {
+  body: { display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
+  banner: {
+    display: "flex",
+    gap: 10,
+    padding: "10px 12px",
+    borderRadius: 8,
+    border: "1px solid var(--warn, var(--border-strong))",
+    background: "var(--bg-surface)",
+    fontSize: 13,
+    color: "var(--text-primary)",
+  } satisfies CSSProperties,
+  section: { display: "flex", flexDirection: "column", gap: 6 } satisfies CSSProperties,
+  heading: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  list: { margin: 0, paddingLeft: 20, fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
+  input: {
+    width: "100%",
+    padding: "10px 12px",
+    borderRadius: 7,
+    border: "1px solid var(--border-strong)",
+    background: "var(--bg-elevated)",
+    color: "var(--text-primary)",
+    fontSize: 13.5,
+  } satisfies CSSProperties,
+  useName: {
+    marginLeft: 8,
+    padding: "1px 8px",
+    borderRadius: 5,
+    border: "1px solid var(--border-strong)",
+    background: "var(--bg-elevated)",
+    color: "var(--text-primary)",
+    fontSize: 12,
+    cursor: "pointer",
+  } satisfies CSSProperties,
+  bodyHead: { display: "flex", alignItems: "center", gap: 8, fontSize: 12 } satisfies CSSProperties,
+  tokens: { marginLeft: "auto", color: "var(--text-secondary)" } satisfies CSSProperties,
+  over: { color: "var(--crit)" } satisfies CSSProperties,
+  preview: {
+    maxHeight: 280,
+    overflowY: "auto",
+    padding: "12px 14px",
+    borderRadius: 8,
+    border: "1px solid var(--border)",
+    background: "var(--bg-elevated)",
+    fontSize: 13,
+  } satisfies CSSProperties,
+  footer: { display: "flex", gap: 8, justifyContent: "flex-end" } satisfies CSSProperties,
+} as const;

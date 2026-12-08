@@ -1,0 +1,38 @@
+import type React from "react";
+
+export const s = {
+  card: { padding: 12, marginBottom: 8, borderRadius: 8, cursor: "pointer", border: "1px solid var(--border)", background: "var(--bg-elevated)" },
+  cardSelected: { border: "1px solid var(--border-strong)", background: "var(--bg-hover)" },
+  cardDisabled: { opacity: 0.5 },
+  head: { display: "flex", alignItems: "center", gap: 10 },
+  name: {
+    flex: 1,
+    minWidth: 0,
+    padding: 0,
+    border: 0,
+    background: "none",
+    color: "inherit",
+    textAlign: "left",
+    cursor: "pointer",
+    fontSize: 13.5,
+    fontWeight: 600,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  switchLabel: { display: "inline-flex" },
+  visuallyHidden: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    overflow: "hidden",
+    clip: "rect(0 0 0 0)",
+    whiteSpace: "nowrap",
+  },
+  description: { fontSize: 12.5, color: "var(--text-muted)", margin: "8px 0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  meta: { display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--text-muted)" },
+  source: { display: "inline-flex", alignItems: "center", gap: 4 },
+  vetting: { padding: "1px 6px", borderRadius: 4, fontSize: 11, fontWeight: 600, color: "var(--warn)", background: "var(--warn-bg)" },
+  usage: { display: "flex", gap: 10, marginTop: 10, paddingTop: 8, borderTop: "1px solid var(--border)", fontSize: 11.5, color: "var(--text-muted)" },
+  accept: { color: "var(--ok)" },
+} satisfies Record<string, React.CSSProperties>;
