@@ -15,10 +15,12 @@ on:
     branches: [main]
     paths:
       - 'server/**'
+      - 'reviewer-core/**'
       - '.github/workflows/server-integration.yml'
   pull_request:
     paths:
       - 'server/**'
+      - 'reviewer-core/**'
       - '.github/workflows/server-integration.yml'
 
 permissions:
@@ -62,4 +64,8 @@ jobs:
       # script. The `.it.test` filter selects exactly the 12 DB-backed files.
       # vitest's config gives these a 120s timeout for container spin-up; no API
       # keys needed — LLM/git are mocked.
+      # REQUIRE_DOCKER makes a missing Docker daemon fail the job instead of
+      # skipping every integration test and reporting green.
       - run: pnpm exec vitest run .it.test
+        env:
+          REQUIRE_DOCKER: '1'

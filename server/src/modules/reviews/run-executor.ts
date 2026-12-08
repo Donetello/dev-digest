@@ -1,4 +1,4 @@
-import type { Container } from '../../platform/container.js';
+import type { Container } from '../../container.js';
 import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
@@ -6,7 +6,7 @@ import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
-import { taskLine } from './helpers.js';
+import { activeSkills, formatSkillBlock, skillLoadSummary, taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
@@ -84,17 +84,20 @@ export class ReviewRunExecutor {
             grounding: '0/0 passed',
             error: msg,
           })
-          .catch(() => undefined);
+          .catch((err: unknown) => logger?.warn({ err, runId }, 'could not persist the failed run status'));
         await this.repo
           .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed'))
-          .catch(() => undefined);
+          .catch((err: unknown) => logger?.warn({ err, runId }, 'could not persist the failed run trace'));
         this.container.runBus.complete(runId);
+        this.container.runBus.settle(runId);
       }
     };
 
     let diff: UnifiedDiff;
     try {
-      diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
+      diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo, (reason) =>
+        runLog.info(`Using the persisted PR file patches instead of a local git diff (${reason})`),
+      ), {
         kind: 'tool',
       });
     } catch (err) {
@@ -130,8 +133,26 @@ export class ReviewRunExecutor {
           { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
           `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
         );
+      } finally {
+        // This run's runner has returned; the cancel flag has no reader left.
+        this.container.runBus.settle(runId);
       }
     }
+  }
+
+  /**
+   * Resolve the agent's skills into prompt blocks and log what was loaded
+   * (names, what was skipped and why, approximate tokens added).
+   */
+  private async loadSkillBlocks(agentId: string, runLog: RunLogger): Promise<string[]> {
+    const links = await this.agents.linkedSkills(agentId);
+    const active = activeSkills(links);
+    const blocks = active.map((l) => formatSkillBlock(l.skill));
+    const tokens = blocks.length ? this.container.tokenizer.count(blocks.join('\n\n')) : 0;
+    const { message, skipped } = skillLoadSummary(links, tokens);
+    if (links.length === 0) runLog.info(message);
+    else runLog.info(message, { skills: active.map((l) => l.skill.name), skipped, tokens });
+    return blocks;
   }
 
   /** Execute a single agent's review against a PR, streaming progress. */
@@ -183,6 +204,9 @@ export class ReviewRunExecutor {
 
       const task = taskLine(pull) + rankNote;
 
+      // Skills: enabled links of this agent, in link order, one block each.
+      const skillBlocks = await this.loadSkillBlocks(agent.id, runLog);
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -200,6 +224,8 @@ export class ReviewRunExecutor {
         ...(callersDigest ? { callers: callersDigest } : {}),
         // T3 — repo skeleton, same omit-when-empty contract.
         ...(repoMap ? { repoMap } : {}),
+        // Linked skills (trusted-ish, curated in the Skills page). Omitted when none.
+        ...(skillBlocks.length > 0 ? { skills: skillBlocks } : {}),
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
@@ -210,28 +236,13 @@ export class ReviewRunExecutor {
           if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
         },
       });
+      // The engine only checks for cancellation BEFORE each LLM call. A cancel
+      // that lands while the (last) call is in flight must still win: persist
+      // nothing and take the cancelled path below.
+      if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
       const { tokensIn, tokensOut, costUsd, grounding } = outcome;
 
       const keptFindings = outcome.review.findings;
-
-      // ---- Persist review + findings ----------------------------------------
-      const review = await this.repo.insertReview({
-        workspaceId,
-        prId: pull.id,
-        agentId: agent.id,
-        runId,
-        kind: 'review',
-        verdict: outcome.review.verdict,
-        summary: outcome.review.summary,
-        score: outcome.review.score,
-        model: agent.model,
-      });
-      const findingRows = await this.repo.insertFindings(review.id, keptFindings);
-      runLog.result(`Persisted review ${review.id} with ${findingRows.length} finding(s)`);
-
-      // Mark the commit this review ran against so the PR list can tell
-      // reviewed / needs-review (head moved) / stale apart.
-      await this.repo.markReviewed(pull.id, pull.headSha);
 
       const durationMs = Date.now() - start;
 
@@ -239,19 +250,43 @@ export class ReviewRunExecutor {
       // the timeline colors on, NOT the model's self-reported verdict.
       const blockers = countBlockers(keptFindings, agent.ciFailOn);
 
-      // ---- Observability: agent_runs + ONE run_traces document --------------
-      await this.repo.completeAgentRun(runId, {
-        status: 'done',
-        durationMs,
-        tokensIn,
-        tokensOut,
-        costUsd,
-        findingsCount: findingRows.length,
-        grounding,
-        score: outcome.review.score,
-        blockers,
-        error: null,
+      // ---- Persist review + findings + run status: ONE transaction ----------
+      // The run row is moved to 'done' inside the same transaction and only if
+      // it is still 'running'. If the user cancelled meanwhile, that update
+      // matches nothing → we throw → the review and findings roll back, so a
+      // cancelled run can never leave a review behind (and vice versa).
+      const { review, findingRows } = await this.repo.transaction(async (tx) => {
+        const review = await tx.insertReview({
+          workspaceId,
+          prId: pull.id,
+          agentId: agent.id,
+          runId,
+          kind: 'review',
+          verdict: outcome.review.verdict,
+          summary: outcome.review.summary,
+          score: outcome.review.score,
+          model: agent.model,
+        });
+        const findingRows = await tx.insertFindings(review.id, keptFindings);
+        // Mark the commit this review ran against so the PR list can tell
+        // reviewed / needs-review (head moved) / stale apart.
+        await tx.markReviewed(pull.id, pull.headSha);
+        const completed = await tx.completeAgentRun(runId, {
+          status: 'done',
+          durationMs,
+          tokensIn,
+          tokensOut,
+          costUsd,
+          findingsCount: findingRows.length,
+          grounding,
+          score: outcome.review.score,
+          blockers,
+          error: null,
+        });
+        if (!completed) throw new RunCancelledError();
+        return { review, findingRows };
       });
+      runLog.result(`Persisted review ${review.id} with ${findingRows.length} finding(s)`);
 
       const trace: RunTrace = {
         config: {
@@ -306,10 +341,10 @@ export class ReviewRunExecutor {
           grounding: '0/0 passed',
           error: msg,
         })
-        .catch(() => undefined);
+        .catch((e: unknown) => runLog.error(`Could not persist the run status: ${(e as Error).message}`));
       await this.repo
         .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start))
-        .catch(() => undefined);
+        .catch((e: unknown) => runLog.error(`Could not persist the run trace: ${(e as Error).message}`));
       this.container.runBus.complete(runId);
       throw err;
     }

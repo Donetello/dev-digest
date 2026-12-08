@@ -1,14 +1,15 @@
-import type { Container } from '../../platform/container.js';
+import type { Container } from '../../container.js';
 import type {
   Agent,
+  AgentListItem,
   AgentSkillLink,
   AgentVersion,
-  CiFailOn,
   ModelInfo,
   Provider,
-  ReviewStrategy,
 } from '@devdigest/shared';
-import { AgentsRepository } from './repository.js';
+import { NotFoundError, ValidationError } from '../../platform/errors.js';
+import { AgentsRepository, type SkillLinkInput } from './repository.js';
+import type { CreateAgentBody, UpdateAgentBody } from './schemas.js';
 import { toAgentDto, toAgentVersionDto } from './helpers.js';
 
 /**
@@ -22,31 +23,9 @@ import { toAgentDto, toAgentVersionDto } from './helpers.js';
 // Re-exported for backwards compatibility; implementation lives in ./helpers.
 export { toAgentDto } from './helpers.js';
 
-export interface CreateAgentInput {
-  name: string;
-  description?: string;
-  provider: Provider;
-  model: string;
-  system_prompt: string;
-  output_schema?: unknown;
-  strategy?: ReviewStrategy;
-  ci_fail_on?: CiFailOn;
-  repo_intel?: boolean;
-  enabled?: boolean;
-}
-
-export interface UpdateAgentInput {
-  name?: string;
-  description?: string;
-  provider?: Provider;
-  model?: string;
-  system_prompt?: string;
-  output_schema?: unknown;
-  strategy?: ReviewStrategy;
-  ci_fail_on?: CiFailOn;
-  repo_intel?: boolean;
-  enabled?: boolean;
-}
+// The accepted payloads are declared once, as the route schemas (./schemas).
+export type CreateAgentInput = CreateAgentBody;
+export type UpdateAgentInput = UpdateAgentBody;
 
 export class AgentsService {
   private repo: AgentsRepository;
@@ -55,9 +34,12 @@ export class AgentsService {
     this.repo = new AgentsRepository(container.db);
   }
 
-  async list(workspaceId: string): Promise<Agent[]> {
-    const rows = await this.repo.list(workspaceId);
-    return rows.map(toAgentDto);
+  async list(workspaceId: string): Promise<AgentListItem[]> {
+    const [rows, counts] = await Promise.all([
+      this.repo.list(workspaceId),
+      this.repo.skillCounts(workspaceId),
+    ]);
+    return rows.map((r) => ({ ...toAgentDto(r), skill_count: counts.get(r.id) ?? 0 }));
   }
 
   async get(workspaceId: string, id: string): Promise<Agent | undefined> {
@@ -138,21 +120,33 @@ export class AgentsService {
   /** Linked skills for an agent as AgentSkillLink[] (ordered). */
   async skillLinks(agentId: string): Promise<AgentSkillLink[]> {
     const links = await this.repo.linkedSkills(agentId);
-    return links.map((l) => ({ agent_id: agentId, skill_id: l.skill.id, order: l.order }));
+    return links.map((l) => ({
+      agent_id: agentId,
+      skill_id: l.skill.id,
+      order: l.order,
+      enabled: l.enabled,
+    }));
   }
 
   /**
-   * Set / reorder the agent's linked skills. If `skillIds` is provided, replaces
-   * the whole set in that order. Returns the resulting ordered links.
+   * Replace the agent's whole skill set: order = position in `links`, each with
+   * its per-agent enabled switch. Every id must be a skill of this workspace
+   * (a foreign id would link another tenant's instructions into the prompt).
+   * Returns the resulting ordered links, or undefined when the agent is unknown.
    */
   async setSkills(
     workspaceId: string,
     agentId: string,
-    skillIds: string[],
+    links: SkillLinkInput[],
   ): Promise<AgentSkillLink[] | undefined> {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
-    await this.repo.setSkills(agentId, skillIds);
+    const ids = links.map((l) => l.skillId);
+    if (new Set(ids).size !== ids.length) throw new ValidationError('A skill is listed twice.');
+    const known = await this.repo.existingSkillIds(workspaceId, ids);
+    const unknown = ids.filter((id) => !known.has(id));
+    if (unknown.length) throw new NotFoundError('Skill not found', { skill_ids: unknown });
+    await this.repo.setSkills(agentId, links);
     return this.skillLinks(agentId);
   }
 
@@ -165,6 +159,9 @@ export class AgentsService {
   ): Promise<AgentSkillLink[] | undefined> {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
+    if (!(await this.repo.existingSkillIds(workspaceId, [skillId])).has(skillId)) {
+      throw new NotFoundError('Skill not found');
+    }
     const existing = await this.repo.linkedSkills(agentId);
     const resolvedOrder = order ?? existing.length;
     await this.repo.linkSkill(agentId, skillId, resolvedOrder);

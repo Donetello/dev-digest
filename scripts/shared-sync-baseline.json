@@ -1,0 +1,22 @@
+{
+  "adapters.ts": {
+    "server": "2850b201d0c736be",
+    "client": "fb1d05bf3ad7fa16"
+  },
+  "contracts/eval-ci.ts": {
+    "server": "81e81e89d2afc31e",
+    "client": "2569c1bfdb5bf244"
+  },
+  "contracts/knowledge.ts": {
+    "server": "be2fb2fcd28800f7",
+    "client": "28762ba1f670ec9c"
+  },
+  "contracts/productionize.ts": {
+    "server": "ee894993590482b0",
+    "client": "21f243736783da04"
+  },
+  "contracts/trace.ts": {
+    "server": "31e6bb1aa8c1ac66",
+    "client": "f25e4d27d97b0b6e"
+  }
+}

@@ -82,6 +82,16 @@ install_if_needed server
 # --- migrate + seed ----------------------------------------------------------
 log "applying migrations"
 (cd server && pnpm db:migrate)
+# Trust the database, not the exit code: a migrate that silently did nothing
+# would otherwise surface much later as HTTP 500 from the API.
+# Uses the container's own POSTGRES_USER/POSTGRES_DB; if the check itself cannot
+# run (custom credentials, external DB) it only warns.
+tables="$(docker exec "$CONTAINER" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select to_regclass('"'"'public.agent_runs'"'"') is not null"' 2>/dev/null || echo "?")"
+case "$tables" in
+  t) : ;;
+  f) echo "migrations reported success but the schema is missing (agent_runs not found)"; exit 1 ;;
+  *) log "could not verify the schema in $CONTAINER — skipping the check" ;;
+esac
 
 if [ "$RUN_SEED" -eq 1 ]; then
   log "seeding demo data"

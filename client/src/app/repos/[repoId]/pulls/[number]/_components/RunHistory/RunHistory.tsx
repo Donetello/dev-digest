@@ -175,7 +175,7 @@ export function RunHistory({
                     textUnderlineOffset: 3,
                   }}
                 >
-                  {r.agent_name ?? "Agent"}
+                  {r.agent_name ?? t("reviewRun.agentFallback")}
                 </button>{" "}
                 <span className="mono" style={{ fontSize: 12, fontWeight: 400, color: "var(--text-muted)" }}>
                   {r.provider}/{r.model}

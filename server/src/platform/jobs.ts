@@ -1,8 +1,8 @@
 import PQueue from 'p-queue';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import * as t from '../db/schema.js';
-import { withTimeout, withRetry } from './resilience.js';
+import { TimeoutError, withRetry } from './resilience.js';
 
 /**
  * JobRunner — async work (clone, PR import, indexing, polling) on a
@@ -11,27 +11,52 @@ import { withTimeout, withRetry } from './resilience.js';
  *
  * Handlers are registered by kind. enqueue() inserts a `jobs` row, schedules
  * the handler on the queue, and updates status/attempts/error as it runs.
+ *
+ * The queue lives in memory only: a row left `queued`/`running` by a process
+ * that died is never picked up again. `failInterrupted()` (called on boot)
+ * marks such rows failed.
  */
 
-export type JobHandler = (payload: unknown, ctx: { jobId: string }) => Promise<void>;
+export interface JobContext {
+  jobId: string;
+  /**
+   * Aborted when the attempt exceeds the runner's timeout. Cooperative only:
+   * a handler that does not watch the signal (or pass it on to the I/O it
+   * starts) KEEPS RUNNING after the job is marked failed — JavaScript has no
+   * way to force-stop a promise. The runner then releases the queue slot, so
+   * such a handler runs outside the concurrency limit until it returns.
+   */
+  signal: AbortSignal;
+}
+
+export type JobHandler = (payload: unknown, ctx: JobContext) => Promise<void>;
 
 export interface JobRunnerOptions {
   concurrency?: number;
   timeoutMs?: number;
   retries?: number;
+  /** Base of the exponential backoff between attempts (default 250ms). */
+  retryBaseDelayMs?: number;
 }
 
 export interface EnqueuedJob {
   id: string;
-  /** Resolves when the job finishes (or rejects if it ultimately fails). */
+  /**
+   * Resolves when the job finishes, rejects if it ultimately fails. Safe to
+   * ignore: the failure is recorded on the `jobs` row either way.
+   */
   done: Promise<void>;
 }
+
+/** Error text written to rows failed by `failInterrupted()`. */
+export const JOB_INTERRUPTED_ERROR = 'Interrupted: the server stopped before this job finished';
 
 export class JobRunner {
   private queue: PQueue;
   private handlers = new Map<string, JobHandler>();
   private timeoutMs: number;
   private retries: number;
+  private retryBaseDelayMs: number;
 
   constructor(
     private db: Db,
@@ -40,6 +65,7 @@ export class JobRunner {
     this.queue = new PQueue({ concurrency: opts.concurrency ?? 3 });
     this.timeoutMs = opts.timeoutMs ?? 120_000;
     this.retries = opts.retries ?? 2;
+    this.retryBaseDelayMs = opts.retryBaseDelayMs ?? 250;
   }
 
   register(kind: string, handler: JobHandler): void {
@@ -62,23 +88,20 @@ export class JobRunner {
         .set({ status: 'running', startedAt: new Date() })
         .where(eq(t.jobs.id, jobId));
       try {
+        let attempt = 0;
+        // Transient failures (429 / 5xx / network) are retried with backoff. A
+        // timeout is NOT retried (TimeoutError carries no status): the handler
+        // may have ignored the abort signal and still be working, and a retry
+        // would start a second copy of the same work next to it.
         await withRetry(
-          () =>
-            withTimeout(handler(payload, { jobId }), this.timeoutMs).then(async () => {
-              await this.db
-                .update(t.jobs)
-                .set({ attempts: 1 })
-                .where(eq(t.jobs.id, jobId));
-            }),
-          {
-            retries: this.retries,
-            onRetry: async (attempt) => {
-              await this.db
-                .update(t.jobs)
-                .set({ attempts: attempt })
-                .where(eq(t.jobs.id, jobId));
-            },
+          async () => {
+            attempt += 1;
+            // Recorded BEFORE the attempt so the row shows how many tries were
+            // started, whether the job then succeeds, fails or the process dies.
+            await this.db.update(t.jobs).set({ attempts: attempt }).where(eq(t.jobs.id, jobId));
+            await this.runAttempt(handler, payload, jobId);
           },
+          { retries: this.retries, baseDelayMs: this.retryBaseDelayMs },
         );
         await this.db
           .update(t.jobs)
@@ -97,7 +120,58 @@ export class JobRunner {
       }
     }) as Promise<void>;
 
+    // Callers usually drop `done` (fire-and-forget). Without a handler attached
+    // here a failed job would surface as an unhandled rejection, which Node
+    // treats as fatal. Callers that do await `done` still see the rejection.
+    done.catch(() => undefined);
+
     return { id: jobId, done };
+  }
+
+  /**
+   * One attempt under the timeout. On timeout the signal is aborted and the
+   * attempt rejects with TimeoutError right away — whether or not the handler
+   * reacted (see JobContext.signal).
+   */
+  private async runAttempt(handler: JobHandler, payload: unknown, jobId: string): Promise<void> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      if (this.timeoutMs > 0) {
+        timer = setTimeout(() => {
+          const err = new TimeoutError(this.timeoutMs);
+          controller.abort(err);
+          reject(err);
+        }, this.timeoutMs);
+      }
+    });
+    try {
+      // `race` also subscribes to the handler's promise, so a handler that
+      // rejects late (e.g. because it was aborted) is not an unhandled rejection.
+      await Promise.race([
+        Promise.resolve().then(() => handler(payload, { jobId, signal: controller.signal })),
+        timeout,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Boot-time recovery: mark every `queued`/`running` row failed. Call it
+   * before the process enqueues anything of its own — at that point all such
+   * rows belong to a process that is gone, and since the queue is in memory
+   * nothing would ever run them. Mirrors `reapStaleRunningRuns` for agent runs
+   * (fail, do not re-run); like it, assumes a single API instance per database.
+   * Returns the number of rows changed.
+   */
+  async failInterrupted(): Promise<number> {
+    const rows = await this.db
+      .update(t.jobs)
+      .set({ status: 'failed', finishedAt: new Date(), error: JOB_INTERRUPTED_ERROR })
+      .where(inArray(t.jobs.status, ['queued', 'running']))
+      .returning({ id: t.jobs.id });
+    return rows.length;
   }
 
   /** Wait for the queue to drain (useful in tests). */

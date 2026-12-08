@@ -45,4 +45,20 @@ describe("A2 Agent Editor (smoke)", () => {
     expect(screen.getByText("Configuration")).toBeInTheDocument();
     expect(screen.getByText("Save agent")).toBeInTheDocument();
   });
+
+  it("shows the other agent's values when the editor switches to another agent", () => {
+    const intl = (ui: React.ReactElement) => (
+      <NextIntlClientProvider locale="en" messages={{ agents: messages }}>
+        <ToastProvider>{ui}</ToastProvider>
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(intl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />));
+    expect(screen.getByDisplayValue("Security Reviewer")).toBeInTheDocument();
+
+    const other: Agent = { ...AGENT, id: "ag2", name: "Style Reviewer", system_prompt: "You check style." };
+    rerender(intl(<AgentEditor agent={other} tab="config" onTab={() => {}} />));
+    expect(screen.getByDisplayValue("Style Reviewer")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("You check style.")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Security Reviewer")).not.toBeInTheDocument();
+  });
 });

@@ -18,8 +18,8 @@ import {
   type Category,
 } from "@devdigest/ui";
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
-import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
-import { lineLabel } from "./helpers";
+import { lineLabel, severityColor } from "../../helpers";
+import { usePrContext } from "../../pr-context";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
 import { s } from "./styles";
 
@@ -29,20 +29,18 @@ export function FindingCard({
   defaultExpanded,
   onAction,
   pending,
-  repoFullName,
-  headSha,
 }: {
   f: FindingRecord;
   focused?: boolean;
   defaultExpanded?: boolean;
   onAction?: (action: FindingActionKind, reply?: string) => void;
   pending?: boolean;
-  repoFullName?: string | null;
-  headSha?: string | null;
 }) {
   const t = useTranslations("prReview");
+  // owner/repo + head sha — used to deep-link the finding's file:line to GitHub.
+  const { repoFullName, headSha } = usePrContext();
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
-  const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
+  const sevColor = severityColor(f.severity);
   const fileHref =
     repoFullName && headSha
       ? githubBlobUrl(repoFullName, headSha, f.file, f.start_line, f.end_line)

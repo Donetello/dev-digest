@@ -1,4 +1,4 @@
-import type { Db } from '../../db/client.js';
+import type { DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { Finding, Intent, RunSummary, RunTrace } from '@devdigest/shared';
 
@@ -23,7 +23,15 @@ import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
 
 export class ReviewRepository {
-  constructor(private db: Db) {}
+  constructor(private db: DbOrTx) {}
+
+  /**
+   * Run `fn` with a repository bound to ONE transaction: every write made
+   * through it commits together, or — if `fn` throws — not at all.
+   */
+  transaction<T>(fn: (repo: ReviewRepository) => Promise<T>): Promise<T> {
+    return this.db.transaction((tx) => fn(new ReviewRepository(tx)));
+  }
 
   // ---- PR lookup (workspace-scoped) --------------------------------------
 
@@ -170,7 +178,8 @@ export class ReviewRepository {
       /** Failure reason (status='failed') / cancellation note. Null clears it. */
       error?: string | null;
     },
-  ): Promise<void> {
+    /** false = nothing updated: the run had already left 'running' (e.g. the user cancelled it). */
+  ): Promise<boolean> {
     return runRepo.completeAgentRun(this.db, runId, values);
   }
 

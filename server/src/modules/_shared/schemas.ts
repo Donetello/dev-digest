@@ -10,3 +10,10 @@ import { z } from 'zod';
  */
 export const IdParams = z.object({ id: z.string().uuid() });
 export type IdParams = z.infer<typeof IdParams>;
+
+/** `/:id/versions/:version` — a uuid owner and a positive version number. */
+export const VersionParams = z.object({
+  id: z.string().uuid(),
+  version: z.coerce.number().int().positive(),
+});
+export type VersionParams = z.infer<typeof VersionParams>;

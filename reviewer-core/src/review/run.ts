@@ -9,7 +9,7 @@ import type {
 import { Review as ReviewSchema } from '@devdigest/shared';
 import { assemblePrompt } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
-import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
+import { reconcileVerdict, reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 
 /**
  * reviewPullRequest — the review engine entry point.
@@ -30,6 +30,13 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 export const DEFAULT_MAP_THRESHOLD_LINES = 400;
 /** Default structured-output reprompt retries (matches REVIEW_MAX_RETRIES). */
 export const DEFAULT_REVIEW_MAX_RETRIES = 2;
+
+/**
+ * Full-file kinds a MODEL finding may claim. `lethal_trifecta` is cross-file by
+ * nature (its three components rarely all sit on changed lines) and the security
+ * agent's prompt asks for it; the file must still be part of the diff.
+ */
+const MODEL_FULL_FILE_KINDS = ['lethal_trifecta'] as const;
 
 export type ReviewStrategy = 'auto' | 'single-pass' | 'map-reduce';
 export type ReviewMode = 'single-pass' | 'map-reduce';
@@ -194,7 +201,12 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   );
 
   // SHARED citation-grounding gate (the only post-step; not duplicated per strategy).
-  const ground = groundFindings(merged.findings, input.diff);
+  // Every finding here came from the model, so its `kind` is untrusted. Only
+  // the kind agents are actually prompted to emit keeps the full-file exemption;
+  // scanner-only kinds (secret_leak, phantom, hook) must cite a real diff line.
+  const ground = groundFindings(merged.findings, input.diff, {
+    fullFileKinds: MODEL_FULL_FILE_KINDS,
+  });
   const grounding = groundingSummary(ground);
   for (const d of ground.dropped) {
     emit('info', `grounding dropped "${d.finding.title}": ${d.reason}`);
@@ -203,9 +215,14 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
 
   // Score is derived from the findings that SURVIVED grounding (not the model's
   // self-reported number, and not the pre-grounding set) so the score, the
-  // findings list, and the deterministic event always agree.
+  // findings list, and the deterministic event always agree. The verdict is
+  // reconciled against the same surviving set for the same reason.
+  const verdict = reconcileVerdict(merged.verdict, ground.kept);
+  if (verdict !== merged.verdict) {
+    emit('info', `verdict ${merged.verdict} → ${verdict} to match the grounded findings`);
+  }
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review: { ...merged, verdict, findings: ground.kept, score: scoreFromFindings(ground.kept) },
     grounding,
     dropped: ground.dropped,
     mode,

@@ -49,6 +49,14 @@
 - **pnpm 12 ламає install (`ERR_PNPM_IGNORED_BUILDS`)** · 2026-11-22 · confirmed
   pnpm 12 вважає ігноровані build-скрипти (esbuild, protobufjs, ssh2, cpu-features) помилкою; у pnpm 10 це лише
   попередження. Рішення: `npm i -g pnpm@10`. Доказ: вивід `./scripts/dev.sh`.
+  Update 2026-12-07: pnpm 11 поводиться так само (`ERR_PNPM_IGNORED_BUILDS` наприкінці `pnpm add`), але пакети
+  встановлює до помилки — код виходу ненульовий, результат на місці.
+
+- **`pnpm add` у `server/` падає з `ERR_PNPM_UNEXPECTED_STORE`** · 2026-12-07 · confirmed
+  `server/node_modules` на цій машині зібрано pnpm 11 (store `D:\.pnpm-store\v11`), а глобальний pnpm — 10 (store `v10`);
+  `client/` зібрано десяткою, там усе гаразд. pnpm 10 відмовляється чіпати чужий store. Не перевстановлювати
+  `node_modules` під запущеним dev-сервером: спрацювало `npx -y pnpm@11 add -D …` у `server/` (lockfile лишився
+  `lockfileVersion: '9.0'`). Доказ: додавання ESLint у сесії 2026-12-07.
 - **Docker-том і `down -v`** · 2026-11-22 · confirmed
   `docker compose down -v` видаляє том `devdigest_pgdata` разом з усіма репозиторіями; для «скидання» не використовувати.
 
@@ -81,6 +89,18 @@
   Update 2026-11-23: підтверджено в `client/` (`FindingsPanel/*.ts(x)` — CRLF). На цій машині немає python (`python3` —
   заглушка Microsoft Store), тож той самий хелпер працює як `node`-скрипт: читає файл, `\r\n`→`\n`, правка з перевіркою
   «рівно один збіг», назад у `\r\n`. Нові файли після Write: `sed -i 's/\r$//; s/$/\r/'`.
+  Update 2026-12-08: Edit-інструмент правив CRLF-файли без проблем (контракти `knowledge.ts`, `check-shared-sync` зелений),
+  а саморобні скрипти шкодили: python-скрипт сабагента впав на кодуванні й обнулив `server/src/modules/skills/service.ts`,
+  інший записав cp1252-байт `0x97` (тире) у `skills-import.it.test.ts`, після чого Edit відмовляється відкривати файл. Правити
+  лише Edit/Write; після чужих правок перевіряти `new TextDecoder('utf-8', { fatal: true })` по змінених файлах.
+
+- **Edit/Write перетворюють `\uXXXX` у тексті правки на сам символ** · 2026-12-08 · confirmed
+  Регекс невидимих символів, написаний через Edit як `[​-‏…]`, у файлі опинився з реальними zero-width/bidi
+  символами (видно лише в `cat -A`); `old_string` з `﻿` не відрізняється від літерального BOM («no changes to make»).
+  Escape-текст для невидимих символів записувати скриптом, що будує `\` через `String.fromCharCode(92)`, і перевіряти
+  `grep`-ом рядок після запису. Доказ: `HIDDEN_CHARACTERS` у `server/src/modules/skills/domain.ts` (M3).
+  Сам приклад у дужках вище зіпсувався так само: там стоять реальні символи U+200B, U+200F, U+2026, а не escape-текст.
+  Виправлення: невидимі там U+200B і U+200F (у регексі) та U+FEFF (у згадці `old_string`); «…» — звичайна U+2026.
 
 ## Recurring Errors & Fixes
 
@@ -94,6 +114,10 @@
   Update 2026-11-22: підтверджено ще раз (міграція `0010` для `agent_runs.cost_usd`). `pnpm db:generate` на Windows працює
   нормально; застосування — лише через разовий скрипт з відносними імпортами, перевірка `\d agent_runs` у контейнері й
   `select count(*) from drizzle.__drizzle_migrations` (було 11 рядків після `0010`).
+  Update 2026-12-07: виправлено в коді — `server/src/db/cli-entry.ts` (`isCliEntry` через `pathToFileURL`), обхід більше не
+  потрібен. Перевірено на чистому Postgres: `pnpm db:migrate` + `pnpm db:seed` на Windows дали 40 таблиць і 11 міграцій.
+  `dev.sh` після міграцій перевіряє `to_regclass('public.agent_runs')`. Залишок: запуск через symlink/junction-шлях
+  може знову не збігтися (Node розгортає realpath лише для `import.meta.url`).
 
 ## Session Notes
 
@@ -114,3 +138,6 @@
   На `pomrok#3` Security Reviewer повернув verdict `approve`, score `0`, 0 знахідок (General/Performance — 95). Може бути
   артефакт моделі (`deepseek-v4-flash`) або відсутня валідація узгодженості verdict/score у `reviewer-core`. Наступний
   крок: повторити прогін і подивитися `raw_output` у trace; перевірити reduce-логіку в `reviewer-core/src`.
+  Update 2026-12-07: reduce-логіку перевірено — це НЕ пояснення. `scoreFromFindings([])` дає 100, тож «0 знахідок і score 0»
+  поточний код видати не може (хіба запис зроблено до детермінованого score). Додано `reconcileVerdict` (verdict узгоджується
+  зі знахідками після grounding), але саме цей випадок лишається відкритим: дивитися `raw_output` того запуску.

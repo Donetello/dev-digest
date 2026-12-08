@@ -1,7 +1,7 @@
 /**
  * ast-grep adapter — tree-sitter-backed TS/JS extractor.
  *
- * This is the AST-accurate complement to `adapters/codeindex/extract.ts`. The
+ * This is the AST-accurate complement to `platform/code-extract.ts`. The
  * regex extractor stays as the ALWAYS-available fallback; this adapter is the
  * "good path" used by the repo-intel facade (wired by T1.3).
  *
@@ -18,35 +18,21 @@
  * `parseChangedFiles` helper (which reads files diff-scoped under `root`).
  */
 import { parse, Lang, type SgNode } from '@ast-grep/napi';
-import { extname, join } from 'node:path';
+import { extname } from 'node:path';
 import { readContainedFile } from '../../platform/contained-read.js';
 
-import type { ExtractedReference, ExtractedSymbol } from '../codeindex/extract.js';
-import { MAX_SIGNATURE_CHARS, SUPPORTED_EXT } from '../../modules/repo-intel/constants.js';
+import { MAX_SIGNATURE_CHARS, SUPPORTED_EXT } from '../../platform/source-scope.js';
+import type {
+  CodeParser,
+  ParsedImport,
+  ParsedInvocationHead,
+  ParsedReference,
+  ParsedSymbol,
+} from '../../platform/ports.js';
 
-// ---------------------------------------------------------------------------
-// Public types — superset of the regex extractor's row shapes.
-// ---------------------------------------------------------------------------
-
-export interface ParsedSymbol extends ExtractedSymbol {
-  /** True when the declaration is reached through an `export` form. */
-  exported: boolean;
-  /** Declaration head trimmed to MAX_SIGNATURE_CHARS; null for kinds without one. */
-  signature: string | null;
-  /** 1-based line of the closing token of the declaration body. */
-  endLine: number;
-}
-
-export interface ParsedReference extends ExtractedReference {
-  /** Path passed in by the caller — surfaced so consumers can fan-out. */
-  refFile: string;
-}
-
-export interface ParsedImport {
-  name: string;
-  source: string;
-  isType: boolean;
-}
+// Public row types — a superset of the regex extractor's shapes. They are
+// declared with the `CodeParser` port (platform/ports.ts) and re-exported here.
+export type { ParsedImport, ParsedInvocationHead, ParsedReference, ParsedSymbol };
 
 // ---------------------------------------------------------------------------
 // Lang mapping — accepts SUPPORTED_EXT and falls back to null otherwise.
@@ -465,15 +451,6 @@ export function parseReferences(file: string, source: string): ParsedReference[]
 // parseInvocationHeads — T1.3 Phantom-API gate fuel
 // ---------------------------------------------------------------------------
 
-export interface ParsedInvocationHead {
-  /** The bare identifier being invoked (callee name, ctor name, or JSX tag). */
-  name: string;
-  /** 1-based line of the invocation. */
-  line: number;
-  /** Which AST shape produced this head. */
-  kind: 'call' | 'new' | 'jsx';
-}
-
 /**
  * Bare-identifier invocation heads only — the phantom-gate's high-precision
  * input. We DELIBERATELY skip `x.foo()` (member calls) because we can't
@@ -639,3 +616,16 @@ export async function parseChangedFiles(
 
   return { symbols, references, imports };
 }
+
+// ---------------------------------------------------------------------------
+// CodeParser port
+// ---------------------------------------------------------------------------
+
+/** The `CodeParser` port over the functions above — what the container hands to modules. */
+export const astGrepCodeParser: CodeParser = {
+  supports: (file) => langForFile(file) !== null,
+  parseSymbols,
+  parseReferences,
+  parseImports,
+  parseInvocationHeads,
+};

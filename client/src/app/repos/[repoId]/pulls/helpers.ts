@@ -19,3 +19,24 @@ export function relativeTime(iso: string | null | undefined): string {
   if (h < 24) return `${h}h`;
   return `${Math.round(h / 24)}d`;
 }
+
+/**
+ * The rows the PR list shows: keep one status (or "all"), match the search text
+ * against the title or the PR number, then order by last update ("newest" first
+ * unless `sort` is "oldest"; a PR without a date sorts as the oldest).
+ */
+export function filterAndSortPulls(
+  pulls: PrMeta[],
+  { status, query, sort }: { status: string; query: string; sort: string },
+): PrMeta[] {
+  const q = query.trim().toLowerCase();
+  return pulls
+    .filter((p) => status === "all" || p.status === status)
+    .filter((p) => !q || p.title.toLowerCase().includes(q) || String(p.number).includes(q))
+    .slice()
+    .sort((a, b) => {
+      const ta = Date.parse(a.updated_at ?? "") || 0;
+      const tb = Date.parse(b.updated_at ?? "") || 0;
+      return sort === "oldest" ? ta - tb : tb - ta;
+    });
+}

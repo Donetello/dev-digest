@@ -25,14 +25,14 @@ Fastify 5 + Drizzle + Postgres 16 (pgvector, у Docker) · Zod · vitest.
 
 ## Gotchas
 - **Міграції не застосовуються при старті сервера.** Руками: `cd server && pnpm db:migrate`.
-- **Windows:** `db:migrate` і `db:seed` мовчки нічого не роблять (перевірка `import.meta.url === file://…` не збігається), а `dev.sh` все одно пише успіх → API віддає 500. Деталі й обхід: [INSIGHTS.md](INSIGHTS.md).
+- **Windows:** `db:migrate` і `db:seed` раніше мовчки нічого не робили; виправлено 2026-12-07 (`server/src/db/cli-entry.ts`), а `dev.sh` після міграцій перевіряє, що схема існує. Історія: [INSIGHTS.md](INSIGHTS.md).
 - `docker compose down -v` видаляє том `devdigest_pgdata` разом з усіма репозиторіями — не робити для «скидання».
 - Ключі LLM/GitHub лежать у `~/.devdigest/secrets.json` або в `.env`, ніколи не в git/БД.
 - API без автентифікації, слухає тільки loopback.
 
 ## Do-not-touch
 - `server/src/db/migrations/**` — тільки генерується (див. `.claude/rules/migrations.md`).
-- `*/src/vendor/shared/**` — копії в `client` і `server`, уже розійшлися; правити лише узгоджено в обох.
+- `*/src/vendor/shared/**` — копії в `client` і `server`, уже розійшлися; правити лише узгоджено в обох. Перевірка: `node scripts/check-shared-sync.mjs` (у CI); 5 відомих розбіжностей заморожено в `scripts/shared-sync-baseline.json`.
 - `server/src/vendor/**`, `client/src/vendor/ui/**` — вендорений код.
 
 ## Далі читати

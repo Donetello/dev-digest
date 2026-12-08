@@ -1,5 +1,6 @@
 /* FindingsPanel — hide-low-confidence + j/k navigation + FindingCard list,
-   wiring the accept/dismiss action hook (A2). */
+   wiring the accept/dismiss action hook (A2). Keyboard shortcuts go to one
+   panel at a time (the active one), since a page can show several. */
 "use client";
 
 import React from "react";
@@ -8,7 +9,9 @@ import { Toggle, EmptyState } from "@devdigest/ui";
 import type { FindingRecord, Severity } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
 import { useFindingAction } from "../../../../../../../lib/hooks/reviews";
+import { isTextInput } from "@/lib/is-text-input";
 import { KEY_TO_ACTION } from "./constants";
+import { useActivePanel } from "./activePanel";
 import { countBySeverity, filterByConfidence, visibleFindings } from "./helpers";
 import { SeverityCounters } from "./SeverityCounters";
 import { s } from "./styles";
@@ -16,19 +19,16 @@ import { s } from "./styles";
 export function FindingsPanel({
   findings,
   prId,
-  repoFullName,
-  headSha,
 }: {
   findings: FindingRecord[];
   prId: string;
-  repoFullName?: string | null;
-  headSha?: string | null;
 }) {
   const t = useTranslations("prReview");
   const action = useFindingAction();
   const [hideLow, setHideLow] = React.useState(false);
   const [sevFilter, setSevFilter] = React.useState<Severity | null>(null);
   const [focusIdx, setFocusIdx] = React.useState(0);
+  const { isActive, activate } = useActivePanel();
 
   // Counters describe the list before the severity filter (but after "hide low
   // confidence"), so they always match what the list shows for that level.
@@ -43,10 +43,13 @@ export function FindingsPanel({
   React.useEffect(() => setFocusIdx(0), [sevFilter, hideLow]);
 
   // j/k navigation + a/d shortcuts on the focused finding (keyboard).
+  // The listener is page-wide, so only the ACTIVE panel reacts (see activePanel.ts)
+  // and browser chords (Ctrl+A, Cmd+D, …) are left alone.
   React.useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (!isActive) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTextInput(e.target)) return;
       if (e.key === "j") setFocusIdx((i) => Math.min(i + 1, shown.length - 1));
       else if (e.key === "k") setFocusIdx((i) => Math.max(i - 1, 0));
       else if (KEY_TO_ACTION[e.key] && shown[focusIdx]) {
@@ -55,10 +58,10 @@ export function FindingsPanel({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [shown, focusIdx, action, prId]);
+  }, [shown, focusIdx, action, prId, isActive]);
 
   return (
-    <div>
+    <div onPointerDownCapture={activate} onFocusCapture={activate}>
       <div style={s.toolbar}>
         <SeverityCounters counts={counts} active={sevFilter} onChange={setSevFilter} />
         <div style={s.toggleGroup}>
@@ -75,11 +78,9 @@ export function FindingsPanel({
             <FindingCard
               key={f.id}
               f={f}
-              focused={i === focusIdx}
+              focused={isActive && i === focusIdx}
               defaultExpanded={i === 0}
               pending={action.isPending}
-              repoFullName={repoFullName}
-              headSha={headSha}
               onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
             />
           ))

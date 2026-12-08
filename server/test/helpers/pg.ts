@@ -29,6 +29,11 @@ export async function dockerAvailable(): Promise<boolean> {
   } catch {
     dockerCache = false;
   }
+  // CI sets REQUIRE_DOCKER=1 so a missing daemon FAILS the run instead of
+  // silently skipping every integration test and reporting green.
+  if (!dockerCache && process.env.REQUIRE_DOCKER === '1') {
+    throw new Error('REQUIRE_DOCKER=1 but no Docker daemon is reachable — integration tests cannot run.');
+  }
   return dockerCache;
 }
 

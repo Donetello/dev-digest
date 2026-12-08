@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify';
-import type { Container } from '../../platform/container.js';
+import type { Container } from '../../container.js';
 
 export interface RequestContext {
   workspaceId: string;

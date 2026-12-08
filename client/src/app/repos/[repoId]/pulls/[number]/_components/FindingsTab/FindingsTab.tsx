@@ -1,67 +1,48 @@
+/* FindingsTab — the "Agent runs" tab of PR detail: live run status, the
+   run/commit timeline and one accordion per review run. Owns the run actions
+   (cancel, delete, refresh after a run settles); the view passes the data. */
 "use client";
 
 import React, { useCallback } from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Badge, Button, SectionLabel, EmptyState } from "@devdigest/ui";
+import type { ReviewRecord, RunSummary, PrCommit } from "@devdigest/shared";
+import { useCancelRun, useDeleteRun, useRefreshPrRuns } from "@/lib/hooks/reviews";
 import { RunStatus } from "../RunStatus";
 import { RunHistory } from "../RunHistory/RunHistory";
 import { ReviewRunAccordion } from "../ReviewRunAccordion";
 import { s } from "./styles";
-import type { FindingRecord, ReviewRecord, RunSummary, PrCommit } from "@devdigest/shared";
-import type { UseMutationResult } from "@tanstack/react-query";
 
 interface FindingsTabProps {
   prId: string | null;
+  /** Ids of the in-flight runs (server-sourced). */
   liveRunIds: string[];
-  reviewRunning: boolean;
-  lethalTrifecta: FindingRecord[];
+  /** Persisted reviews, newest first — one accordion each. */
   runs: ReviewRecord[];
   prRuns: RunSummary[] | undefined;
   prCommits: PrCommit[];
-  cancelMutation: UseMutationResult<any, any, string, any>;
-  /** owner/repo + head sha — used to deep-link a finding's file:line to GitHub. */
-  repoFullName?: string | null;
-  headSha?: string | null;
   onOpenTrace: (id: string) => void;
-  onDelete: (id: string) => void;
-  onRunDone: () => void;
 }
 
-export function FindingsTab({
-  prId,
-  liveRunIds,
-  reviewRunning,
-  lethalTrifecta,
-  runs,
-  prRuns,
-  prCommits,
-  cancelMutation,
-  repoFullName,
-  headSha,
-  onOpenTrace,
-  onDelete,
-  onRunDone,
-}: FindingsTabProps) {
-  const handleCancelAll = useCallback(() => {
-    liveRunIds.forEach((id) => cancelMutation.mutate(id));
-  }, [liveRunIds, cancelMutation]);
+export function FindingsTab({ prId, liveRunIds, runs, prRuns, prCommits, onOpenTrace }: FindingsTabProps) {
+  const t = useTranslations("prReview");
+  const cancel = useCancelRun();
+  const deleteRun = useDeleteRun(prId);
+  const { refreshAfterRun } = useRefreshPrRuns(prId);
+  const reviewRunning = liveRunIds.length > 0;
+  const lethalTrifecta = runs.flatMap((r) => r.findings).filter((f) => f.kind === "lethal_trifecta");
 
-  const handleOpenFirstTrace = useCallback(() => {
+  const handleCancelAll = () => {
+    liveRunIds.forEach((id) => cancel.mutate(id));
+  };
+
+  const handleOpenFirstTrace = () => {
     if (liveRunIds[0]) onOpenTrace(liveRunIds[0]);
-  }, [liveRunIds, onOpenTrace]);
+  };
 
-  const handleOpenTrace = useCallback(
-    (id: string) => {
-      onOpenTrace(id);
-    },
-    [onOpenTrace],
-  );
-
-  const handleDelete = useCallback(
-    (id: string) => {
-      onDelete(id);
-    },
-    [onDelete],
-  );
+  const handleDelete = (id: string) => {
+    if (window.confirm(t("runsTab.deleteRunConfirm"))) deleteRun.mutate(id);
+  };
 
   // Timeline → Review-runs navigation: clicking an agent name in the timeline
   // opens + scrolls to that run's accordion below. The nonce re-triggers the
@@ -79,43 +60,37 @@ export function FindingsTab({
             icon="Sparkles"
             right={
               <div style={s.cancelActions}>
-                <Button
-                  kind="danger"
-                  size="sm"
-                  icon="X"
-                  loading={cancelMutation.isPending}
-                  onClick={handleCancelAll}
-                >
-                  Cancel
+                <Button kind="danger" size="sm" icon="X" loading={cancel.isPending} onClick={handleCancelAll}>
+                  {t("runsTab.cancel")}
                 </Button>
                 <Button kind="ghost" size="sm" icon="FileText" onClick={handleOpenFirstTrace}>
-                  Open run trace
+                  {t("runsTab.openTrace")}
                 </Button>
               </div>
             }
           >
-            Live review
+            {t("runsTab.liveReview")}
           </SectionLabel>
-          <RunStatus runIds={liveRunIds} onDone={onRunDone} />
+          {/* When a run settles (done OR failed) refresh the in-flight runs, the
+              run history and the reviews, so the result shows without a reload. */}
+          <RunStatus runIds={liveRunIds} onDone={refreshAfterRun} />
         </div>
       )}
 
       {reviewRunning && (
         <div style={s.reviewInProgress}>
           <Icon.RefreshCw size={16} style={{ color: "var(--accent)", animation: "ddspin 1s linear infinite" }} />
-          <span style={s.reviewInProgressText}>Review in progress…</span>
-          <span style={s.reviewInProgressSub}>
-            the agent is analyzing the diff — this can take a while on large PRs.
-          </span>
+          <span style={s.reviewInProgressText}>{t("runsTab.inProgress")}</span>
+          <span style={s.reviewInProgressSub}>{t("runsTab.inProgressSub")}</span>
         </div>
       )}
 
       {lethalTrifecta.length > 0 && (
         <div style={s.lethalTrifecta}>
           <Icon.Shield size={16} style={{ color: "var(--crit)" }} />
-          <span style={s.lethalTrifectaTitle}>Lethal Trifecta detected</span>
+          <span style={s.lethalTrifectaTitle}>{t("runsTab.lethalTrifecta")}</span>
           <Badge color="var(--crit)" bg="transparent">
-            {lethalTrifecta.length} finding(s)
+            {t("runsTab.lethalTrifectaCount", { count: lethalTrifecta.length })}
           </Badge>
         </div>
       )}
@@ -124,14 +99,14 @@ export function FindingsTab({
         <div style={s.timelineSection}>
           <SectionLabel
             icon="Activity"
-            right={<span style={{ fontSize: 12, color: "var(--text-muted)" }}>runs &amp; commits · newest first</span>}
+            right={<span style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("runsTab.timelineHint")}</span>}
           >
-            Timeline
+            {t("runsTab.timeline")}
           </SectionLabel>
           <RunHistory
             runs={prRuns ?? []}
             commits={prCommits}
-            onOpenTrace={handleOpenTrace}
+            onOpenTrace={onOpenTrace}
             onGoToReview={handleGoToReview}
             onDelete={handleDelete}
           />
@@ -140,16 +115,16 @@ export function FindingsTab({
 
       <SectionLabel
         icon="AlertOctagon"
-        right={<span style={{ fontSize: 12, color: "var(--text-muted)" }}>grouped by run · newest first</span>}
+        right={<span style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("runsTab.reviewRunsHint")}</span>}
       >
-        Review runs
+        {t("runsTab.reviewRuns")}
       </SectionLabel>
       {runs.length === 0 ? (
-        reviewRunning || liveRunIds.length > 0 ? null : (
+        reviewRunning ? null : (
           <EmptyState
             icon="Sparkles"
-            title="No findings yet"
-            body="Run a review to generate findings. Use Run Review ▾ above (run all enabled agents or a specific one)."
+            title={t("runsTab.emptyTitle")}
+            body={t("runsTab.emptyBody")}
           />
         )
       ) : (
@@ -160,8 +135,6 @@ export function FindingsTab({
             review={review}
             prId={prId}
             defaultOpen={i === 0}
-            repoFullName={repoFullName}
-            headSha={headSha}
             targetRunId={target?.runId ?? null}
             targetNonce={target?.n ?? 0}
           />

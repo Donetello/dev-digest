@@ -4,7 +4,7 @@ import {
   FeatureModelChoice,
   type FeatureModelId,
 } from '@devdigest/shared';
-import type { Container } from '../../platform/container.js';
+import type { Container } from '../../container.js';
 import * as t from '../../db/schema.js';
 import { rowsToSettings } from './helpers.js';
 

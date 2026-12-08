@@ -23,10 +23,9 @@ import { cpus } from 'node:os';
 import { readContainedFile } from '../../../platform/contained-read.js';
 import PQueue from 'p-queue';
 import type { RepoRef } from '@devdigest/shared';
-import type { Container } from '../../../platform/container.js';
+import type { Container } from '../../../container.js';
 import { withTimeout } from '../../../platform/resilience.js';
-import { parseSymbols, parseReferences, langForFile } from '../../../adapters/astgrep/index.js';
-import { extractEndpoints, extractCrons } from '../../../adapters/codeindex/extract.js';
+import { extractEndpoints, extractCrons } from '../../../platform/code-extract.js';
 import {
   DEFAULT_REPO_MAP_TOKEN_BUDGET,
   INDEX_SOFT_BUDGET_MS,
@@ -52,6 +51,16 @@ export interface IndexPayload {
   name?: string;
 }
 
+export interface IndexRunOptions {
+  /**
+   * Cancellation (the job's abort signal). Checked before each file and before
+   * each write phase; once aborted the run rejects with `signal.reason` and
+   * writes nothing further — in particular it never reaches the
+   * delete-and-rewrite of an index it could not finish rebuilding.
+   */
+  signal?: AbortSignal;
+}
+
 /** Per-file parse error captured into `stats.parseDegraded` (capped). */
 interface ParseDegradedEntry {
   file: string;
@@ -71,7 +80,10 @@ export async function runFullIndex(
   container: Container,
   repository: RepoIntelRepository,
   payload: IndexPayload,
+  opts: IndexRunOptions = {},
 ): Promise<IndexResult> {
+  const { signal } = opts;
+  signal?.throwIfAborted();
   const startedAt = Date.now();
   const repoId = payload.repoId;
 
@@ -97,6 +109,7 @@ export async function runFullIndex(
 
   // Walk + filter -------------------------------------------------------
   const walk = await walkClone(repo.clonePath);
+  signal?.throwIfAborted();
   if (walk.files.length === 0) {
     await safePersist(repository, repoId, currentSha, 'partial', 0, walk.stats.skippedTooLarge, {
       ...walk.stats,
@@ -121,6 +134,7 @@ export async function runFullIndex(
   let filesSkipped = walk.stats.skippedTooLarge;
   let softBudgetReached = false;
 
+  const parser = container.codeParser;
   const concurrency = Math.max(1, cpus().length - 1);
   const parseQ = new PQueue({ concurrency });
 
@@ -133,8 +147,10 @@ export async function runFullIndex(
     }
 
     void parseQ.add(async () => {
-      const lang = langForFile(relPath);
-      if (!lang) {
+      // Every file is queued up front, so the abort check lives in the task:
+      // once aborted, the files still waiting are dropped without being read.
+      if (signal?.aborted) return;
+      if (!parser.supports(relPath)) {
         filesSkipped += 1;
         return;
       }
@@ -148,6 +164,7 @@ export async function runFullIndex(
         recordParseDegraded(parseDegraded, relPath, asMessage(err));
         return;
       }
+      if (signal?.aborted) return; // aborted while this file was being read
       const contentHash = sha1(source);
       // Per-file watchdog — a single pathological file shouldn't burn the
       // whole budget. parseSymbols/References are synchronous, so we wrap
@@ -155,8 +172,8 @@ export async function runFullIndex(
       try {
         const parsed = await withTimeout(
           Promise.resolve().then(() => ({
-            symbols: parseSymbols(relPath, source),
-            references: parseReferences(relPath, source),
+            symbols: parser.parseSymbols(relPath, source),
+            references: parser.parseReferences(relPath, source),
           })),
           MAX_PARSE_MS_PER_FILE,
         );
@@ -198,6 +215,9 @@ export async function runFullIndex(
   }
 
   await parseQ.onIdle();
+  // Aborted mid-parse: the buffers are incomplete. Stop BEFORE the delete below
+  // so the previous index stays intact.
+  signal?.throwIfAborted();
 
   // Persist phase -------------------------------------------------------
   // Delete-then-insert is the idempotent shape blast already uses. Keeps
@@ -213,12 +233,14 @@ export async function runFullIndex(
   let edgeRows: IndexerEdgeRow[] = [];
   let rankCount = 0;
   if (!softBudgetReached) {
+    signal?.throwIfAborted();
     try {
       const edges = await container.depgraph.buildEdges(repo.clonePath, walk.files);
       edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
     } catch (err) {
       graphFailed = asMessage(err);
     }
+    signal?.throwIfAborted();
     await repository.replaceEdges(repoId, edgeRows);
 
     // Resolve references.decl_file via the fresh graph. Full index inserts

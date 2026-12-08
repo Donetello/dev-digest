@@ -6,43 +6,32 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Badge } from "@devdigest/ui";
 import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner } from "../VerdictBanner";
 import { useDeleteReview } from "../../../../../../../lib/hooks/reviews";
 import { CostBadge } from "@/components/cost-badge";
-
-const VERDICT_COLOR: Record<string, string> = {
-  request_changes: "var(--crit)",
-  comment: "var(--warn)",
-  approve: "var(--ok)",
-};
-
-function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
-}
+import { formatWhen } from "@/lib/format-date";
+import { verdictColor } from "../../helpers";
 
 export function ReviewRunAccordion({
   review,
   prId,
   defaultOpen = false,
-  repoFullName,
-  headSha,
   targetRunId = null,
   targetNonce = 0,
 }: {
   review: ReviewRecord;
   prId: string;
   defaultOpen?: boolean;
-  repoFullName?: string | null;
-  headSha?: string | null;
   /** When this matches review.run_id, the accordion opens and scrolls into view
    *  (driven from the Timeline: clicking an agent name navigates here). */
   targetRunId?: string | null;
   targetNonce?: number;
 }) {
+  const t = useTranslations("prReview");
   const [open, setOpen] = React.useState(defaultOpen);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   React.useEffect(() => {
@@ -50,12 +39,12 @@ export function ReviewRunAccordion({
       setOpen(true);
       rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // targetNonce is a deliberate extra dependency: re-run when the same run is targeted again.
   }, [targetRunId, targetNonce, review.run_id]);
   const del = useDeleteReview(prId);
   const findings = review.findings;
   const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;
-  const verdictColor = review.verdict ? VERDICT_COLOR[review.verdict] ?? "var(--text-muted)" : "var(--text-muted)";
+  const verdictTone = verdictColor(review.verdict);
 
   return (
     <div
@@ -88,15 +77,15 @@ export function ReviewRunAccordion({
         }}
       >
         <Icon.Cpu size={15} style={{ color: "var(--text-muted)" }} />
-        <span style={{ fontWeight: 600, fontSize: 14 }}>{review.agent_name ?? "Agent"}</span>
+        <span style={{ fontWeight: 600, fontSize: 14 }}>{review.agent_name ?? t("reviewRun.agentFallback")}</span>
         {review.verdict && (
-          <Badge color={verdictColor} bg="transparent">
+          <Badge color={verdictTone} bg="transparent">
             {review.verdict.replace("_", " ")}
           </Badge>
         )}
         <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
-          {findings.length} finding{findings.length === 1 ? "" : "s"}
-          {blockers > 0 ? ` · ${blockers} blocker${blockers === 1 ? "" : "s"}` : ""}
+          {t("reviewRun.findings", { count: findings.length })}
+          {blockers > 0 ? t("reviewRun.blockers", { count: blockers }) : ""}
         </span>
         <span style={{ flex: 1 }} />
         {review.score != null && (
@@ -104,20 +93,21 @@ export function ReviewRunAccordion({
             {review.score}
           </Badge>
         )}
-        <CostBadge usd={review.cost_usd} title="Cost of this review" />
+        <CostBadge usd={review.cost_usd} title={t("reviewRun.costTitle")} />
         <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
           {formatWhen(review.created_at)}
         </span>
         <button
           onClick={(e) => {
             e.stopPropagation();
-            if (window.confirm(`Delete this "${review.agent_name ?? "agent"}" review run and its findings?`)) {
+            const agent = review.agent_name ?? t("reviewRun.deleteConfirmAgentFallback");
+            if (window.confirm(t("reviewRun.deleteConfirm", { agent }))) {
               del.mutate(review.id);
             }
           }}
           disabled={del.isPending}
-          title="Delete this review run"
-          aria-label="Delete this review run"
+          title={t("reviewRun.delete")}
+          aria-label={t("reviewRun.delete")}
           style={{
             background: "none",
             border: "none",
@@ -149,12 +139,7 @@ export function ReviewRunAccordion({
               />
             </div>
           )}
-          <FindingsPanel
-            findings={findings}
-            prId={prId}
-            repoFullName={repoFullName}
-            headSha={headSha}
-          />
+          <FindingsPanel findings={findings} prId={prId} />
         </div>
       )}
     </div>

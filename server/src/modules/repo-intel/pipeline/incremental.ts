@@ -17,15 +17,14 @@ import { createHash } from 'node:crypto';
 import { extname } from 'node:path';
 import { readContainedFile } from '../../../platform/contained-read.js';
 import type { RepoRef } from '@devdigest/shared';
-import type { Container } from '../../../platform/container.js';
+import type { Container } from '../../../container.js';
 import { withTimeout } from '../../../platform/resilience.js';
-import { parseSymbols, parseReferences, langForFile } from '../../../adapters/astgrep/index.js';
-import { extractEndpoints, extractCrons } from '../../../adapters/codeindex/extract.js';
+import { extractEndpoints, extractCrons } from '../../../platform/code-extract.js';
+import { SUPPORTED_EXT } from '../../../platform/source-scope.js';
 import {
   DEFAULT_REPO_MAP_TOKEN_BUDGET,
   INDEXER_VERSION,
   MAX_PARSE_MS_PER_FILE,
-  SUPPORTED_EXT,
 } from '../constants.js';
 import type {
   IndexerEdgeRow,
@@ -35,7 +34,7 @@ import type {
   RepoIntelRepository,
 } from '../repository.js';
 import type { IndexResult, IndexStatus } from '../types.js';
-import { runFullIndex, type IndexPayload } from './full.js';
+import { runFullIndex, type IndexPayload, type IndexRunOptions } from './full.js';
 import { walkClone } from './walk.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
@@ -53,7 +52,10 @@ export async function runIncremental(
   container: Container,
   repository: RepoIntelRepository,
   payload: IndexPayload,
+  opts: IndexRunOptions = {},
 ): Promise<IndexResult> {
+  const { signal } = opts;
+  signal?.throwIfAborted();
   const startedAt = Date.now();
   const repoId = payload.repoId;
 
@@ -76,7 +78,7 @@ export async function runIncremental(
   //     bumps whenever the parser/schema changes shape; mixing rows from two
   //     versions would corrupt downstream consumers (step 1).
   if (!state || state.indexerVersion !== INDEXER_VERSION) {
-    return runFullIndex(container, repository, payload);
+    return runFullIndex(container, repository, payload, opts);
   }
 
   const ref: RepoRef = { owner: repo.owner, name: repo.name };
@@ -113,7 +115,7 @@ export async function runIncremental(
     // diff failure (shallow clone, missing base, etc.) — fall back to full.
     // The full path is heavier but correct; degrading silently to "no-op" would
     // leave the index drifted from HEAD.
-    return runFullIndex(container, repository, payload);
+    return runFullIndex(container, repository, payload, opts);
   }
   const changed = changedAll.filter((p) => SUPPORTED_SET.has(extname(p).toLowerCase()));
 
@@ -132,7 +134,7 @@ export async function runIncremental(
 
   // (4) Large diff → cheaper to redo a full index than to slice.
   if (changed.length > INCREMENTAL_FULL_THRESHOLD) {
-    return runFullIndex(container, repository, payload);
+    return runFullIndex(container, repository, payload, opts);
   }
 
   // (5) Slice path: delete then reparse the changed files.
@@ -143,9 +145,11 @@ export async function runIncremental(
   let filesSkipped = 0;
   const parseDegraded: Array<{ file: string; reason: string }> = [];
 
+  const parser = container.codeParser;
   for (const relPath of changed) {
-    const lang = langForFile(relPath);
-    if (!lang) {
+    // Stop between files once the job is aborted; nothing has been written yet.
+    signal?.throwIfAborted();
+    if (!parser.supports(relPath)) {
       filesSkipped += 1;
       continue;
     }
@@ -165,8 +169,8 @@ export async function runIncremental(
     try {
       const parsed = await withTimeout(
         Promise.resolve().then(() => ({
-          symbols: parseSymbols(relPath, source),
-          references: parseReferences(relPath, source),
+          symbols: parser.parseSymbols(relPath, source),
+          references: parser.parseReferences(relPath, source),
         })),
         MAX_PARSE_MS_PER_FILE,
       );
@@ -204,6 +208,8 @@ export async function runIncremental(
     }
   }
 
+  // Last exit before the slice is rewritten: an aborted run leaves it as it was.
+  signal?.throwIfAborted();
   await repository.deleteForFiles(repoId, changed);
   await repository.insertSymbols(symbolsBuf);
   await repository.insertReferences(refsBuf);
@@ -220,6 +226,7 @@ export async function runIncremental(
     const allFiles = (await walkClone(repo.clonePath)).files;
     const edges = await container.depgraph.buildEdges(repo.clonePath, allFiles);
     edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
+    signal?.throwIfAborted();
     await repository.replaceEdges(repoId, edgeRows);
     // reset: a changed decl-file can invalidate a prior resolution.
     await repository.resolveReferences(repoId, { reset: true });
@@ -237,6 +244,7 @@ export async function runIncremental(
       map.tokens,
     );
   } catch (err) {
+    if (signal?.aborted) throw err;
     graphFailed = asMessage(err);
   }
 

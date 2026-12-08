@@ -7,7 +7,7 @@ import type {
   StructuredRequest,
   StructuredResult,
 } from '@devdigest/shared';
-import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { llmCall, type LlmCallPolicy, type LlmProviderOptions } from './call.js';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
@@ -48,13 +48,34 @@ export class OpenAIProvider implements LLMProvider {
   readonly id = 'openai' as const;
   private client: OpenAI;
 
-  constructor(apiKey: string) {
-    this.client = new OpenAI({ apiKey });
+  private defaultTimeout: number;
+  private retry: LlmProviderOptions['retry'];
+
+  constructor(apiKey: string, opts: LlmProviderOptions = {}) {
+    // maxRetries: 0 — `llmCall` is the only retry layer (the SDK default of 2
+    // multiplied with ours: 12 requests for one failing completion).
+    this.client = new OpenAI({
+      apiKey,
+      maxRetries: 0,
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    });
+    this.defaultTimeout = opts.timeoutMs ?? DEFAULT_TIMEOUT;
+    this.retry = opts.retry;
+  }
+
+  private policy(timeoutMs?: number): LlmCallPolicy {
+    return {
+      timeoutMs: timeoutMs ?? this.defaultTimeout,
+      retry: this.retry,
+      isConnectionError: (err) =>
+        err instanceof OpenAI.APIConnectionError &&
+        !(err instanceof OpenAI.APIConnectionTimeoutError),
+    };
   }
 
   async listModels(): Promise<ModelInfo[]> {
-    return withRetry(async () => {
-      const res = await this.client.models.list();
+    return llmCall(this.policy(), async (signal) => {
+      const res = await this.client.models.list({ signal });
       return res.data
         .filter((m) => m.id.startsWith('gpt') || m.id.includes('o1') || m.id.includes('o3'))
         .map((m) => ({ id: m.id, provider: 'openai' as const, created: m.created }));
@@ -62,17 +83,21 @@ export class OpenAIProvider implements LLMProvider {
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
-    return withRetry(() =>
-      withTimeout(this.doComplete(req), req.timeoutMs ?? DEFAULT_TIMEOUT),
-    );
+    return llmCall(this.policy(req.timeoutMs), (signal) => this.doComplete(req, signal));
   }
 
-  private async doComplete(req: CompletionRequest): Promise<CompletionResult> {
-    const res = await this.client.chat.completions.create({
-      model: req.model,
-      messages: req.messages,
-      ...tuningParams(req.model, req.temperature ?? 0.2, req.maxTokens),
-    });
+  private async doComplete(
+    req: CompletionRequest,
+    signal: AbortSignal | undefined,
+  ): Promise<CompletionResult> {
+    const res = await this.client.chat.completions.create(
+      {
+        model: req.model,
+        messages: req.messages,
+        ...tuningParams(req.model, req.temperature ?? 0.2, req.maxTokens),
+      },
+      { signal },
+    );
     const text = res.choices?.[0]?.message?.content ?? '';
     const tokensIn = res.usage?.prompt_tokens ?? 0;
     const tokensOut = res.usage?.completion_tokens ?? 0;
@@ -94,9 +119,9 @@ export class OpenAIProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await withRetry(() =>
-        withTimeout(
-          this.client.chat.completions.create({
+      const res = await llmCall(this.policy(req.timeoutMs), (signal) =>
+        this.client.chat.completions.create(
+          {
             model: req.model,
             messages,
             ...tuningParams(req.model, req.temperature, req.maxTokens),
@@ -104,8 +129,8 @@ export class OpenAIProvider implements LLMProvider {
               type: 'json_schema',
               json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
             },
-          }),
-          req.timeoutMs ?? DEFAULT_TIMEOUT,
+          },
+          { signal },
         ),
       );
       lastRaw = res.choices?.[0]?.message?.content ?? '';
@@ -136,10 +161,10 @@ export class OpenAIProvider implements LLMProvider {
 
   async embed(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
-    return withRetry(async () => {
-      const res = await withTimeout(
-        this.client.embeddings.create({ model: EMBED_MODEL, input: texts }),
-        DEFAULT_TIMEOUT,
+    return llmCall(this.policy(), async (signal) => {
+      const res = await this.client.embeddings.create(
+        { model: EMBED_MODEL, input: texts },
+        { signal },
       );
       return res.data.map((d) => d.embedding);
     });

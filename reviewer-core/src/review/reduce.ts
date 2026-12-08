@@ -29,6 +29,21 @@ export function scoreFromFindings(findings: Finding[]): number {
   return Math.max(0, Math.min(100, 100 - penalty));
 }
 
+/**
+ * Make the model's verdict agree with the findings that SURVIVED grounding.
+ * Only the two outright contradictions are corrected; everything else stays the
+ * model's call:
+ *  - `approve` while a CRITICAL finding survived      → `request_changes`
+ *  - `request_changes` while no finding survived at all → `comment` (the
+ *    objections could not be tied to the diff, so nothing blocks — but the
+ *    summary may still carry a concern, so not a silent `approve`).
+ */
+export function reconcileVerdict(verdict: Review['verdict'], kept: Finding[]): Review['verdict'] {
+  if (verdict === 'approve' && kept.some((f) => f.severity === 'CRITICAL')) return 'request_changes';
+  if (verdict === 'request_changes' && kept.length === 0) return 'comment';
+  return verdict;
+}
+
 /** Verdict severity order for the reduce step (worst verdict wins). */
 const VERDICT_RANK: Record<string, number> = {
   request_changes: 2,

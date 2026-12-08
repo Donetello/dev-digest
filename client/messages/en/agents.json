@@ -1,7 +1,9 @@
 {
   "card": {
     "noDescription": "No description",
-    "skillCount": "{count} skills"
+    "skillCount": "{count, plural, one {# skill} other {# skills}}",
+    "delete": "Delete agent",
+    "deleteConfirm": "Delete agent \"{name}\"? This cannot be undone."
   },
   "list": {
     "breadcrumbLab": "Skills Lab",
@@ -89,9 +91,25 @@
   },
   "skills": {
     "title": "Skills",
-    "enabledCount": "{linked} of {total} enabled",
+    "enabledCount": "{enabled} of {linked} linked enabled",
+    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Only skills that are on here and enabled on the Skills page reach the prompt.",
+    "linkedTitle": "Linked",
+    "noneLinked": "No skills linked yet. Link one below.",
+    "availableTitle": "Available skills",
+    "noneAvailable": "Every skill is already linked.",
+    "noSkills": "No skills exist yet.",
+    "manageSkills": "Manage skills",
     "filterPlaceholder": "Filter skills…",
-    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Toggle to attach."
+    "link": "Link",
+    "unlink": "Unlink {name}",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "toggle": "Use {name} for this agent",
+    "globallyDisabled": "disabled on Skills page",
+    "loadError": "Could not load this agent's skills.",
+    "linkSkill": "Link {name}",
+    "activeTokens": "{count} tokens active",
+    "saveFailed": "Could not save this agent's skills."
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

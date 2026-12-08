@@ -15,7 +15,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { RepoIntelService } from './service.js';
-import { RESYNC_JOB_KIND } from './constants.js';
+import { RESYNC_JOB_KIND } from '../_shared/job-kinds.js';
 import type { IndexState } from './types.js';
 
 export default async function repoIntelRoutes(appBase: FastifyInstance) {
@@ -54,8 +54,9 @@ export default async function repoIntelRoutes(appBase: FastifyInstance) {
           repoId: req.params.id,
         });
         jobId = job.id;
-      } catch {
-        // swallow — degraded path
+      } catch (err) {
+        // Degraded path — the response stays 202, the cause goes to the log.
+        req.log.warn({ err, repoId: req.params.id, kind: RESYNC_JOB_KIND }, 'resync job not enqueued');
       }
       reply.code(202);
       return jobId

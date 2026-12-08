@@ -208,3 +208,93 @@ describe('platform DTOs', () => {
     ).not.toThrow();
   });
 });
+
+describe('skills contracts', () => {
+  const skill = {
+    id: 's1',
+    name: 'pr-quality-rubric',
+    description: 'Rubric',
+    type: 'rubric',
+    source: 'manual',
+    body: '# Rubric',
+    enabled: true,
+    needs_vetting: false,
+    version: 5,
+  };
+
+  it('SkillSource accepts imported_file', async () => {
+    const { SkillSource } = await import('@devdigest/shared');
+    expect(() => SkillSource.parse('imported_file')).not.toThrow();
+  });
+
+  it('Skill requires needs_vetting', async () => {
+    const { Skill } = await import('@devdigest/shared');
+    expect(() => Skill.parse(skill)).not.toThrow();
+    const { needs_vetting: _omit, ...without } = skill;
+    expect(() => Skill.parse(without)).toThrow();
+  });
+
+  it('CreateSkillRequest accepts imported sources only', async () => {
+    const { CreateSkillRequest } = await import('@devdigest/shared');
+    const base = { name: 'n', description: 'd', type: 'rubric', body: 'b' };
+    expect(CreateSkillRequest.parse({ ...base, source: 'community' }).source).toBe('community');
+    expect(CreateSkillRequest.parse(base).source).toBeUndefined();
+    expect(() => CreateSkillRequest.parse({ ...base, source: 'extracted' })).toThrow();
+    expect(() => CreateSkillRequest.parse({ ...base, source: 'manual' })).toThrow();
+  });
+
+  it('SkillListItem carries agent_count and nullable rates', async () => {
+    const { SkillListItem } = await import('@devdigest/shared');
+    const parsed = SkillListItem.parse({ ...skill, agent_count: 3, pull_rate: null, accept_rate: null });
+    expect(parsed.agent_count).toBe(3);
+    expect(parsed.pull_rate).toBeNull();
+  });
+
+  it('SkillDetail lists the agents using the skill', async () => {
+    const { SkillDetail } = await import('@devdigest/shared');
+    const parsed = SkillDetail.parse({ ...skill, agents: [{ id: 'a1', name: 'Security Reviewer' }] });
+    expect(parsed.agents).toHaveLength(1);
+  });
+
+  it('SkillVersion allows a null note; SkillVersionDetail adds the body', async () => {
+    const { SkillVersion, SkillVersionDetail } = await import('@devdigest/shared');
+    const v = { version: 1, note: null, created_at: '2026-03-02T00:00:00.000Z', is_current: false };
+    expect(() => SkillVersion.parse(v)).not.toThrow();
+    expect(SkillVersionDetail.parse({ ...v, body: 'x' }).body).toBe('x');
+  });
+
+  it('UpdateSkillInput is a partial CreateSkillInput with an optional note', async () => {
+    const { CreateSkillInput, UpdateSkillInput } = await import('@devdigest/shared');
+    expect(() => CreateSkillInput.parse({ name: 'a', description: 'd', type: 'custom', body: 'b' })).not.toThrow();
+    expect(UpdateSkillInput.parse({ note: 'n' }).note).toBe('n');
+  });
+});
+
+describe('agent skill contracts', () => {
+  const agent = {
+    id: 'a1',
+    name: 'Test Quality Reviewer',
+    description: 'd',
+    provider: 'openai',
+    model: 'gpt-4o-mini',
+    system_prompt: 'p',
+    enabled: true,
+    version: 1,
+  };
+
+  it('AgentSkillLink carries the per-agent enabled flag', async () => {
+    const { AgentSkillLink } = await import('@devdigest/shared');
+    expect(AgentSkillLink.parse({ agent_id: 'a', skill_id: 's', order: 0, enabled: false }).enabled).toBe(false);
+    expect(AgentSkillLink.safeParse({ agent_id: 'a', skill_id: 's', order: 0 }).success).toBe(false);
+  });
+
+  it('AgentListItem adds skill_count to the agent', async () => {
+    const { AgentListItem } = await import('@devdigest/shared');
+    expect(AgentListItem.parse({ ...agent, skill_count: 4 }).skill_count).toBe(4);
+  });
+
+  it('SetAgentSkillsInput is the ordered list of links', async () => {
+    const { SetAgentSkillsInput } = await import('@devdigest/shared');
+    expect(SetAgentSkillsInput.parse({ links: [{ skill_id: 's', enabled: true }] }).links).toHaveLength(1);
+  });
+});

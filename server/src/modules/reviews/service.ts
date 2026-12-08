@@ -1,4 +1,4 @@
-import type { Container } from '../../platform/container.js';
+import type { Container } from '../../container.js';
 import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
@@ -85,8 +85,10 @@ export class ReviewService {
   async cancelRun(runId: string): Promise<void> {
     this.publish(runId, 'info', 'Cancellation requested — stopping…');
     this.container.runBus.cancel(runId);
-    await this.repo.cancelRunIfRunning(runId);
+    const wasRunning = await this.repo.cancelRunIfRunning(runId);
     this.container.runBus.complete(runId);
+    // Already finished / unknown id: no runner will ever read the flag — drop it.
+    if (!wasRunning) this.container.runBus.settle(runId);
   }
 
   /** Reap runs left 'running' by a previous (now-dead) process. Called on boot. */

@@ -1,20 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
+import { Provider } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
-import { IdParams } from '../_shared/schemas.js';
+import { IdParams, VersionParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { AgentsService } from './service.js';
+import { CreateAgentBody, SetSkillsBody, UpdateAgentBody } from './schemas.js';
 
 /** `/providers/:id` addresses a provider by name, not a uuid. */
 const ProviderParams = z.object({ id: Provider });
-
-/** `/agents/:id/versions/:version` — id is a uuid, version a positive integer. */
-const VersionParams = z.object({
-  id: z.string().uuid(),
-  version: z.coerce.number().int().positive(),
-});
 
 /**
  * A2 — agents module (owner A2).
@@ -28,44 +23,9 @@ const VersionParams = z.object({
  *   POST   /agents/:id/skills       → set/reorder linked skills OR link one
  *   GET    /agents/:id/models       → dynamic model list for the agent's provider
  *   GET    /providers/:id/models    → dynamic model list for a provider (editor)
+ *
+ * Request bodies live in ./schemas.ts (derived from the shared Agent contract).
  */
-
-const CreateAgentBody = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-  provider: Provider,
-  model: z.string().min(1),
-  system_prompt: z.string().min(1),
-  output_schema: z.unknown().optional(),
-  strategy: ReviewStrategy.optional(),
-  ci_fail_on: CiFailOn.optional(),
-  repo_intel: z.boolean().optional(),
-  enabled: z.boolean().optional(),
-});
-
-const UpdateAgentBody = z.object({
-  name: z.string().min(1).optional(),
-  description: z.string().optional(),
-  provider: Provider.optional(),
-  model: z.string().min(1).optional(),
-  system_prompt: z.string().min(1).optional(),
-  output_schema: z.unknown().optional(),
-  strategy: ReviewStrategy.optional(),
-  ci_fail_on: CiFailOn.optional(),
-  repo_intel: z.boolean().optional(),
-  enabled: z.boolean().optional(),
-});
-
-/** Either set the whole ordered set (`skill_ids`) or link one (`skill_id`). */
-const SetSkillsBody = z
-  .object({
-    skill_ids: z.array(z.string().uuid()).optional(),
-    skill_id: z.string().uuid().optional(),
-    order: z.number().int().optional(),
-  })
-  .refine((b) => b.skill_ids !== undefined || b.skill_id !== undefined, {
-    message: 'Provide skill_ids (set/reorder) or skill_id (link one)',
-  });
 
 export default async function agentsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
@@ -85,23 +45,7 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
 
   app.post('/agents', { schema: { body: CreateAgentBody } }, async (req, reply) => {
     const { workspaceId, userId } = await getContext(app.container, req);
-    const body = req.body;
-    const agent = await service.create(
-      workspaceId,
-      {
-        name: body.name,
-        provider: body.provider,
-        model: body.model,
-        system_prompt: body.system_prompt,
-        ...(body.description !== undefined ? { description: body.description } : {}),
-        ...(body.output_schema !== undefined ? { output_schema: body.output_schema } : {}),
-        ...(body.strategy !== undefined ? { strategy: body.strategy } : {}),
-        ...(body.ci_fail_on !== undefined ? { ci_fail_on: body.ci_fail_on } : {}),
-        ...(body.repo_intel !== undefined ? { repo_intel: body.repo_intel } : {}),
-        ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
-      },
-      userId,
-    );
+    const agent = await service.create(workspaceId, req.body, userId);
     reply.status(201);
     return agent;
   });
@@ -155,10 +99,12 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
       const body = req.body;
-      const links =
-        body.skill_ids !== undefined
-          ? await service.setSkills(workspaceId, req.params.id, body.skill_ids)
-          : await service.linkSkill(workspaceId, req.params.id, body.skill_id!, body.order);
+      const set =
+        body.links?.map((l) => ({ skillId: l.skill_id, enabled: l.enabled })) ??
+        body.skill_ids?.map((skillId) => ({ skillId, enabled: true }));
+      const links = set
+        ? await service.setSkills(workspaceId, req.params.id, set)
+        : await service.linkSkill(workspaceId, req.params.id, body.skill_id!, body.order);
       if (!links) throw new NotFoundError('Agent not found');
       return links;
     },
