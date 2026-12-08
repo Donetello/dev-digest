@@ -24,12 +24,12 @@ afterEach(cleanup);
 
 const SKILL = detailOf(SKILLS[0]!);
 
-function ui(tab: SkillTab) {
+function ui(tab: SkillTab, onTabChange: (tab: SkillTab) => void = () => {}) {
   return (
     <NextIntlClientProvider locale="en" messages={{ skills: messages }}>
       <ToastProvider>
         <SkillsLabProvider>
-          <SkillDetail skill={SKILL} tab={tab} onTabChange={() => {}} enabled onToggleEnabled={() => {}} />
+          <SkillDetail skill={SKILL} tab={tab} onTabChange={onTabChange} enabled onToggleEnabled={() => {}} />
         </SkillsLabProvider>
       </ToastProvider>
     </NextIntlClientProvider>
@@ -37,6 +37,15 @@ function ui(tab: SkillTab) {
 }
 
 describe("SkillDetail", () => {
+  it("Run on evals is an active button that opens the Evals tab", () => {
+    const onTabChange = vi.fn();
+    render(ui("config", onTabChange));
+    const run = screen.getByRole("button", { name: messages.detail.runOnEvals });
+    expect(run).toBeEnabled();
+    fireEvent.click(run);
+    expect(onTabChange).toHaveBeenCalledWith("evals");
+  });
+
   it("keeps unsaved Config edits when the user looks at another tab and comes back", () => {
     const view = render(ui("config"));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "edited-name" } });

@@ -46,7 +46,6 @@
     "loadError": "Could not load this skill.",
     "notFound": "Skill not found. It may have been deleted.",
     "runOnEvals": "Run on evals",
-    "runOnEvalsHint": "Evals arrive in a later lab",
     "newTitle": "New skill"
   },
   "tabs": {
@@ -65,7 +64,6 @@
     "nameTaken": "A skill with this name already exists.",
     "description": "Description",
     "descriptionPlaceholder": "Use when …: flag …",
-    "descriptionHint": "Description is the skill's interface — write it as a directive: “Use when …: flag …”.",
     "type": "Type",
     "body": "Skill body",
     "unsaved": "unsaved",

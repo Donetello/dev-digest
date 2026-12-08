@@ -1,6 +1,6 @@
 # UI-контракт: Skills Lab
 
-Джерело: 5 скріншотів (2026-12-07). Функціональні вимоги — [spec.md](spec.md). Тексти — англійською, через `messages/en/skills.json`.
+Джерело: 5 скріншотів (2026-12-07); Config і Preview звірено з оновленими скрінами (2026-12-08). Функціональні вимоги — [spec.md](spec.md). Тексти — англійською, через `messages/en/skills.json`.
 
 ## 1. Каркас сторінки `/skills/[id]?tab=…`
 ```
@@ -20,21 +20,22 @@ Breadcrumb: Skills Lab › Skills
 - Джерело на картці: `✎ Manual`, `⇲ Extracted`, `🌐 Community`, `⇲ Imported` (`imported_file`).
 - Вимкнений скіл — картка з opacity ~0.5, перемикач сірий.
 - Активна вкладка — синє підкреслення.
+- Шапка: бейдж версії з іконкою коміту (`⊸ v5`); **Run on evals** — звичайна активна кнопка (`▷`), клік відкриває вкладку Evals.
 
 ## 2. Add Skill (спліт-кнопка)
 Клік по «+ Add Skill» → `/skills/new`. Шеврон → меню: **Create skill** · **Import from file…** · **Search community skills…**
 
 ## 3. Config
 - Рядок: «Configuration» + бейдж `v5`; праворуч «Enabled» + перемикач.
-- Поля по вертикалі на всю ширину: Name\*, Description (+ підказка-директива), Type (select), Skill body\*.
-- Редактор body: шапка `📄 {name}.md` + бейдж `unsaved` (лише коли є зміни) + праворуч `{n} tokens`; моно-шрифт, номери рядків, підсвітка markdown-заголовків.
+- Поля по вертикалі на всю ширину: Name\* (mono), Description (без підказки під полем; плейсхолдер «Use when …: flag …»), Type (select, значення mono), Skill body\*. Зірочка обов'язкового поля — червона.
+- Редактор body: шапка `📄 {name}.md` + бейдж `unsaved` (лише коли є зміни; макет показує саме цей стан) + праворуч `{n} tokens`; моно-шрифт, номери рядків, заголовки `#`/`##` — синім, решта тексту без підсвітки (і `**bold**` теж).
 - Sticky-панель унизу: `Change note` (з'являється, якщо змінено body) · **Discard** · **Save**.
 
 ## 4. Preview
 «Preview» / «Rendered as the reviewing agent receives it.» — темна картка з відрендереним markdown (h1, h2, списки, **bold**).
 
 ## 5. Evals
-Порожній стан: «Evals for skills arrive in a later lab.» Кнопка «Run on evals» у шапці — `disabled` з `title`.
+Порожній стан: «Evals for skills arrive in a later lab.» Кнопка «Run on evals» у шапці активна й веде сюди (`?tab=evals`); прогону не запускає.
 
 ## 6. Stats
 - Ряд із 4 плиток: USED BY `3 agents` · PULL FREQUENCY `71%` · ACCEPT RATE `74%` + кільце · FINDINGS (30D) `96`.

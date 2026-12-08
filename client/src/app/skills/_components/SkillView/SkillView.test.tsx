@@ -49,16 +49,18 @@ const renderView = () =>
   );
 
 describe("SkillView", () => {
-  it("shows the header and the ?tab= tab (Config when unknown); a tab click writes the URL", () => {
+  it("shows the header and the ?tab= tab (Config when unknown); a tab click and Run on evals write the URL", () => {
     m.search = new URLSearchParams("tab=nope");
     renderView();
     const header = screen.getByRole("group", { name: "pr-quality-rubric" });
     expect(within(header).getByText("v5")).toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: /Run on evals/ })).toBeDisabled();
     expect(screen.getByRole("heading", { name: "Configuration" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Versions" }));
     expect(m.replace).toHaveBeenCalledWith("/skills/s1?tab=versions");
+
+    fireEvent.click(within(header).getByRole("button", { name: /Run on evals/ }));
+    expect(m.replace).toHaveBeenCalledWith("/skills/s1?tab=evals");
   });
 
   it("a deleted skill says so; another failure offers a retry", () => {

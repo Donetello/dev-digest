@@ -17,7 +17,7 @@ import { SkillField } from "../SkillField";
 import { useUnsavedChangesGuard } from "../SkillsLabContext";
 import { SKILL_LIMITS, SKILL_TYPE_OPTIONS } from "../../constants";
 import { isValidSkillForm } from "../../helpers";
-import { changedPatch, formOf, isDirty, type FormValues } from "./helpers";
+import { bodyLines, changedPatch, formOf, isDirty, type FormValues } from "./helpers";
 import { s } from "./styles";
 
 export function ConfigTab({
@@ -41,6 +41,7 @@ export function ConfigTab({
   const [values, setValues] = React.useState<FormValues>(initial);
   const [note, setNote] = React.useState("");
   const [nameError, setNameError] = React.useState(false);
+  const highlightRef = React.useRef<HTMLPreElement>(null);
 
   const dirty = isDirty(initial, values);
   const bodyChanged = !!skill && values.body !== initial.body;
@@ -140,10 +141,9 @@ export function ConfigTab({
         />
       </SkillField>
 
-      <SkillField id="skill-description" label={t("config.description")} hint={t("config.descriptionHint")}>
+      <SkillField id="skill-description" label={t("config.description")}>
         <input
           id="skill-description"
-          aria-describedby="skill-description-message"
           style={s.input}
           value={values.description}
           maxLength={SKILL_LIMITS.descriptionMax}
@@ -187,15 +187,36 @@ export function ConfigTab({
             <pre aria-hidden className="mono" style={s.gutter}>
               {Array.from({ length: lineCount }, (_, i) => i + 1).join("\n")}
             </pre>
-            <textarea
-              id="skill-body"
-              className="mono"
-              spellCheck={false}
-              style={s.textarea}
-              rows={lineCount}
-              value={values.body}
-              onChange={(e) => set("body")(e.target.value)}
-            />
+            {/* The textarea's own text is transparent; the highlighted copy
+                underneath shows through, so headings can have a color. */}
+            <div style={s.code}>
+              <pre ref={highlightRef} aria-hidden className="mono" style={s.highlight}>
+                {bodyLines(values.body).map((line, i) => (
+                  <React.Fragment key={i}>
+                    {i > 0 && "\n"}
+                    {line.heading ? (
+                      <span data-md-heading style={s.heading}>
+                        {line.text}
+                      </span>
+                    ) : (
+                      line.text
+                    )}
+                  </React.Fragment>
+                ))}
+              </pre>
+              <textarea
+                id="skill-body"
+                className="mono"
+                spellCheck={false}
+                style={s.textarea}
+                rows={lineCount}
+                value={values.body}
+                onChange={(e) => set("body")(e.target.value)}
+                onScroll={(e) => {
+                  if (highlightRef.current) highlightRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                }}
+              />
+            </div>
           </div>
         </div>
       </SkillField>

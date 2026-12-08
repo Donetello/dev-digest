@@ -14,6 +14,11 @@ export function isDirty(initial: FormValues, current: FormValues): boolean {
   return (Object.keys(initial) as (keyof FormValues)[]).some((k) => initial[k] !== current[k]);
 }
 
+/** The body's lines, each marked when it is a markdown heading (`#` … `######` and a space). */
+export function bodyLines(body: string): { text: string; heading: boolean }[] {
+  return body.split("\n").map((text) => ({ text, heading: /^#{1,6}\s/.test(text) }));
+}
+
 /** Only the fields that changed; the note goes along only with a changed body. */
 export function changedPatch(initial: FormValues, current: FormValues, note: string): UpdateSkillInput {
   const patch: UpdateSkillInput = {};

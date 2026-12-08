@@ -19,6 +19,13 @@ _Підходи й рішення, що спрацювали й неочевид
   `onError` лише коли інших збережень немає, і toast через `onError` хука, а не `mutate(…, { onError })`: v5 кличе
   колбеки виклику тільки для останнього `mutate`. Доказ: тест «failed save with a newer one queued».
 
+- **Кольоровий текст у `<textarea>`: прозорий текст поверх підсвіченого `<pre>`** · 2026-12-08 · confirmed
+  `textarea` не фарбує частини тексту. Під нею — `pre aria-hidden` (`position: absolute; inset: 0; pointer-events: none`)
+  з тим самим текстом у `span`-ах, у `textarea` — `color: transparent` і `caretColor`. Падінги, шрифт, `lineHeight` і
+  `whiteSpace: pre` мають збігатися дослівно; горизонтальний скрол — синхронізувати в `onScroll`
+  (`pre.scrollLeft = ta.scrollLeft`). Доказ: редактор body у `skills/_components/ConfigTab` (заголовки markdown синім),
+  у браузері рамки й метрики обох елементів однакові.
+
 ## What Doesn't Work
 _Глухі кути й антипатерни: що пробували, чому не вийшло. Найцінніша секція._
 

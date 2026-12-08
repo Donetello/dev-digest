@@ -57,15 +57,27 @@ function renderTab(props: Partial<React.ComponentProps<typeof ConfigTab>> = {}) 
 const body = () => screen.getByLabelText("Skill body");
 
 describe("ConfigTab", () => {
-  it("shows the hints as the fields' descriptions, the file name and the token count", () => {
+  it("shows the name hint, no hint under Description, the file name and the token count", () => {
     renderTab();
-    expect(screen.getByLabelText("Description")).toHaveAccessibleDescription(messages.config.descriptionHint);
+    expect(screen.getByLabelText("Description")).not.toHaveAccessibleDescription();
+    expect(screen.getByLabelText("Description")).toHaveAttribute("placeholder", messages.config.descriptionPlaceholder);
     expect(screen.getByLabelText("Name")).toHaveAccessibleDescription(messages.config.nameHint);
     expect(screen.getByText("pr-quality-rubric.md")).toBeInTheDocument();
     // "# PR Quality Rubric\n\nEvaluate the pull request." = 47 chars → ceil(47/4) = 12
     expect(screen.getByText("12 tokens")).toBeInTheDocument();
     expect(screen.queryByText("unsaved")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("highlights markdown heading lines of the body, also while typing", () => {
+    renderTab();
+    const heading = (text: string) => screen.queryByText(text, { selector: "[data-md-heading]" });
+    expect(heading("# PR Quality Rubric")).toBeInTheDocument();
+    expect(heading("Evaluate the pull request.")).not.toBeInTheDocument();
+
+    fireEvent.change(body(), { target: { value: "# PR Quality Rubric\n\n## Security\n- secrets in diff" } });
+    expect(heading("## Security")).toBeInTheDocument();
+    expect(heading("- secrets in diff")).not.toBeInTheDocument();
   });
 
   it("a body edit marks the form unsaved, asks for a change note and guards closing the tab", () => {

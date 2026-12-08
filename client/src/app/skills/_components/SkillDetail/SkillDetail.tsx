@@ -1,5 +1,5 @@
 /* SkillDetail — the right side of the Skills page: header (name, type,
-   version, Run on evals) and the five tabs. */
+   version, Run on evals → Evals tab) and the five tabs. */
 "use client";
 
 import React from "react";
@@ -40,8 +40,9 @@ export function SkillDetail({
         </h2>
         <SkillTypeBadge type={skill.type} />
         <Badge mono icon="GitCommit">{`v${skill.version}`}</Badge>
-        <div style={s.runOnEvals} title={t("detail.runOnEvalsHint")}>
-          <Button kind="secondary" size="sm" icon="Play" disabled>
+        {/* Evals for skills arrive in a later lab: for now the button opens the Evals tab (spec FR-8). */}
+        <div style={s.runOnEvals}>
+          <Button kind="secondary" size="sm" icon="Play" onClick={() => onTabChange("evals")}>
             {t("detail.runOnEvals")}
           </Button>
         </div>

@@ -153,7 +153,6 @@ export function ImportSkillModal({
           id="import-description"
           label={t("config.description")}
           required
-          hint={t("config.descriptionHint")}
           error={descriptionError}
         >
           <input
@@ -163,6 +162,7 @@ export function ImportSkillModal({
             style={s.input}
             value={description}
             maxLength={SKILL_LIMITS.descriptionMax}
+            placeholder={t("config.descriptionPlaceholder")}
             onChange={(e) => setDescription(e.target.value)}
           />
         </SkillField>
