@@ -1,0 +1,52 @@
+import type { CSSProperties } from "react";
+
+/** Co-located styles for the create-skill modal. */
+export const s = {
+  body: { display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
+  field: { display: "flex", flexDirection: "column", gap: 6 } satisfies CSSProperties,
+  label: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  hint: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  error: { fontSize: 12, color: "var(--crit)" } satisfies CSSProperties,
+  input: {
+    width: "100%",
+    padding: "10px 12px",
+    borderRadius: 7,
+    border: "1px solid var(--border-strong)",
+    background: "var(--bg-elevated)",
+    color: "var(--text-primary)",
+    fontSize: 13.5,
+  } satisfies CSSProperties,
+  textarea: {
+    width: "100%",
+    padding: "10px 12px",
+    borderRadius: 7,
+    border: "1px solid var(--border-strong)",
+    background: "var(--bg-elevated)",
+    color: "var(--text-primary)",
+    fontSize: 12.5,
+    lineHeight: 1.5,
+    resize: "vertical",
+  } satisfies CSSProperties,
+  useName: {
+    marginLeft: 8,
+    padding: "1px 8px",
+    borderRadius: 5,
+    border: "1px solid var(--border-strong)",
+    background: "var(--bg-elevated)",
+    color: "var(--text-primary)",
+    fontSize: 12,
+    cursor: "pointer",
+  } satisfies CSSProperties,
+  note: {
+    padding: "10px 12px",
+    borderRadius: 8,
+    border: "1px solid var(--border)",
+    background: "var(--bg-surface)",
+    fontSize: 13,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  bodyHead: { display: "flex", alignItems: "center", fontSize: 12 } satisfies CSSProperties,
+  tokens: { marginLeft: "auto", color: "var(--text-secondary)" } satisfies CSSProperties,
+  over: { color: "var(--crit)" } satisfies CSSProperties,
+  footer: { display: "flex", gap: 8, justifyContent: "flex-end" } satisfies CSSProperties,
+} as const;

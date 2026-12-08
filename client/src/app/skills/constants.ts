@@ -8,13 +8,5 @@ export const DEFAULT_SKILL_TAB: SkillTab = "config";
 
 export const SKILL_TYPE_OPTIONS: readonly SkillType[] = ["rubric", "convention", "security", "custom"];
 
-/** Must match the server's rules (server/src/modules/skills/domain.ts). */
-export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
-export const SKILL_LIMITS = {
-  nameMax: 64,
-  descriptionMax: 300,
-  bodyMax: 20_000,
-  noteMax: 120,
-  /** Max size of an imported .md/.zip, in bytes. */
-  importBytes: 1_048_576,
-} as const;
+/** The skill form rules live in lib/ so other routes can use them; re-exported for /skills. */
+export { SKILL_NAME_PATTERN, SKILL_LIMITS } from "@/lib/skill-rules";

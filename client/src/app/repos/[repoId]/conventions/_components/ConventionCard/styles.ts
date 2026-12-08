@@ -1,0 +1,72 @@
+import type { CSSProperties } from "react";
+
+/** Co-located styles for one convention card. */
+export const s = {
+  card: (decision: "pending" | "accepted" | "rejected"): CSSProperties => ({
+    border: `1px solid ${decision === "accepted" ? "var(--ok, #3fb950)" : "var(--border)"}`,
+    borderRadius: 10,
+    background: "var(--bg-elevated)",
+    padding: "14px 16px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+    opacity: decision === "rejected" ? 0.55 : 1,
+  }),
+  top: { display: "flex", alignItems: "flex-start", gap: 12 } satisfies CSSProperties,
+  ruleWrap: { flex: 1, minWidth: 0 } satisfies CSSProperties,
+  rule: { fontSize: 14.5, fontWeight: 500, lineHeight: 1.45 } satisfies CSSProperties,
+  editBtn: {
+    marginLeft: 8,
+    border: "none",
+    background: "transparent",
+    color: "var(--text-muted)",
+    cursor: "pointer",
+    verticalAlign: "middle",
+    padding: 2,
+  } satisfies CSSProperties,
+  textarea: {
+    width: "100%",
+    minHeight: 64,
+    padding: "8px 10px",
+    borderRadius: 7,
+    border: "1px solid var(--border-strong)",
+    background: "var(--bg-surface)",
+    color: "var(--text-primary)",
+    fontSize: 13.5,
+    resize: "vertical",
+  } satisfies CSSProperties,
+  editActions: { display: "flex", gap: 8, marginTop: 8 } satisfies CSSProperties,
+  actions: { display: "flex", gap: 8, flexShrink: 0 } satisfies CSSProperties,
+  reject: (active: boolean): CSSProperties =>
+    active ? { color: "var(--crit)", borderColor: "var(--crit)", background: "var(--crit-bg)" } : {},
+  meta: { display: "flex", alignItems: "center", gap: 8, minHeight: 22 } satisfies CSSProperties,
+  chip: {
+    fontSize: 12,
+    padding: "2px 9px",
+    borderRadius: 99,
+    border: "1px solid var(--border)",
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  evidence: {
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    background: "var(--bg-surface)",
+    overflow: "hidden",
+  } satisfies CSSProperties,
+  evidenceHead: {
+    padding: "7px 12px",
+    borderBottom: "1px solid var(--border)",
+    fontSize: 12,
+  } satisfies CSSProperties,
+  link: { color: "var(--accent-text)", textDecoration: "none" } satisfies CSSProperties,
+  pre: {
+    margin: 0,
+    padding: "10px 12px",
+    fontSize: 12,
+    overflowX: "auto",
+    whiteSpace: "pre",
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  confidence: { display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  bar: { width: 120 } satisfies CSSProperties,
+} as const;

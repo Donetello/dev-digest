@@ -234,12 +234,12 @@ describe('skills contracts', () => {
     expect(() => Skill.parse(without)).toThrow();
   });
 
-  it('CreateSkillRequest accepts imported sources only', async () => {
+  it('CreateSkillRequest accepts imported and extracted sources only', async () => {
     const { CreateSkillRequest } = await import('@devdigest/shared');
     const base = { name: 'n', description: 'd', type: 'rubric', body: 'b' };
     expect(CreateSkillRequest.parse({ ...base, source: 'community' }).source).toBe('community');
     expect(CreateSkillRequest.parse(base).source).toBeUndefined();
-    expect(() => CreateSkillRequest.parse({ ...base, source: 'extracted' })).toThrow();
+    expect(CreateSkillRequest.parse({ ...base, source: 'extracted' }).source).toBe('extracted');
     expect(() => CreateSkillRequest.parse({ ...base, source: 'manual' })).toThrow();
   });
 
@@ -296,5 +296,34 @@ describe('agent skill contracts', () => {
   it('SetAgentSkillsInput is the ordered list of links', async () => {
     const { SetAgentSkillsInput } = await import('@devdigest/shared');
     expect(SetAgentSkillsInput.parse({ links: [{ skill_id: 's', enabled: true }] }).links).toHaveLength(1);
+  });
+});
+
+describe('convention contracts', () => {
+  const row = {
+    id: 'c1',
+    rule: 'Use named exports',
+    evidence_path: 'src/a.ts',
+    evidence_snippet: 'export const a = 1;',
+    confidence: 0.8,
+    accepted: false,
+    rejected: false,
+    category: null,
+    evidence_start_line: 3,
+    evidence_end_line: null,
+  };
+
+  it('ConventionCandidate accepts the new fields', async () => {
+    const { ConventionCandidate } = await import('@devdigest/shared');
+    expect(ConventionCandidate.parse(row)).toEqual(row);
+    expect(ConventionCandidate.safeParse({ ...row, rejected: undefined }).success).toBe(false);
+  });
+
+  it('ConventionList, UpdateConventionInput and the extracted skill source parse', async () => {
+    const { ConventionList, UpdateConventionInput, ImportedSkillSource } = await import('@devdigest/shared');
+    expect(ConventionList.parse({ candidates: [row], last_scan_at: null }).candidates).toHaveLength(1);
+    expect(UpdateConventionInput.parse({ decision: 'rejected' }).decision).toBe('rejected');
+    expect(UpdateConventionInput.safeParse({ decision: 'maybe' }).success).toBe(false);
+    expect(ImportedSkillSource.parse('extracted')).toBe('extracted');
   });
 });

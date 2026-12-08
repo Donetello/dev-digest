@@ -8,8 +8,8 @@
     "client": "2569c1bfdb5bf244"
   },
   "contracts/knowledge.ts": {
-    "server": "be2fb2fcd28800f7",
-    "client": "28762ba1f670ec9c"
+    "server": "e97867b8ad932c1f",
+    "client": "7f65a9da575d112a"
   },
   "contracts/productionize.ts": {
     "server": "ee894993590482b0",

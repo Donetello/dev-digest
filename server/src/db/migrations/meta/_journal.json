@@ -113,6 +113,13 @@
       "when": 1796695689544,
       "tag": "0015_sour_harry_osborn",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796708629823,
+      "tag": "0016_curious_silverclaw",
+      "breakpoints": true
     }
   ]
 }

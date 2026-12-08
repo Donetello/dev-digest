@@ -44,6 +44,9 @@ export const queryKeys = {
   // ---- trace ----
   runTrace: (runId: Id) => ["run-trace", runId] as const,
 
+  // ---- conventions ----
+  conventions: (repoId: Id) => ["conventions", repoId] as const,
+
   // ---- repo-intel ----
   repoIntelState: (repoId: Id) => ["repo-intel-state", repoId] as const,
 };

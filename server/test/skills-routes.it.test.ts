@@ -94,7 +94,7 @@ d('/skills routes', () => {
   });
 
   it('POST with a non-import source is 422', async () => {
-    const res = await create({ ...body, name: 'extracted-one', source: 'extracted' });
+    const res = await create({ ...body, name: 'manual-one', source: 'manual' });
     expect(res.statusCode).toBe(422);
     expect(res.json().error).toMatchObject({ code: 'validation_error' });
   });

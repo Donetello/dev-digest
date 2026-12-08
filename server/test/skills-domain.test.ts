@@ -88,6 +88,16 @@ describe('newSkill', () => {
     expect(newSkill({ ...fields, source: 'imported_file' })).toMatchObject({ enabled: false, vetted: false });
   });
 
+  it('an extracted skill is a disabled, unvetted convention, whatever enabled says', () => {
+    expect(newSkill({ ...fields, type: 'custom', source: 'extracted', enabled: true })).toMatchObject({
+      type: 'convention',
+      source: 'extracted',
+      enabled: false,
+      vetted: false,
+    });
+    expect(newSkill({ ...fields, source: 'extracted' })).toMatchObject({ type: 'convention', enabled: false, vetted: false });
+  });
+
   it('a manual skill is vetted and enabled by default', () => {
     expect(newSkill(fields)).toMatchObject({ source: 'manual', vetted: true, enabled: true });
     expect(newSkill({ ...fields, enabled: false })).toMatchObject({ source: 'manual', vetted: true, enabled: false });

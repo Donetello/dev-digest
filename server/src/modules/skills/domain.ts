@@ -33,7 +33,7 @@ export interface SkillWithUsage extends SkillRecord {
 
 export type NewSkill = Pick<SkillRecord, 'name' | 'description' | 'type' | 'body' | 'enabled' | 'source' | 'vetted'>;
 
-export type ImportedSource = 'imported_file' | 'community';
+export type ImportedSource = 'imported_file' | 'community' | 'extracted';
 
 /**
  * A new skill. An imported one (with a `source`) always starts disabled and
@@ -48,6 +48,7 @@ export function newSkill(input: {
   source?: ImportedSource;
 }): NewSkill {
   const { enabled, source, ...fields } = input;
+  if (source === 'extracted') return { ...fields, type: 'convention', source, enabled: false, vetted: false };
   if (source) return { ...fields, source, enabled: false, vetted: false };
   return { ...fields, source: 'manual', enabled: enabled ?? true, vetted: true };
 }

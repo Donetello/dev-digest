@@ -170,7 +170,7 @@ export const CreateSkillInput = z.object({
 export type CreateSkillInput = z.infer<typeof CreateSkillInput>;
 
 // Only these sources may be sent on create; everything else is set by the server.
-export const ImportedSkillSource = z.enum(['imported_file', 'community']);
+export const ImportedSkillSource = z.enum(['imported_file', 'community', 'extracted']);
 export type ImportedSkillSource = z.infer<typeof ImportedSkillSource>;
 
 export const CreateSkillRequest = CreateSkillInput.extend({ source: ImportedSkillSource.optional() });
@@ -243,8 +243,25 @@ export const ConventionCandidate = z.object({
   evidence_snippet: z.string(),
   confidence: z.number().min(0).max(1),
   accepted: z.boolean(),
+  rejected: z.boolean(),
+  category: z.string().nullable(),
+  evidence_start_line: z.number().int().nullable(),
+  evidence_end_line: z.number().int().nullable(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
+
+export const ConventionDecision = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionDecision = z.infer<typeof ConventionDecision>;
+
+export const UpdateConventionInput = z.object({ rule: z.string().optional(), decision: ConventionDecision.optional() });
+export type UpdateConventionInput = z.infer<typeof UpdateConventionInput>;
+
+export const ConventionList = z.object({
+  candidates: z.array(ConventionCandidate),
+  last_scan_at: z.string().nullable(),
+  scan: z.object({ proposed: z.number().int(), kept: z.number().int() }).nullish(),
+});
+export type ConventionList = z.infer<typeof ConventionList>;
 
 // ---- Agents ----
 // 'openrouter' routes through the OpenAI-compatible API (OpenAIProvider with a

@@ -31,6 +31,8 @@ import { ConfigError } from './platform/errors.js';
 import { AgentsRepository } from './modules/agents/repository.js';
 import { SkillsRepository } from './modules/skills/repository.js';
 import type { SkillsRepo } from './modules/skills/ports.js';
+import { ConventionsRepository } from './modules/conventions/repository.js';
+import type { ConventionsRepo } from './modules/conventions/ports.js';
 import type { RepoIntel } from './modules/repo-intel/types.js';
 import { RepoIntelService } from './modules/repo-intel/service.js';
 import { DepCruiseGraph } from './adapters/depgraph/index.js';
@@ -63,6 +65,8 @@ export interface ContainerOverrides {
   codeParser?: CodeParser;
   /** Skills persistence — tests inject an in-memory port. */
   skills?: SkillsRepo;
+  /** Conventions persistence — tests inject an in-memory port. */
+  conventions?: ConventionsRepo;
 }
 
 export class Container {
@@ -84,6 +88,7 @@ export class Container {
   // instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _skills?: SkillsRepo;
+  private _conventions?: ConventionsRepo;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -113,6 +118,11 @@ export class Container {
   get skills(): SkillsRepo {
     if (this.overrides.skills) return this.overrides.skills;
     return (this._skills ??= new SkillsRepository(this.db));
+  }
+
+  get conventions(): ConventionsRepo {
+    if (this.overrides.conventions) return this.overrides.conventions;
+    return (this._conventions ??= new ConventionsRepository(this.db));
   }
 
   get codeIndex(): CodeIndex {

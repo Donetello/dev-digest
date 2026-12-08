@@ -37,6 +37,12 @@ _Конвенції й архітектурні рішення, яких нем�
   `CloneOptions` живе у `vendor/shared`, тому `signal` несуть серверні типи в `platform/ports.ts`
   (`AbortableCloneOptions`, `AbortableGitClient`); звичайні моки `GitClient` лишаються сумісними.
 
+- **Модулю потрібне чуже: налаштування моделі фічі читає власний репозиторій, скіл створює наявний `POST /skills`** · 2026-12-08 · confirmed
+  Лінт забороняє імпорт сусіднього модуля, тож `conventions` не може взяти ні `settings/feature-models.ts`, ні `SkillsService`.
+  Рішення: `ConventionsRepository.getModelChoice` сам читає рядок `feature_models`; скіл із конвенцій зберігає клієнт через
+  `POST /skills` із `source: 'extracted'` (тип `convention` ставить `newSkill`, скіл завжди вимкнений і unvetted).
+  Дубль читання налаштувань варто винести в порт контейнера, коли з'явиться друга фіча з власною моделлю.
+
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
   `test/indexer-pipeline.test.ts` (6) і `test/git-adapter-safety.test.ts` (2): очікують `/tmp/…` і `\n`, а отримують `D:\tmp\…` і `\r\n`
@@ -46,6 +52,7 @@ _Конвенції й архітектурні рішення, яких нем�
   RunBus, конверт помилок і `isCliEntry`.
   Update 2026-12-07 (етап 2): ті самі 8 падінь; базова лінія «8 failed | 264 passed» (272, 39 файлів).
   Update 2026-12-07 (етап 3): ті самі 8 падінь; «8 failed | 273 passed» (281, 41 файл).
+  Update 2026-12-08 (Conventions Extractor): ті самі 8 падінь; «8 failed | 453 passed» (461, 53 файли), skipped немає.
 
 - **Повний `vitest run` може показати інтеграційні файли як skipped («Docker not available») при живому Docker** · 2026-12-07 · suspected
   Один повний прогін пропустив 12 `*.it.test.ts`; окремо ті самі файли пройшли. Гіпотеза: 5-секундна перевірка `docker info`
