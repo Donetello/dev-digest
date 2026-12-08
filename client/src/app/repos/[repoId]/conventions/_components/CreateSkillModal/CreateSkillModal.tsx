@@ -1,11 +1,12 @@
 /* CreateSkillModal — the accepted conventions merged into one skill draft the user can edit.
-   Saved with source "extracted": the server stores it disabled and "needs vetting". */
+   Saved with source "extracted" and type "convention"; saving it enabled marks it as vetted
+   (the user has just reviewed the body here). */
 "use client";
 
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Button, Modal } from "@devdigest/ui";
+import { Button, Icon, Modal, Toggle } from "@devdigest/ui";
 import type { ConventionCandidate } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
 import { estimateTokens } from "@/lib/estimate-tokens";
@@ -35,6 +36,7 @@ export function CreateSkillModal({
   const [name, setName] = React.useState(draft.name);
   const [description, setDescription] = React.useState(draft.description);
   const [body, setBody] = React.useState(draft.body);
+  const [enabled, setEnabled] = React.useState(true);
   const [serverTaken, setServerTaken] = React.useState(false);
 
   const takenNames = React.useMemo(
@@ -49,7 +51,7 @@ export function CreateSkillModal({
 
   const save = () => {
     create.mutate(
-      { name, description, type: "convention", body, source: "extracted" },
+      { name, description, type: "convention", body, enabled, source: "extracted" },
       {
         onSuccess: (created) => {
           router.push(`/skills/${created.id}`);
@@ -106,6 +108,10 @@ export function CreateSkillModal({
       onClose={onClose}
       footer={
         <div style={s.footer}>
+          <span style={s.saved}>
+            <Icon.GitCommit size={13} />
+            {t("savedAs")}
+          </span>
           <Button kind="secondary" size="sm" onClick={onClose} disabled={create.isPending}>
             {t("cancel")}
           </Button>
@@ -163,8 +169,22 @@ export function CreateSkillModal({
           )}
         </div>
 
-        <div role="note" style={s.note}>
-          {t("disabledNote")}
+        <div style={s.row}>
+          <div style={{ ...s.field, ...s.half }}>
+            <label htmlFor="conv-skill-type" style={s.label}>
+              {t("type")}
+            </label>
+            <input id="conv-skill-type" className="mono" style={s.input} value="convention" readOnly disabled />
+          </div>
+          <div style={{ ...s.field, ...s.half }}>
+            <label style={s.label}>
+              {t("enabled")}
+              <span style={s.toggle}>
+                <Toggle on={enabled} onChange={setEnabled} size={17} />
+              </span>
+            </label>
+            <div style={s.hint}>{enabled ? t("enabledHint") : t("disabledHint")}</div>
+          </div>
         </div>
 
         <div style={s.field}>

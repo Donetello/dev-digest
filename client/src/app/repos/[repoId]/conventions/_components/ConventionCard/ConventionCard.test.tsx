@@ -45,7 +45,8 @@ describe("ConventionCard", () => {
     renderCard(cand());
     expect(screen.getByText("Use Result types")).toBeInTheDocument();
     expect(screen.getByText("errors")).toBeInTheDocument();
-    expect(screen.getByText("50% confidence")).toBeInTheDocument();
+    expect(screen.getByText("Confidence")).toBeInTheDocument();
+    expect(screen.getByText("50%")).toBeInTheDocument();
     expect(screen.getByText("return ok(x);").tagName).toBe("PRE");
     const link = screen.getByRole("link", { name: /src\/a\.ts:3-5/ });
     expect(link).toHaveAttribute("href", "https://github.com/acme/payments-api/blob/main/src/a.ts#L3-L5");
@@ -53,17 +54,32 @@ describe("ConventionCard", () => {
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("Accept decides 'accepted'; on an accepted card it returns to 'pending'", () => {
+  it("Accept decides 'accepted'; an accepted card shows 'Accepted' and clicking it returns to 'pending'", () => {
     const first = renderCard(cand());
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
     expect(first.onDecide).toHaveBeenCalledWith("accepted");
     cleanup();
     const second = renderCard(cand({ accepted: true }));
-    const accept = screen.getByRole("button", { name: "Accept" });
-    expect(accept).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Accepted", { selector: "span" })).toBeInTheDocument();
-    fireEvent.click(accept);
+    const accepted = screen.getByRole("button", { name: "Accepted" });
+    expect(accepted).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    fireEvent.click(accepted);
     expect(second.onDecide).toHaveBeenCalledWith("pending");
+  });
+
+  it("a rejected card shows the Rejected badge", () => {
+    renderCard(cand({ rejected: true }));
+    expect(screen.getByText("Rejected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("Copy puts the snippet on the clipboard", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderCard(cand());
+    fireEvent.click(screen.getByRole("button", { name: "Copy snippet" }));
+    expect(writeText).toHaveBeenCalledWith("return ok(x);");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
   it("Reject decides 'rejected'", () => {

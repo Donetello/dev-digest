@@ -9,6 +9,9 @@ import { githubBlobUrl } from "@/lib/github-urls";
 import { decisionOf, evidenceLabel } from "../../helpers";
 import { s } from "./styles";
 
+/** At or above this the confidence bar is green, below it amber (as in the design). */
+const HIGH_CONFIDENCE_PCT = 85;
+
 export function ConventionCard({
   candidate,
   repo,
@@ -27,9 +30,11 @@ export function ConventionCard({
   const decision = decisionOf(candidate);
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(candidate.rule);
+  const [copied, setCopied] = React.useState(false);
 
   const canSave = draft.trim().length > 0 && draft.trim() !== candidate.rule && !busy;
   const pct = Math.round(candidate.confidence * 100);
+  const accepted = decision === "accepted";
   const href = repo
     ? githubBlobUrl(
         repo.full_name,
@@ -53,6 +58,11 @@ export function ConventionCard({
     }
   };
   const toggle = (target: "accepted" | "rejected") => onDecide(decision === target ? "pending" : target);
+  const copy = () => {
+    void navigator.clipboard?.writeText(candidate.evidence_snippet);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
+  };
 
   return (
     <div style={s.card(decision)}>
@@ -84,22 +94,60 @@ export function ConventionCard({
               </button>
             </div>
           )}
+
+          {(candidate.category || decision === "rejected") && (
+            <div style={s.meta}>
+              {candidate.category && <span style={s.chip}>{candidate.category}</span>}
+              {decision === "rejected" && <Badge>{t("decisionRejected")}</Badge>}
+            </div>
+          )}
+
+          <div style={s.evidence}>
+            <div className="mono" style={s.evidenceHead}>
+              {href ? (
+                <a href={href} target="_blank" rel="noopener noreferrer" style={s.link}>
+                  {evidenceLabel(candidate)}
+                </a>
+              ) : (
+                <span>{evidenceLabel(candidate)}</span>
+              )}
+              <button type="button" aria-label={copied ? t("copied") : t("copy")} title={t("copy")} style={s.copyBtn} onClick={copy}>
+                {copied ? <Icon.Check size={12} /> : <Icon.Copy size={12} />}
+              </button>
+            </div>
+            <pre className="mono" style={s.pre}>
+              {candidate.evidence_snippet}
+            </pre>
+          </div>
+
+          <div style={s.confidence}>
+            <span>{t("confidence")}</span>
+            <div style={s.bar}>
+              <ProgressBar value={pct} height={5} color={pct >= HIGH_CONFIDENCE_PCT ? "var(--ok)" : "var(--warn)"} />
+            </div>
+            <span className="mono tnum" style={s.pct}>
+              {t("pct", { pct })}
+            </span>
+          </div>
         </div>
+
         <div style={s.actions}>
           <Button
-            kind={decision === "accepted" ? "primary" : "secondary"}
+            kind={accepted ? "primary" : "secondary"}
             size="sm"
-            icon="Check"
-            aria-pressed={decision === "accepted"}
+            icon={accepted ? "Check" : "Plus"}
+            full
+            aria-pressed={accepted}
             disabled={busy}
             onClick={() => toggle("accepted")}
           >
-            {t("accept")}
+            {accepted ? t("accepted") : t("accept")}
           </Button>
           <Button
-            kind="secondary"
+            kind="ghost"
             size="sm"
             icon="X"
+            full
             aria-pressed={decision === "rejected"}
             style={s.reject(decision === "rejected")}
             disabled={busy}
@@ -108,38 +156,6 @@ export function ConventionCard({
             {t("reject")}
           </Button>
         </div>
-      </div>
-
-      <div style={s.meta}>
-        {candidate.category && <span style={s.chip}>{candidate.category}</span>}
-        {decision === "accepted" && (
-          <Badge color="var(--ok, #3fb950)" bg="var(--ok-bg, rgba(63,185,80,.14))">
-            {t("decisionAccepted")}
-          </Badge>
-        )}
-        {decision === "rejected" && <Badge>{t("decisionRejected")}</Badge>}
-      </div>
-
-      <div style={s.evidence}>
-        <div className="mono" style={s.evidenceHead}>
-          {href ? (
-            <a href={href} target="_blank" rel="noopener noreferrer" style={s.link}>
-              {evidenceLabel(candidate)}
-            </a>
-          ) : (
-            <span>{evidenceLabel(candidate)}</span>
-          )}
-        </div>
-        <pre className="mono" style={s.pre}>
-          {candidate.evidence_snippet}
-        </pre>
-      </div>
-
-      <div style={s.confidence}>
-        <div style={s.bar}>
-          <ProgressBar value={pct} height={4} />
-        </div>
-        <span>{t("confidencePct", { pct })}</span>
       </div>
     </div>
   );

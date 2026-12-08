@@ -204,7 +204,7 @@ d('/conventions routes', () => {
     expect(after).toMatchObject({ rule: 'Foreign rule', accepted: false, rejected: false });
   });
 
-  it('POST /skills with source extracted becomes a disabled convention skill needing vetting', async () => {
+  it('POST /skills with source extracted becomes a convention skill; enabled on create is vetted', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/skills',
@@ -218,6 +218,6 @@ d('/conventions routes', () => {
       },
     });
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ type: 'convention', source: 'extracted', enabled: false, needs_vetting: true });
+    expect(res.json()).toMatchObject({ type: 'convention', source: 'extracted', enabled: true, needs_vetting: false });
   });
 });

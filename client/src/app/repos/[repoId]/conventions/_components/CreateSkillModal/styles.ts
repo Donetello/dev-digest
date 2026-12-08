@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 
 /** Co-located styles for the create-skill modal. */
 export const s = {
-  body: { display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
+  // Modal does not pad its content; the design uses 18px 22px 8px.
+  body: { display: "flex", flexDirection: "column", gap: 16, padding: "18px 22px 8px" } satisfies CSSProperties,
   field: { display: "flex", flexDirection: "column", gap: 6 } satisfies CSSProperties,
   label: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
   hint: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
@@ -37,16 +38,19 @@ export const s = {
     fontSize: 12,
     cursor: "pointer",
   } satisfies CSSProperties,
-  note: {
-    padding: "10px 12px",
-    borderRadius: 8,
-    border: "1px solid var(--border)",
-    background: "var(--bg-surface)",
-    fontSize: 13,
-    color: "var(--text-secondary)",
+  row: { display: "flex", gap: 14 } satisfies CSSProperties,
+  half: { flex: 1, minWidth: 0 } satisfies CSSProperties,
+  toggle: { display: "flex", alignItems: "center", height: 36 } satisfies CSSProperties,
+  saved: {
+    marginRight: "auto",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    fontSize: 11.5,
+    color: "var(--text-muted)",
   } satisfies CSSProperties,
   bodyHead: { display: "flex", alignItems: "center", fontSize: 12 } satisfies CSSProperties,
   tokens: { marginLeft: "auto", color: "var(--text-secondary)" } satisfies CSSProperties,
   over: { color: "var(--crit)" } satisfies CSSProperties,
-  footer: { display: "flex", gap: 8, justifyContent: "flex-end" } satisfies CSSProperties,
+  footer: { display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end" } satisfies CSSProperties,
 } as const;

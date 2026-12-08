@@ -23,8 +23,9 @@ import type { ConventionsDeps, Log } from './ports.js';
 export interface ConventionListResult {
   candidates: ConventionRecord[];
   lastScanAt: Date | null;
-  /** Set by `extract` only: candidates the model returned vs. rows stored by this scan. */
-  scan?: { proposed: number; kept: number };
+  /** Set by `extract` only: candidates the model returned vs. rows stored by this scan,
+   *  and how many files (samples + configs) the model saw. */
+  scan?: { proposed: number; kept: number; files: number };
 }
 
 async function readAll(clonePath: string, paths: readonly string[]): Promise<SourceFile[]> {
@@ -98,7 +99,7 @@ export class ConventionsService {
     await this.deps.conventions.replacePending(workspaceId, repoId, rows);
     return {
       ...toResult(await this.deps.conventions.list(workspaceId, repoId)),
-      scan: { proposed: candidates.length, kept: rows.length },
+      scan: { proposed: candidates.length, kept: rows.length, files: samples.length + configs.length },
     };
   }
 

@@ -40,7 +40,8 @@ _Конвенції й архітектурні рішення, яких нем�
 - **Модулю потрібне чуже: налаштування моделі фічі читає власний репозиторій, скіл створює наявний `POST /skills`** · 2026-12-08 · confirmed
   Лінт забороняє імпорт сусіднього модуля, тож `conventions` не може взяти ні `settings/feature-models.ts`, ні `SkillsService`.
   Рішення: `ConventionsRepository.getModelChoice` сам читає рядок `feature_models`; скіл із конвенцій зберігає клієнт через
-  `POST /skills` із `source: 'extracted'` (тип `convention` ставить `newSkill`, скіл завжди вимкнений і unvetted).
+  `POST /skills` із `source: 'extracted'` (тип `convention` ставить `newSkill`; `enabled: true` при створенні = vetted, бо тіло щойно переглянули в модалці;
+  без `enabled` — вимкнений і unvetted).
   Дубль читання налаштувань варто винести в порт контейнера, коли з'явиться друга фіча з власною моделлю.
 
 ## Tool & Library Notes

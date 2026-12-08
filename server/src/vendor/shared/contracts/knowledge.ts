@@ -259,7 +259,7 @@ export type UpdateConventionInput = z.infer<typeof UpdateConventionInput>;
 export const ConventionList = z.object({
   candidates: z.array(ConventionCandidate),
   last_scan_at: z.string().nullable(),
-  scan: z.object({ proposed: z.number().int(), kept: z.number().int() }).nullish(),
+  scan: z.object({ proposed: z.number().int(), kept: z.number().int(), files: z.number().int() }).nullish(),
 });
 export type ConventionList = z.infer<typeof ConventionList>;
 

@@ -64,14 +64,15 @@ afterEach(() => {
 });
 
 describe("CreateSkillModal", () => {
-  it("shows the draft, the disabled note and the subtitle", () => {
+  it("shows the draft, the type, the Enabled switch (on) and the subtitle", () => {
     stub([]);
     renderModal();
     expect(screen.getByText(/Merged from 1 accepted convention in acme\/payments-api/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("repo-conventions");
     expect((screen.getByRole("textbox", { name: "Skill body (Markdown)" }) as HTMLTextAreaElement).value).toContain("Use Result types");
-    expect(screen.getByText(/Saved disabled/)).toBeInTheDocument();
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Type" })).toHaveValue("convention");
+    expect(screen.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText(/Saving it on marks the reviewed body as vetted/)).toBeInTheDocument();
   });
 
   it("a taken name blocks Create and offers the free name", async () => {
@@ -84,15 +85,31 @@ describe("CreateSkillModal", () => {
     expect(screen.getByRole("button", { name: "Create skill" })).toBeEnabled();
   });
 
-  it("posts an extracted convention skill without `enabled`, with the edited body, then navigates", async () => {
+  it("posts an enabled extracted convention skill with the edited body, then navigates", async () => {
     const posts: { body?: Record<string, unknown> } = {};
     stub([], posts);
     renderModal();
     fireEvent.change(screen.getByRole("textbox", { name: "Skill body (Markdown)" }), { target: { value: "# Edited\n" } });
     fireEvent.click(screen.getByRole("button", { name: "Create skill" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/skills/s9"));
-    expect(posts.body).toMatchObject({ type: "convention", source: "extracted", body: "# Edited\n", name: "repo-conventions" });
-    expect(posts.body).not.toHaveProperty("enabled");
+    expect(posts.body).toMatchObject({
+      type: "convention",
+      source: "extracted",
+      enabled: true,
+      body: "# Edited\n",
+      name: "repo-conventions",
+    });
+  });
+
+  it("switching Enabled off posts enabled false and explains the vetting step", async () => {
+    const posts: { body?: Record<string, unknown> } = {};
+    stub([], posts);
+    renderModal();
+    fireEvent.click(screen.getByRole("switch", { name: "Enabled" }));
+    expect(screen.getByText(/needs vetting/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create skill" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/skills/s9"));
+    expect(posts.body).toMatchObject({ enabled: false, source: "extracted" });
   });
 
   it("a 409 marks the name as taken", async () => {

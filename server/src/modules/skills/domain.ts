@@ -38,6 +38,8 @@ export type ImportedSource = 'imported_file' | 'community' | 'extracted';
 /**
  * A new skill. An imported one (with a `source`) always starts disabled and
  * unvetted, whatever `enabled` says; a manual one is vetted and on by default.
+ * An extracted one is always a `convention`: its body was reviewed in the
+ * create modal, so turning it on there counts as vetting (off by default).
  */
 export function newSkill(input: {
   name: string;
@@ -48,7 +50,10 @@ export function newSkill(input: {
   source?: ImportedSource;
 }): NewSkill {
   const { enabled, source, ...fields } = input;
-  if (source === 'extracted') return { ...fields, type: 'convention', source, enabled: false, vetted: false };
+  if (source === 'extracted') {
+    const on = enabled === true;
+    return { ...fields, type: 'convention', source, enabled: on, vetted: on };
+  }
   if (source) return { ...fields, source, enabled: false, vetted: false };
   return { ...fields, source: 'manual', enabled: enabled ?? true, vetted: true };
 }

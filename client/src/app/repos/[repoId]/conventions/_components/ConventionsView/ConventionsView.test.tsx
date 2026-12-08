@@ -78,6 +78,60 @@ afterEach(() => {
 });
 
 describe("ConventionsView", () => {
+  it("empty state offers only Run extraction: no Re-scan, Create skill or Accept all", async () => {
+    stub({ "GET /repos/r1/conventions": () => ({ body: list([]) }) });
+    renderView();
+    expect(await screen.findByText("No conventions extracted yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run extraction" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Re-scan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create skill" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept all" })).toBeNull();
+  });
+
+  it("after a scan the subtitle says how many files were sampled and when", async () => {
+    stub({
+      "GET /repos/r1/conventions": () => ({ body: { ...list([cand("c1")]), last_scan_at: new Date().toISOString() } }),
+      "POST /repos/r1/conventions/extract": () => ({
+        body: { ...list([cand("c1")], { proposed: 1, kept: 1, files: 14 }), last_scan_at: new Date().toISOString() },
+      }),
+    });
+    renderView();
+    expect(await screen.findByText(/^Last scan /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Re-scan" }));
+    expect(await screen.findByText(/^Detected from 14 sample files · last scan /)).toBeInTheDocument();
+  });
+
+  it("Accept all accepts the undecided rules and leaves the rejected one; then it becomes Deselect all", async () => {
+    const rows = new Map([
+      ["c1", cand("c1")],
+      ["c2", cand("c2", { accepted: true })],
+      ["c3", cand("c3", { rejected: true })],
+      ["c4", cand("c4")],
+    ]);
+    const calls = stub({
+      "GET /repos/r1/conventions": () => ({ body: list([...rows.values()]) }),
+      "PATCH /conventions/c1": () => ({ body: rows.set("c1", cand("c1", { accepted: true })).get("c1") }),
+      "PATCH /conventions/c4": () => ({ body: rows.set("c4", cand("c4", { accepted: true })).get("c4") }),
+      "PATCH /conventions/c2": () => ({ body: rows.set("c2", cand("c2")).get("c2") }),
+    });
+    renderView();
+    await screen.findByText("rule c1");
+    fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    expect(await screen.findByText("3 of 4 accepted")).toBeInTheDocument();
+    const patched = calls.filter((c) => c.key.startsWith("PATCH")).map((c) => [c.key, c.body]);
+    expect(patched).toEqual([
+      ["PATCH /conventions/c1", { decision: "accepted" }],
+      ["PATCH /conventions/c4", { decision: "accepted" }],
+    ]);
+    const deselect = await screen.findByRole("button", { name: "Deselect all" });
+    await vi.waitFor(() => expect(deselect).toBeEnabled());
+    fireEvent.click(deselect);
+    await vi.waitFor(() =>
+      expect(calls.filter((c) => c.key.startsWith("PATCH") && (c.body as { decision: string }).decision === "pending")).toHaveLength(3),
+    );
+    expect(calls.some((c) => c.key === "PATCH /conventions/c3")).toBe(false);
+  });
+
   it("empty state: Run extraction posts and renders the returned rules", async () => {
     const calls = stub({
       "GET /repos/r1/conventions": () => ({ body: list([]) }),
@@ -153,7 +207,7 @@ describe("ConventionsView", () => {
   });
 
   it("a scan that keeps nothing shows a note, which goes away on the next scan", async () => {
-    let scan: ConventionList["scan"] = { proposed: 3, kept: 0 };
+    let scan: ConventionList["scan"] = { proposed: 3, kept: 0, files: 12 };
     stub({
       "GET /repos/r1/conventions": () => ({ body: list([]) }),
       "POST /repos/r1/conventions/extract": () => ({ body: list([], scan) }),
@@ -162,15 +216,15 @@ describe("ConventionsView", () => {
     await screen.findByText("No conventions extracted yet");
     fireEvent.click(screen.getByRole("button", { name: "Run extraction" }));
     expect(await screen.findByText(/proposed 3 conventions.*none were new and verifiable/)).toBeInTheDocument();
-    scan = { proposed: 1, kept: 1 };
-    fireEvent.click(screen.getByRole("button", { name: "Re-scan" }));
+    scan = { proposed: 1, kept: 1, files: 12 };
+    fireEvent.click(screen.getByRole("button", { name: "Run extraction" }));
     await vi.waitFor(() => expect(screen.queryByText(/none were new and verifiable/)).toBeNull());
   });
 
   it("a scan where the model proposed nothing says so", async () => {
     stub({
       "GET /repos/r1/conventions": () => ({ body: list([]) }),
-      "POST /repos/r1/conventions/extract": () => ({ body: list([], { proposed: 0, kept: 0 }) }),
+      "POST /repos/r1/conventions/extract": () => ({ body: list([], { proposed: 0, kept: 0, files: 12 }) }),
     });
     renderView();
     fireEvent.click(await screen.findByRole("button", { name: "Run extraction" }));
@@ -243,7 +297,9 @@ describe("ConventionsView", () => {
     release();
     expect(await screen.findByText("2 of 2 accepted")).toBeInTheDocument();
     await vi.waitFor(() => {
-      for (const b of screen.getAllByRole("button", { name: "Accept" })) expect(b).toBeEnabled();
+      const buttons = screen.getAllByRole("button", { name: "Accepted" });
+      expect(buttons).toHaveLength(2);
+      for (const b of buttons) expect(b).toBeEnabled();
     });
   });
 

@@ -145,7 +145,7 @@ describe('ConventionsService', () => {
   it('extract reports proposed and kept counts; list reports none', async () => {
     const svc = build(mock(FIXTURE));
     const res = await svc.extract(WS, REPO);
-    expect(res.scan).toEqual({ proposed: 3, kept: 1 });
+    expect(res.scan).toEqual({ proposed: 3, kept: 1, files: 3 });
     expect((await svc.list(WS, REPO)).scan).toBeUndefined();
   });
 
@@ -155,7 +155,7 @@ describe('ConventionsService', () => {
     await svc.update(WS, first.id, { decision: 'accepted' });
     const ungrounded = { candidates: [cand('A', 'src/a.ts', 'nope nope nope nope'), cand('B', 'src/b.ts', 'also not there')] };
     const res = await build(mock(ungrounded)).extract(WS, REPO);
-    expect(res.scan).toEqual({ proposed: 2, kept: 0 });
+    expect(res.scan).toMatchObject({ proposed: 2, kept: 0 });
     expect(res.candidates.map((c) => c.id)).toEqual([first.id]);
   });
 

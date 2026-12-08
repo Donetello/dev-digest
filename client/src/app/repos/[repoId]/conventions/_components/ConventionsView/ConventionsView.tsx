@@ -67,6 +67,26 @@ export function ConventionsView({ repoId }: { repoId: string }) {
   };
 
   const lastScan = list.data?.last_scan_at;
+  // The sample size is known only from a scan made in this session (it is not stored).
+  const files = extract.data?.scan?.files;
+  const meta = [
+    files ? t("detectedFrom", { count: files }) : null,
+    lastScan ? t(files ? "lastScan" : "lastScanFirst", { when: formatWhen(lastScan) }) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const hasCandidates = candidates.length > 0;
+
+  // Bulk toggle: every undecided rule accepted ⇄ every accepted rule back to undecided.
+  // Rejected rules are left alone either way.
+  const open = candidates.filter((c) => decisionOf(c) !== "rejected");
+  const allAccepted = open.length > 0 && open.every((c) => decisionOf(c) === "accepted");
+  const bulkBusy = scanning || open.some((c) => pendingIds.has(c.id));
+  const toggleAll = () => {
+    const targets = allAccepted ? accepted : open.filter((c) => decisionOf(c) === "pending");
+    const decision: ConventionDecision = allAccepted ? "pending" : "accepted";
+    for (const c of targets) void patch(c.id, { decision }).catch(() => {});
+  };
 
   return (
     <AppShell crumb={crumb}>
@@ -76,26 +96,42 @@ export function ConventionsView({ repoId }: { repoId: string }) {
             {t("headingPrefix")}
             <span className="mono">{repoName}</span>
           </h1>
-          <p style={s.subtitle}>{t("subtitle")}</p>
-          {candidates.length > 0 && (
-            <p style={s.count}>
-              {t("candidateCount", { count: candidates.length })}
-              {lastScan ? ` · ${t("lastScan", { when: formatWhen(lastScan) })}` : ""}
-            </p>
-          )}
+          {hasCandidates && meta && <p style={s.subtitle}>{meta}</p>}
         </div>
-        <div style={s.actions}>
-          {candidates.length > 0 && (
-            <span style={s.counter}>{t("acceptedCount", { accepted: accepted.length, total: candidates.length })}</span>
-          )}
-          <Button kind="secondary" icon="RefreshCw" onClick={run} loading={scanning}>
-            {scanning ? t("scanning") : t("rescan")}
-          </Button>
-          <Button kind="primary" icon="Sparkles" disabled={accepted.length === 0} onClick={() => setModalOpen(true)}>
-            {t("createSkill")}
-          </Button>
-        </div>
+        {(hasCandidates || scanning) && (
+          <div style={s.actions}>
+            <Button kind="secondary" size="sm" icon="RefreshCw" onClick={run} loading={scanning}>
+              {scanning ? t("scanning") : t("rescan")}
+            </Button>
+          </div>
+        )}
       </div>
+
+      {hasCandidates && (
+        <div style={s.toolbar}>
+          <Button
+            kind="ghost"
+            size="sm"
+            icon={allAccepted ? "X" : "Check"}
+            disabled={open.length === 0 || bulkBusy}
+            onClick={toggleAll}
+          >
+            {allAccepted ? t("deselectAll") : t("acceptAll")}
+          </Button>
+          <span style={s.counter}>{t("acceptedCount", { accepted: accepted.length, total: candidates.length })}</span>
+          <div style={s.toolbarEnd}>
+            <Button
+              kind="primary"
+              size="sm"
+              icon="Sparkles"
+              disabled={accepted.length === 0}
+              onClick={() => setModalOpen(true)}
+            >
+              {t("createSkill")}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {!scanning && extract.data?.scan?.kept === 0 && (
         <p role="status" style={s.scanNote}>
@@ -128,7 +164,7 @@ export function ConventionsView({ repoId }: { repoId: string }) {
             ))}
           </div>
         ) : (
-          <EmptyState icon="Sparkles" title={t("empty.title")} body={t("empty.body")} cta={t("empty.cta")} onCta={run} />
+          <EmptyState icon="ListChecks" title={t("empty.title")} body={t("empty.body")} cta={t("empty.cta")} onCta={run} />
         )
       ) : (
         <div style={s.list}>
