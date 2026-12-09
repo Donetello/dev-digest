@@ -70,7 +70,7 @@ export function buildSkillDraft(
   const body =
     [
       `# ${DEFAULT_SKILL_NAME}`,
-      "House conventions detected in this repo. Flag changes that violate any rule below and cite the offending `file:line`.",
+      `House conventions for \`${repoFullName}\`. Flag changes that violate any rule below and cite the offending \`file:line\`.`,
       ...blocks,
     ].join("\n\n") + "\n";
   return {

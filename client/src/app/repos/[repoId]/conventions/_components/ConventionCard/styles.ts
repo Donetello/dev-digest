@@ -69,6 +69,15 @@ export const s = {
     display: "inline-flex",
   } satisfies CSSProperties,
   link: { color: "var(--accent-text)", textDecoration: "none" } satisfies CSSProperties,
+  github: {
+    marginLeft: 8,
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 3,
+    color: "var(--text-muted)",
+    fontFamily: "var(--font-sans, inherit)",
+  } satisfies CSSProperties,
+  ruleText: { cursor: "text" } satisfies CSSProperties,
   pre: {
     margin: 0,
     padding: "10px 12px",

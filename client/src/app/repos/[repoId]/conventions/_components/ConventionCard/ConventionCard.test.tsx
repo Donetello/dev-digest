@@ -114,6 +114,26 @@ describe("ConventionCard", () => {
     await vi.waitFor(() => expect(screen.queryByRole("textbox", { name: "Rule" })).toBeNull());
   });
 
+  it("the evidence link is labelled GitHub", () => {
+    renderCard(cand());
+    expect(screen.getByRole("link", { name: /GitHub/ })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/payments-api/blob/main/src/a.ts#L3-L5",
+    );
+  });
+
+  it("clicking the rule text opens the editor", () => {
+    renderCard(cand());
+    fireEvent.click(screen.getByText("Use Result types"));
+    expect(screen.getByRole("textbox", { name: "Rule" })).toHaveValue("Use Result types");
+  });
+
+  it("a busy card does not open the editor from the rule text", () => {
+    renderCard(cand(), true);
+    fireEvent.click(screen.getByText("Use Result types"));
+    expect(screen.queryByRole("textbox", { name: "Rule" })).toBeNull();
+  });
+
   it("the rule editor is capped at 500 characters", () => {
     renderCard(cand());
     fireEvent.click(screen.getByRole("button", { name: "Edit rule" }));

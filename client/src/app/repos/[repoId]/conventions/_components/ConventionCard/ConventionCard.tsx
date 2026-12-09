@@ -88,7 +88,10 @@ export function ConventionCard({
             </>
           ) : (
             <div style={s.rule}>
-              {candidate.rule}
+              {/* Clicking the text edits it too (mouse shortcut); the pencil button is the keyboard path. */}
+              <span style={s.ruleText} onClick={busy ? undefined : startEdit}>
+                {candidate.rule}
+              </span>
               <button type="button" aria-label={t("edit")} style={s.editBtn} onClick={startEdit} disabled={busy}>
                 <Icon.Edit size={13} />
               </button>
@@ -107,6 +110,9 @@ export function ConventionCard({
               {href ? (
                 <a href={href} target="_blank" rel="noopener noreferrer" style={s.link}>
                   {evidenceLabel(candidate)}
+                  <span style={s.github}>
+                    {t("github")} <Icon.ExternalLink size={11} />
+                  </span>
                 </a>
               ) : (
                 <span>{evidenceLabel(candidate)}</span>

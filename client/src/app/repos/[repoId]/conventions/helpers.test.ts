@@ -72,7 +72,7 @@ describe("buildSkillDraft", () => {
       [
         "# repo-conventions",
         "",
-        "House conventions detected in this repo. Flag changes that violate any rule below and cite the offending `file:line`.",
+        "House conventions for `acme/payments-api`. Flag changes that violate any rule below and cite the offending `file:line`.",
         "",
         "## named-exports",
         "Use named exports.",
