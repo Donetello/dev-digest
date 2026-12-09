@@ -26,6 +26,9 @@ export const s = {
   },
   chips: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 },
   chip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
     padding: "5px 12px",
     borderRadius: 6,
     fontSize: 13,
@@ -40,7 +43,7 @@ export const s = {
   card: { padding: 14, borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg-elevated)" },
   head: { display: "flex", alignItems: "center", gap: 10 },
   name: { flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600 },
-  stars: { fontSize: 12, color: "var(--text-muted)" },
+  stars: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11.5, color: "var(--warn)" },
   desc: { fontSize: 12.5, color: "var(--text-muted)", margin: "8px 0" },
   meta: { display: "flex", alignItems: "center", gap: 10, fontSize: 11.5, color: "var(--text-muted)" },
   empty: { padding: 24, textAlign: "center", color: "var(--text-muted)", fontSize: 13.5 },

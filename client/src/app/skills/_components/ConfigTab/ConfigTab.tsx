@@ -44,6 +44,8 @@ export function ConfigTab({
   const highlightRef = React.useRef<HTMLPreElement>(null);
 
   const dirty = isDirty(initial, values);
+  // Required by the server; flag it once the user has touched the form.
+  const descriptionMissing = dirty && values.description.trim() === "";
   const bodyChanged = !!skill && values.body !== initial.body;
   const pending = create.isPending || update.isPending || del.isPending;
 
@@ -141,9 +143,17 @@ export function ConfigTab({
         />
       </SkillField>
 
-      <SkillField id="skill-description" label={t("config.description")}>
+      <SkillField
+        id="skill-description"
+        label={t("config.description")}
+        required
+        error={descriptionMissing ? t("config.descriptionRequired") : undefined}
+      >
         <input
           id="skill-description"
+          aria-describedby="skill-description-message"
+          aria-invalid={descriptionMissing || undefined}
+          required
           style={s.input}
           value={values.description}
           maxLength={SKILL_LIMITS.descriptionMax}
@@ -168,7 +178,7 @@ export function ConfigTab({
         </select>
       </SkillField>
 
-      <SkillField id="skill-body" label={t("config.body")} required>
+      <SkillField id="skill-body" label={t("config.body")} required hint={t("config.bodyHint")}>
         <div style={s.editor}>
           <div style={s.editorHead}>
             <Icon.FileText size={13} />
@@ -206,6 +216,7 @@ export function ConfigTab({
               </pre>
               <textarea
                 id="skill-body"
+                aria-describedby="skill-body-message"
                 className="mono"
                 spellCheck={false}
                 style={s.textarea}
@@ -223,34 +234,55 @@ export function ConfigTab({
 
       <div style={s.actions}>
         {bodyChanged && (
-          <label htmlFor="skill-note" style={s.noteLabel}>
-            {t("config.changeNote")}
-          </label>
-        )}
-        {bodyChanged && (
-          <input
-            id="skill-note"
-            style={s.noteInput}
-            value={note}
-            maxLength={SKILL_LIMITS.noteMax}
-            placeholder={t("config.changeNotePlaceholder")}
-            onChange={(e) => setNote(e.target.value)}
-          />
+          <div style={s.noteRow}>
+            <label htmlFor="skill-note" style={s.noteLabel}>
+              {t("config.changeNote")}
+            </label>
+            <input
+              id="skill-note"
+              style={s.noteInput}
+              value={note}
+              maxLength={SKILL_LIMITS.noteMax}
+              placeholder={t("config.changeNotePlaceholder")}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
         )}
         <div style={s.buttons}>
-          {skill && (
-            <Button kind="danger" size="sm" icon="Trash" onClick={remove} disabled={pending}>
-              {t("config.delete")}
-            </Button>
-          )}
-          <Button kind="secondary" size="sm" onClick={discard} disabled={!dirty || pending}>
-            {t("config.discard")}
-          </Button>
-          <Button kind="primary" size="sm" onClick={save} disabled={!dirty || !isValidSkillForm(values) || pending} loading={pending}>
+          <Button
+            kind="primary"
+            icon="Check"
+            onClick={save}
+            disabled={!dirty || !isValidSkillForm(values) || pending}
+            loading={pending}
+          >
             {skill ? t("config.save") : t("config.create")}
           </Button>
+          <Button kind="ghost" onClick={discard} disabled={!dirty || pending}>
+            {t("config.cancel")}
+          </Button>
+          {bodyChanged && skill && (
+            <span style={s.versionHint}>
+              {t.rich("config.snapshotHint", {
+                version: skill.version + 1,
+                b: (chunks) => <b style={s.versionHintStrong}>{chunks}</b>,
+              })}
+            </span>
+          )}
         </div>
       </div>
+
+      {skill && (
+        <div style={s.danger}>
+          <div style={s.dangerText}>
+            <div style={s.dangerTitle}>{t("config.deleteTitle")}</div>
+            <div style={s.dangerBody}>{t("config.deleteBody")}</div>
+          </div>
+          <Button kind="danger" size="sm" icon="Trash" onClick={remove} disabled={pending}>
+            {t("config.delete")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

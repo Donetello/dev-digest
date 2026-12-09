@@ -32,11 +32,19 @@ describe("StatsTab", () => {
   });
 
   it("shows dashes for the rates until findings are attributed", () => {
-    renderTab([]);
+    renderTab([{ id: "a1", name: "Security Reviewer" }]);
     for (const name of ["Pull frequency", "Accept rate", "Findings (30d)"]) {
       expect(screen.getByRole("group", { name })).toHaveTextContent("—");
     }
     expect(screen.getByText(messages.stats.noFindings)).toBeInTheDocument();
-    expect(screen.getByText(messages.stats.noAgents)).toBeInTheDocument();
+  });
+
+  it("with no agent using the skill shows only the No usage yet empty state", () => {
+    renderTab([]);
+    expect(screen.getByText("No usage yet")).toBeInTheDocument();
+    expect(
+      screen.getByText("This skill isn't enabled on any agent. Add it to an agent to start collecting stats."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Used by" })).not.toBeInTheDocument();
   });
 });

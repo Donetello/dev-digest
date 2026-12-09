@@ -6,7 +6,7 @@
 import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Icon } from "@devdigest/ui";
+import { EmptyState, Icon } from "@devdigest/ui";
 import type { SkillDetail } from "@devdigest/shared";
 import { s } from "./styles";
 
@@ -14,6 +14,9 @@ export function StatsTab({ skill }: { skill: SkillDetail }) {
   const t = useTranslations("skills");
   const dash = t("card.none");
   const agentsTitleId = React.useId();
+  if (skill.agents.length === 0) {
+    return <EmptyState icon="BarChart" title={t("stats.emptyTitle")} body={t("stats.emptyBody")} />;
+  }
   return (
     <div style={s.wrap}>
       <div style={s.tiles}>
@@ -31,21 +34,17 @@ export function StatsTab({ skill }: { skill: SkillDetail }) {
             <Icon.Cpu size={13} />
             {t("stats.agentsUsing")}
           </div>
-          {skill.agents.length === 0 ? (
-            <p style={s.empty}>{t("stats.noAgents")}</p>
-          ) : (
-            <ul aria-labelledby={agentsTitleId} style={s.list}>
-              {skill.agents.map((a) => (
-                <li key={a.id} style={s.agent}>
-                  <Icon.Cpu size={14} style={s.agentIcon} />
-                  <span style={s.agentName}>{a.name}</span>
-                  <Link href={`/agents/${a.id}`} className="mono" style={s.open}>
-                    {t("stats.open")}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul aria-labelledby={agentsTitleId} style={s.list}>
+            {skill.agents.map((a) => (
+              <li key={a.id} style={s.agent}>
+                <Icon.Cpu size={14} style={s.agentIcon} />
+                <span style={s.agentName}>{a.name}</span>
+                <Link href={`/agents/${a.id}`} className="mono" style={s.open}>
+                  {t("stats.open")}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
         <div style={s.panel}>
           <div style={s.panelTitle}>
@@ -60,7 +59,13 @@ export function StatsTab({ skill }: { skill: SkillDetail }) {
 }
 
 /** One number tile; the label names the group for assistive tech. */
-function Tile({ label, children }: { label: string; children: React.ReactNode }) {
+function Tile({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div role="group" aria-label={label} style={s.tile}>
       <div aria-hidden style={s.tileLabel}>

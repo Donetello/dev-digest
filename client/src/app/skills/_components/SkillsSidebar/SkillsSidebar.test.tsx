@@ -147,6 +147,7 @@ describe("SkillsSidebar", () => {
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "edge-cases" } });
     fireEvent.click(card("secret-leakage-gate"));
     fireEvent.click(screen.getByRole("button", { name: "Add Skill" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create from scratch" }));
     fireEvent.click(screen.getByText("Agents"));
     expect(confirm).toHaveBeenCalledTimes(3);
     expect(confirm).toHaveBeenLastCalledWith(messages.page.unsavedConfirm);

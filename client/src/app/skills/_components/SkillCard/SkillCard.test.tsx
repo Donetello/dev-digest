@@ -49,6 +49,27 @@ describe("SkillCard", () => {
   });
 });
 
+describe("SkillCard usage line", () => {
+  it("is hidden when no agent uses the skill", () => {
+    const { card } = renderCard({ skill: { ...SKILLS[0]!, agent_count: 0 } });
+    expect(card).not.toHaveTextContent("pull");
+    expect(card).not.toHaveTextContent("accept");
+  });
+
+  it("colours accept ok from 60% and warn below", () => {
+    renderCard({ skill: { ...SKILLS[0]!, accept_rate: 0.6 } });
+    expect(screen.getByText("60% accept")).toHaveStyle({ color: "var(--ok)" });
+    cleanup();
+    renderCard({ skill: { ...SKILLS[0]!, accept_rate: 0.59 } });
+    expect(screen.getByText("59% accept")).toHaveStyle({ color: "var(--warn)" });
+  });
+
+  it("an imported_url skill shows the Link icon, not Upload", () => {
+    const { card } = renderCard({ skill: SKILLS[2]! });
+    expect(card.querySelector("[data-source-icon='Link']")).not.toBeNull();
+  });
+});
+
 describe("SkillCard needs-vetting badge", () => {
   it("shows for needs_vetting skills and not for vetted ones", () => {
     renderCard({ skill: { ...SKILLS[0]!, needs_vetting: true } });

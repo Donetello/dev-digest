@@ -47,11 +47,20 @@ describe("CommunityPanel", () => {
     hook.useCommunitySkills.mockReturnValue(result());
     const { onImport } = renderPanel();
     const list = screen.getByRole("list", { name: "Community skills" });
-    for (const text of ["n-plus-one-queries", "Flags N+1 query patterns.", "acme/review-skills", "TypeScript", "1200"]) {
+    for (const text of ["n-plus-one-queries", "Flags N+1 query patterns.", "acme/review-skills", "TypeScript", "1,200"]) {
       expect(list).toHaveTextContent(text);
     }
     fireEvent.click(screen.getByRole("button", { name: "Import n-plus-one-queries" }));
     expect(onImport).toHaveBeenCalledWith(SKILL);
+  });
+
+  it("is titled Search community skills; tag chips carry a Tag icon", () => {
+    hook.useCommunitySkills.mockReturnValue(result());
+    renderPanel();
+    expect(screen.getByText("Search community skills")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "security" }).querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("radio", { name: "performance" }).querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("radio", { name: "TypeScript" }).querySelector("svg")).toBeNull();
   });
 
   it("a chip filters by tag; All languages is selected at first", () => {

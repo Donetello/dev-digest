@@ -66,7 +66,30 @@ describe("ConfigTab", () => {
     // "# PR Quality Rubric\n\nEvaluate the pull request." = 47 chars → ceil(47/4) = 12
     expect(screen.getByText("12 tokens")).toBeInTheDocument();
     expect(screen.queryByText("unsaved")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save skill" })).toBeDisabled();
+  });
+
+  it("explains the body and, once it changes, which version saving creates", () => {
+    renderTab();
+    expect(body()).toHaveAccessibleDescription(messages.config.bodyHint);
+    expect(screen.queryByText(/Saving snapshots the body as/)).not.toBeInTheDocument();
+    fireEvent.change(body(), { target: { value: "# New body" } });
+    expect(screen.getByText(/Saving snapshots the body as/)).toHaveTextContent("Saving snapshots the body as v6");
+  });
+
+  it("Description is required: emptying it shows an inline error and blocks saving", () => {
+    renderTab();
+    const description = screen.getByLabelText("Description");
+    fireEvent.change(description, { target: { value: "  " } });
+    expect(description).toBeInvalid();
+    expect(description).toHaveAccessibleDescription(messages.config.descriptionRequired);
+    expect(screen.getByRole("button", { name: "Save skill" })).toBeDisabled();
+  });
+
+  it("Delete sits in its own danger zone", () => {
+    renderTab();
+    expect(screen.getByText("Delete skill")).toBeInTheDocument();
+    expect(screen.getByText("Removes it from all agents. This can't be undone.")).toBeInTheDocument();
   });
 
   it("highlights markdown heading lines of the body, also while typing", () => {
@@ -101,17 +124,17 @@ describe("ConfigTab", () => {
     renderTab();
     fireEvent.change(body(), { target: { value: "# New body" } });
     fireEvent.change(screen.getByLabelText("Change note"), { target: { value: "Tightened scope" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save skill" }));
     expect(m.update).toHaveBeenCalledWith(
       { id: "s1", patch: { body: "# New body", note: "Tightened scope" } },
       expect.any(Object),
     );
   });
 
-  it("Discard restores the saved values", () => {
+  it("Cancel restores the saved values", () => {
     renderTab();
     fireEvent.change(body(), { target: { value: "# New body" } });
-    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(body()).toHaveValue(SKILL.body);
     expect(screen.queryByText("unsaved")).not.toBeInTheDocument();
   });
@@ -122,7 +145,7 @@ describe("ConfigTab", () => {
     );
     renderTab();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "secret-leakage-gate" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save skill" }));
     const name = screen.getByLabelText("Name");
     expect(name).toBeInvalid();
     expect(name).toHaveAccessibleDescription(messages.config.nameTaken);
@@ -131,7 +154,7 @@ describe("ConfigTab", () => {
   it("an invalid name blocks saving", () => {
     renderTab();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Bad Name" } });
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save skill" })).toBeDisabled();
   });
 
   it("the Enabled switch saves at once through the parent", () => {

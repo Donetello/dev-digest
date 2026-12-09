@@ -5,7 +5,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, Drawer, ErrorState, Skeleton } from "@devdigest/ui";
+import { Badge, Button, Drawer, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import type { CommunitySkill } from "@devdigest/shared";
 import { useCommunitySkills } from "@/lib/hooks/skills";
 import { s } from "./styles";
@@ -39,7 +39,7 @@ export function CommunityPanel({
   const { data, isLoading, isError, refetch } = useCommunitySkills({ q, ...chipFilter(chip) }, true);
 
   return (
-    <Drawer width={560} title={t("community.title")} subtitle={t("community.subtitle")} onClose={onClose}>
+    <Drawer width={560} title={t("community.drawerTitle")} subtitle={t("community.subtitle")} onClose={onClose}>
       <div style={s.searchRow}>
         <input
           type="text"
@@ -66,6 +66,7 @@ export function CommunityPanel({
             onClick={() => setChip(key)}
             style={{ ...s.chip, ...(chip === key ? s.chipActive : {}) }}
           >
+            {key.startsWith("tag:") && <Icon.Tag size={12} />}
             {t(`community.chips.${label}`)}
           </button>
         ))}
@@ -88,12 +89,15 @@ export function CommunityPanel({
                 <span className="mono" style={s.name}>
                   {skill.name}
                 </span>
-                <span style={s.stars}>★ {skill.stars}</span>
+                <span style={s.stars}>
+                  <Icon.Star size={12} />
+                  {skill.stars.toLocaleString()}
+                </span>
               </div>
               <div style={s.desc}>{skill.desc}</div>
               <div style={s.meta}>
                 <span className="mono">{skill.repo}</span>
-                <span>{skill.lang}</span>
+                <Badge color="var(--text-muted)">{skill.lang}</Badge>
                 <span style={{ marginLeft: "auto" }}>
                   <Button
                     kind="secondary"

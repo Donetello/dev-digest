@@ -34,5 +34,4 @@ export const s = {
   source: { display: "inline-flex", alignItems: "center", gap: 4 },
   vetting: { padding: "1px 6px", borderRadius: 4, fontSize: 11, fontWeight: 600, color: "var(--warn)", background: "var(--warn-bg)" },
   usage: { display: "flex", gap: 10, marginTop: 10, paddingTop: 8, borderTop: "1px solid var(--border)", fontSize: 11.5, color: "var(--text-muted)" },
-  accept: { color: "var(--ok)" },
 } satisfies Record<string, React.CSSProperties>;
