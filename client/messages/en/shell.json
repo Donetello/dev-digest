@@ -6,6 +6,10 @@
     "themeAppearanceGroup": "Appearance",
     "globalGroup": "GLOBAL"
   },
+  "repo": {
+    "synced": "synced {ago}",
+    "notSynced": "not synced"
+  },
   "theme": {
     "dark": "dark",
     "light": "light"

@@ -8,6 +8,9 @@
     "export": "Export",
     "run": "Run"
   },
+  "time": {
+    "ago": "{age, select, now {just now} other {{age} ago}}"
+  },
   "states": {
     "loading": "Loading…",
     "empty": "Nothing here yet",
