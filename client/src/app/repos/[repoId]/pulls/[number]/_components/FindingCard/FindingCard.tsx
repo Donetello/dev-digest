@@ -12,6 +12,7 @@ import {
   CategoryTag,
   MonoLink,
   ConfidenceNum,
+  Badge,
   Button,
   Markdown,
   type Severity,
@@ -22,6 +23,7 @@ import { lineLabel, severityColor } from "../../helpers";
 import { usePrContext } from "../../pr-context";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
 import { s } from "./styles";
+import { STATUS_BADGE } from "./constants";
 
 export function FindingCard({
   f,
@@ -48,19 +50,23 @@ export function FindingCard({
   const accepted = !!f.accepted_at;
   const dismissed = !!f.dismissed_at;
   const muted = accepted || dismissed;
+  const status = accepted ? STATUS_BADGE.accepted : dismissed ? STATUS_BADGE.dismissed : null;
 
   return (
-    <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
+    <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted, dismissed)}>
       <div onClick={() => setExpanded((e) => !e)} style={s.header}>
         <div style={s.badgeWrap}>
           <SeverityBadge severity={f.severity as Severity} compact />
         </div>
         <div style={s.headerMain}>
           <div style={s.titleRow}>
-            <span style={s.title(muted, dismissed)}>{f.title}</span>
+            <span style={s.title(muted, accepted)}>{f.title}</span>
             <CategoryTag category={f.category as Category} />
-            {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
-            {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
+            {status && (
+              <Badge color={status.c} bg={status.bg} icon={status.icon}>
+                {t(status.labelKey)}
+              </Badge>
+            )}
           </div>
           <div style={s.metaRow}>
             <MonoLink href={fileHref}>

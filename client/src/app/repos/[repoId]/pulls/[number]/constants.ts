@@ -28,5 +28,18 @@ export const VERDICT_META: Record<
   comment: { c: "var(--info)", bg: "var(--info-bg)", icon: "MessageSquare", labelKey: "comment" },
 };
 
+/**
+ * ?tab value of the "Agent runs" tab. Kept as "findings" so existing links and the e2e flow
+ * (`tab=findings`) keep working; the design's name "runs" is accepted as an alias.
+ */
+export const TAB_RUNS = "findings";
+export const TAB_DEFAULT = "overview";
+/** Other ?tab values that open an existing tab. */
+export const TAB_ALIASES: Record<string, string> = { runs: TAB_RUNS };
+
+/** Score thresholds for the run-card score colour (design: ≥75 ok, ≥50 warn, else crit). */
+export const SCORE_OK_MIN = 75;
+export const SCORE_WARN_MIN = 50;
+
 /** Colour for a run that has no (or an unknown) verdict. */
 export const VERDICT_COLOR_FALLBACK = "var(--text-muted)";

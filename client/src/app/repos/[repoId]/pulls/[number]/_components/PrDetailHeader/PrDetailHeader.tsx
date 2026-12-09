@@ -3,8 +3,10 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
+import { compactAge } from "@/lib/format-date";
 import { RunReviewDropdown } from "../RunReviewDropdown";
 import { STATUS_META } from "../../../constants";
+import { TAB_RUNS } from "../../constants";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
 
@@ -12,7 +14,8 @@ interface PrDetailHeaderProps {
   pr: PrDetail;
   prId: string | null;
   tab: string;
-  findingsCount: number;
+  /** Number of agent runs on this PR (the "Agent runs" tab count). */
+  runsCount: number;
   /** github.com PR URL; null when the repo's full_name isn't known yet. */
   githubUrl?: string | null;
   onSetTab: (tab: string) => void;
@@ -24,14 +27,17 @@ export function PrDetailHeader({
   pr,
   prId,
   tab,
-  findingsCount,
+  runsCount,
   githubUrl,
   onSetTab,
   onRunStart,
   onRunsStarted,
 }: PrDetailHeaderProps) {
   const t = useTranslations("prReview");
-  const statusColor = STATUS_META[pr.status]?.c ?? "var(--warn)";
+  const tc = useTranslations("common");
+  const status = STATUS_META[pr.status] ?? STATUS_META.needs_review!;
+  const statusLabel = t(`list.status.${status.labelKey}`);
+  const openedAge = compactAge(pr.opened_at);
 
   return (
     <div style={s.root}>
@@ -62,8 +68,9 @@ export function PrDetailHeader({
               <span style={{ color: "var(--code-add-text)" }}>+{pr.additions}</span>{" "}
               <span style={{ color: "var(--code-del-text)" }}>−{pr.deletions}</span>
             </span>
-            <Badge dot bg="transparent" color={statusColor}>
-              {pr.status}
+            {openedAge && <span>{t("header.opened", { ago: tc("time.ago", { age: openedAge }) })}</span>}
+            <Badge dot bg={status.bg} color={status.c}>
+              {statusLabel}
             </Badge>
           </div>
         </div>
@@ -82,6 +89,7 @@ export function PrDetailHeader({
           {prId && (
             <RunReviewDropdown
               prId={prId}
+              kind="secondary"
               warnMerged={pr.status === "merged" || pr.status === "closed"}
               onRunStart={onRunStart}
               onRunsStarted={onRunsStarted}
@@ -101,7 +109,7 @@ export function PrDetailHeader({
         pad="0"
         tabs={[
           { key: "overview", label: t("header.tabs.overview"), icon: "FileText" },
-          { key: "findings", label: t("header.tabs.findings"), icon: "AlertOctagon", count: findingsCount || undefined },
+          { key: TAB_RUNS, label: t("header.tabs.findings"), icon: "Activity", count: runsCount || undefined },
           { key: "diff", label: t("header.tabs.diff"), icon: "Code", count: pr.files_count },
         ]}
       />

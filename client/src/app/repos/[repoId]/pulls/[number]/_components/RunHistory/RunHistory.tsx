@@ -3,14 +3,17 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
-import type { RunSummary, PrCommit } from "@devdigest/shared";
+import type { RunSummary, PrCommit, FindingRecord } from "@devdigest/shared";
 import { formatCost } from "@/lib/format-cost";
+import { RunFindings } from "./RunFindings";
+import { s } from "./styles";
 
 /**
  * PR timeline — every agent run interleaved with the PR's commits, newest-first
  * and DB-backed so it survives reload. Showing commits between runs makes it
  * clear which commit each review ran against. Failed runs show their error
- * inline; clicking a run row opens its trace.
+ * inline; clicking a run row opens its trace (the agent name jumps to its review
+ * instead). A run's findings show as per-severity counts with a hover list.
  *
  * The badge reflects the review OUTCOME, not just the run lifecycle: a finished
  * run that found blockers reads "rejected" (red), never a green "done". Outcome
@@ -35,18 +38,6 @@ function outcomeOf(run: RunSummary): Outcome {
     return { key: "reviewed", color: "var(--warn)", bg: "var(--warn-bg)", icon: "MessageSquare" };
   return { key: "approved", color: "var(--ok)", bg: "var(--ok-bg)", icon: "CheckCircle" };
 }
-
-const rowStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 12,
-  width: "100%",
-  padding: "10px 14px",
-  borderRadius: 8,
-  border: "1px solid var(--border)",
-  background: "var(--bg-elevated)",
-  textAlign: "left",
-};
 
 const iconBtnStyle: React.CSSProperties = {
   display: "inline-flex",
@@ -91,16 +82,20 @@ export function RunHistory({
   onOpenTrace,
   onGoToReview,
   onDelete,
+  findingsByRun,
 }: {
   runs: RunSummary[];
+  /** Findings of each run (joined from the loaded reviews by run id). */
+  findingsByRun?: Map<string, FindingRecord[]>;
   commits?: PrCommit[];
-  /** Open the trace + log drawer for a run (the logs icon). */
+  /** Open the trace + log drawer for a run (row click / the logs icon). */
   onOpenTrace: (runId: string) => void;
   /** Jump to this run's inline review accordion below (clicking the agent name). */
   onGoToReview?: (runId: string) => void;
   onDelete?: (runId: string) => void;
 }) {
   const t = useTranslations("prReview");
+  const [hoverRun, setHoverRun] = React.useState<string | null>(null);
   if (runs.length === 0 && commits.length === 0) return null;
 
   const items: TimelineItem[] = [
@@ -150,8 +145,18 @@ export function RunHistory({
         const r = item.run;
         const o = outcomeOf(r);
         const settled = r.status === "done";
+        const runFindings = findingsByRun?.get(r.run_id) ?? [];
+        const stop = (e: React.SyntheticEvent) => e.stopPropagation();
         return (
-          <div key={`run:${r.run_id}`} style={rowStyle}>
+          <div
+            key={`run:${r.run_id}`}
+            // Mouse shortcut only: the row holds its own buttons, so keyboard and screen-reader
+            // users open the trace with the row's "Open run trace & logs" button instead.
+            onClick={() => onOpenTrace(r.run_id)}
+            onMouseEnter={() => setHoverRun(r.run_id)}
+            onMouseLeave={() => setHoverRun(null)}
+            style={s.row(hoverRun === r.run_id)}
+          >
             <Badge color={o.color} bg={o.bg} icon={o.icon}>
               {t(`runStatus.${o.key}`)}
             </Badge>
@@ -160,7 +165,10 @@ export function RunHistory({
               <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)" }}>
                 <button
                   type="button"
-                  onClick={() => onGoToReview?.(r.run_id)}
+                  onClick={(e) => {
+                    stop(e);
+                    onGoToReview?.(r.run_id);
+                  }}
                   title={t("timeline.goToReview")}
                   style={{
                     background: "none",
@@ -189,12 +197,15 @@ export function RunHistory({
                   {r.error}
                 </div>
               )}
-              {settled && (
-                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                  {t("runStatus.findings", { count: r.findings_count ?? 0 })}
-                  {(r.blockers ?? 0) > 0 ? t("runStatus.blockers", { count: r.blockers ?? 0 }) : ""}
-                </div>
-              )}
+              {settled &&
+                (runFindings.length > 0 ? (
+                  <RunFindings findings={runFindings} blockers={r.blockers ?? 0} />
+                ) : (
+                  <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                    {t("runStatus.findings", { count: r.findings_count ?? 0 })}
+                    {(r.blockers ?? 0) > 0 ? t("runStatus.blockers", { count: r.blockers ?? 0 }) : ""}
+                  </div>
+                ))}
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>
               {r.ran_at && <span>{new Date(r.ran_at).toLocaleTimeString()}</span>}
@@ -211,7 +222,10 @@ export function RunHistory({
               type="button"
               title={t("timeline.openTrace")}
               aria-label={t("timeline.openTrace")}
-              onClick={() => onOpenTrace(r.run_id)}
+              onClick={(e) => {
+                stop(e);
+                onOpenTrace(r.run_id);
+              }}
               style={iconBtnStyle}
             >
               <Icon.FileText size={13} />
@@ -221,7 +235,10 @@ export function RunHistory({
                 role="button"
                 aria-label={t("timeline.deleteRun")}
                 title={t("timeline.deleteRun")}
-                onClick={() => onDelete(r.run_id)}
+                onClick={(e) => {
+                  stop(e);
+                  onDelete(r.run_id);
+                }}
                 style={{ display: "inline-flex", padding: 3, borderRadius: 5, color: "var(--text-muted)", flexShrink: 0, cursor: "pointer" }}
               >
                 <Icon.Trash size={13} />

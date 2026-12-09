@@ -5,7 +5,8 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
-import { type Line } from "../helpers";
+import { Icon } from "@devdigest/ui";
+import { type DiffFinding, type Line } from "../helpers";
 import { s, lineRowFor, lineSignFor } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
@@ -15,11 +16,17 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  finding = null,
+  findingLabel = true,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  /** The most severe review finding on this line: 3px severity bar + label. */
+  finding?: DiffFinding | null;
+  /** Show the label (false on the following lines of the same finding: the bar alone continues). */
+  findingLabel?: boolean;
 }) {
   const t = useTranslations("shell");
   const [hover, setHover] = React.useState(false);
@@ -43,7 +50,8 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind)}>
+      <div style={{ ...lineRowFor(ln.kind), position: "relative" }}>
+        {finding && <span title={finding.title} style={s.findingBar(finding.color)} />}
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
@@ -64,6 +72,7 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {finding && findingLabel && <FindingLabel finding={finding} />}
       </div>
 
       {commenting &&
@@ -82,5 +91,16 @@ export function CodeLine({
         />
       )}
     </div>
+  );
+}
+
+/** Severity icon + short label at the end of a line that carries a finding. */
+function FindingLabel({ finding }: { finding: DiffFinding }) {
+  const I = Icon[finding.icon];
+  return (
+    <span style={s.findingLabel(finding.color)}>
+      <I size={11} />
+      {finding.label}
+    </span>
   );
 }

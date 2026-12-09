@@ -11,6 +11,9 @@ import { useCancelRun, useDeleteRun, useRefreshPrRuns } from "@/lib/hooks/review
 import { RunStatus } from "../RunStatus";
 import { RunHistory } from "../RunHistory/RunHistory";
 import { ReviewRunAccordion } from "../ReviewRunAccordion";
+import { FindingsFilterBar } from "../FindingsFilterBar";
+import { DEFAULT_FINDINGS_FILTER, categoriesOf, type FindingsFilter } from "../FindingsPanel/helpers";
+import { findingsByRun } from "../../helpers";
 import { s } from "./styles";
 
 interface FindingsTabProps {
@@ -30,7 +33,20 @@ export function FindingsTab({ prId, liveRunIds, runs, prRuns, prCommits, onOpenT
   const deleteRun = useDeleteRun(prId);
   const { refreshAfterRun } = useRefreshPrRuns(prId);
   const reviewRunning = liveRunIds.length > 0;
-  const lethalTrifecta = runs.flatMap((r) => r.findings).filter((f) => f.kind === "lethal_trifecta");
+  const allFindings = React.useMemo(() => runs.flatMap((r) => r.findings), [runs]);
+  const lethalTrifecta = allFindings.filter((f) => f.kind === "lethal_trifecta");
+  // Timeline rows show their run's findings — joined from the loaded reviews by run id.
+  const byRun = React.useMemo(() => findingsByRun(runs), [runs]);
+  // One filter bar for the whole tab: it filters the findings of every review run below.
+  const [chosenFilter, setFilter] = React.useState<FindingsFilter>(DEFAULT_FINDINGS_FILTER);
+  // A chosen category whose findings are gone (run deleted, refetch) falls back to "All categories".
+  const filter = React.useMemo(
+    () =>
+      chosenFilter.category != null && !categoriesOf(allFindings).includes(chosenFilter.category)
+        ? { ...chosenFilter, category: null }
+        : chosenFilter,
+    [chosenFilter, allFindings],
+  );
 
   const handleCancelAll = () => {
     liveRunIds.forEach((id) => cancel.mutate(id));
@@ -109,6 +125,7 @@ export function FindingsTab({ prId, liveRunIds, runs, prRuns, prCommits, onOpenT
             onOpenTrace={onOpenTrace}
             onGoToReview={handleGoToReview}
             onDelete={handleDelete}
+            findingsByRun={byRun}
           />
         </div>
       )}
@@ -119,6 +136,9 @@ export function FindingsTab({ prId, liveRunIds, runs, prRuns, prCommits, onOpenT
       >
         {t("runsTab.reviewRuns")}
       </SectionLabel>
+      {allFindings.length > 0 && (
+        <FindingsFilterBar findings={allFindings} filter={filter} onChange={setFilter} />
+      )}
       {runs.length === 0 ? (
         reviewRunning ? null : (
           <EmptyState
@@ -137,6 +157,8 @@ export function FindingsTab({ prId, liveRunIds, runs, prRuns, prCommits, onOpenT
             defaultOpen={i === 0}
             targetRunId={target?.runId ?? null}
             targetNonce={target?.n ?? 0}
+            filter={filter}
+            onOpenTrace={onOpenTrace}
           />
         ))
       )}

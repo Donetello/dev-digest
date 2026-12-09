@@ -10,7 +10,8 @@ import { useTranslations } from "next-intl";
 import { Button, Drawer, LiveLogStream, Tabs, type LogLine } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
 import { useRunTrace } from "@/lib/hooks/trace";
-import { useRunEvents } from "@/lib/hooks/reviews";
+import { useCancelRun, useRunEvents } from "@/lib/hooks/reviews";
+import { formatWhen } from "@/lib/format-date";
 import { DRAWER_WIDTH, LOG_HEIGHT, TABS } from "./constants";
 import { eventsToLog } from "../../helpers";
 import { traceLog } from "./helpers";
@@ -24,7 +25,9 @@ export interface RunTraceDrawerProps {
   prNumber?: number | null;
   /** Persisted findings of this run (shown in the Findings section). */
   findings?: FindingRecord[];
-  /** When true, the drawer defaults to the live log and streams SSE. */
+  /** When the run started (RunSummary.ran_at / review created_at) — drawer subtitle. */
+  ranAt?: string | null;
+  /** When true, the drawer defaults to the live log, streams SSE and offers Stop run. */
   running?: boolean;
   onClose: () => void;
 }
@@ -39,11 +42,17 @@ export function RunTraceDrawer({
   agentName,
   prNumber,
   findings = [],
+  ranAt = null,
   running = false,
   onClose,
 }: RunTraceDrawerProps) {
   const t = useTranslations("runs");
+  const cancel = useCancelRun();
   const [tab, setTab] = React.useState<string>(running ? "log" : "trace");
+  // The live-run list can arrive after the drawer opened (deep link / reload): switch to the log then.
+  React.useEffect(() => {
+    if (running) setTab("log");
+  }, [running]);
   const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
   // Load the persisted trace once we're not (or no longer) running.
   const stillRunning = running && liveRunning;
@@ -64,13 +73,16 @@ export function RunTraceDrawer({
   const persistedLog: LogLine[] = traceLog(trace);
   const shownLog = running ? log : persistedLog;
 
-  const prCtx = prNumber != null ? `${t("drawer.pr", { number: prNumber })} · ` : "";
-  const subtitle = `${prCtx}${stillRunning ? t("drawer.running") : t("drawer.completed")}`;
+  const agent = agentName ?? trace?.config.agent ?? t("drawer.run");
+  const title =
+    prNumber != null ? t("drawer.titleWithPr", { agent, number: prNumber }) : t("drawer.title", { agent });
+  const state = stillRunning ? t("drawer.running") : t("drawer.completed");
+  const subtitle = ranAt ? t("drawer.subtitle", { when: formatWhen(ranAt), state }) : state;
 
   return (
     <Drawer
       width={DRAWER_WIDTH}
-      title={t("drawer.title", { agent: agentName ?? trace?.config.agent ?? t("drawer.run") })}
+      title={title}
       subtitle={subtitle}
       onClose={onClose}
       footer={
@@ -84,6 +96,11 @@ export function RunTraceDrawer({
           >
             {rawCopied ? t("drawer.copied") : t("drawer.copyRawOutput")}
           </Button>
+          {stillRunning && (
+            <Button kind="danger" size="sm" icon="X" loading={cancel.isPending} onClick={() => cancel.mutate(runId)}>
+              {t("drawer.stopRun")}
+            </Button>
+          )}
         </div>
       }
     >

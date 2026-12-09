@@ -1,6 +1,45 @@
 import { describe, it, expect } from "vitest";
-import { eventsToLog, lineLabel, severityColor, verdictColor } from "./helpers";
-import { SEV_COLOR_FALLBACK, VERDICT_COLOR_FALLBACK, VERDICT_META } from "./constants";
+import type { FindingRecord, ReviewRecord } from "@devdigest/shared";
+import {
+  eventsToLog,
+  findingsByRun,
+  latestFindingsPerAgent,
+  lineLabel,
+  resolveTab,
+  scoreColor,
+  severityColor,
+  verdictColor,
+} from "./helpers";
+import { SEV_COLOR_FALLBACK, TAB_RUNS, VERDICT_COLOR_FALLBACK, VERDICT_META } from "./constants";
+
+describe("resolveTab", () => {
+  it("defaults to overview and accepts the design's 'runs' as an alias of the runs tab", () => {
+    expect(resolveTab(null)).toBe("overview");
+    expect(resolveTab("findings")).toBe(TAB_RUNS);
+    expect(resolveTab("runs")).toBe(TAB_RUNS);
+    expect(resolveTab("diff")).toBe("diff");
+  });
+});
+
+describe("scoreColor", () => {
+  it("is ok from 75, warn from 50, crit below", () => {
+    expect(scoreColor(75)).toBe("var(--ok)");
+    expect(scoreColor(74)).toBe("var(--warn)");
+    expect(scoreColor(50)).toBe("var(--warn)");
+    expect(scoreColor(49)).toBe("var(--crit)");
+  });
+});
+
+describe("findingsByRun", () => {
+  it("groups the reviews' findings by run id and skips reviews without one", () => {
+    const f = (id: string) => ({ id }) as FindingRecord;
+    const r = (run_id: string | null, findings: FindingRecord[]) => ({ run_id, findings }) as ReviewRecord;
+    const map = findingsByRun([r("run-1", [f("a"), f("b")]), r(null, [f("c")]), r("run-2", [])]);
+    expect(map.get("run-1")?.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(map.get("run-2")).toEqual([]);
+    expect(map.size).toBe(2);
+  });
+});
 
 describe("severityColor", () => {
   it("gives every contract severity its own colour token", () => {
@@ -46,5 +85,21 @@ describe("eventsToLog", () => {
       { t: "00:01", k: "info", m: "start" },
       { t: "00:02", k: "error", m: "boom" },
     ]);
+  });
+});
+
+describe("latestFindingsPerAgent", () => {
+  const fd = (id: string) => ({ id }) as FindingRecord;
+  const rv = (id: string, agent: string | null, findings: FindingRecord[]) =>
+    ({ id, agent_id: agent, findings }) as unknown as ReviewRecord;
+
+  it("keeps only each agent's newest review (input is newest-first)", () => {
+    const out = latestFindingsPerAgent([
+      rv("r3", "a1", [fd("new-a1")]),
+      rv("r2", "a2", [fd("a2")]),
+      rv("r1", "a1", [fd("old-a1")]),
+      rv("r0", null, [fd("no-agent")]),
+    ]);
+    expect(out.map((f) => f.id)).toEqual(["new-a1", "a2", "no-agent"]);
   });
 });

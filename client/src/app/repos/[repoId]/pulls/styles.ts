@@ -61,6 +61,7 @@ export const s = {
     alignItems: "center",
     gap: 12,
   } satisfies CSSProperties,
+  syncedNote: { fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" } satisfies CSSProperties,
   pageHeader: {
     padding: "24px 32px 10px",
     display: "flex",

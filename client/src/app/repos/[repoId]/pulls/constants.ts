@@ -7,14 +7,17 @@ import type { PrMeta } from "../../../../lib/types";
  * carry a derived review status (needs_review / reviewed / stale); merged/closed
  * keep their GitHub merge state.
  */
-export const STATUS_META: Record<string, { c: string; labelKey: string }> = {
-  needs_review: { c: "var(--warn)", labelKey: "needs_review" },
-  reviewed: { c: "var(--ok)", labelKey: "reviewed" },
-  stale: { c: "var(--stale)", labelKey: "stale" },
-  open: { c: "var(--warn)", labelKey: "open" },
-  merged: { c: "var(--ok)", labelKey: "merged" },
-  closed: { c: "var(--stale)", labelKey: "closed" },
+export const STATUS_META: Record<string, { c: string; bg: string; labelKey: string }> = {
+  needs_review: { c: "var(--warn)", bg: "var(--warn-bg)", labelKey: "needs_review" },
+  reviewed: { c: "var(--ok)", bg: "var(--ok-bg)", labelKey: "reviewed" },
+  stale: { c: "var(--stale)", bg: "var(--bg-hover)", labelKey: "stale" },
+  open: { c: "var(--warn)", bg: "var(--warn-bg)", labelKey: "open" },
+  merged: { c: "var(--ok)", bg: "var(--ok-bg)", labelKey: "merged" },
+  closed: { c: "var(--stale)", bg: "var(--bg-hover)", labelKey: "closed" },
 };
+
+/** Status filter shown when the URL has no ?status (design: "All"). */
+export const DEFAULT_STATUS_FILTER = "all";
 
 /** Open PRs carry a derived review status; everything else is merged/closed. */
 export const OPEN_STATUSES = new Set(["needs_review", "reviewed", "stale"]);

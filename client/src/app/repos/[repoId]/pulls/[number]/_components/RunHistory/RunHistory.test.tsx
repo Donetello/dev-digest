@@ -4,10 +4,10 @@
  * a settled run is colored/labelled by its denormalized blocker/finding counts,
  * and shows the review score ring.
  */
-import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { RunSummary } from "@devdigest/shared";
+import type { FindingRecord, RunSummary } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
 import { RunHistory } from "./RunHistory";
 
@@ -72,6 +72,81 @@ describe("RunHistory — outcome badge", () => {
   it("a running run reads 'running'", () => {
     renderRuns([run({ status: "running", score: null, blockers: null })]);
     expect(screen.getByText("running")).toBeInTheDocument();
+  });
+});
+
+const finding = (id: string, severity: FindingRecord["severity"], o: Partial<FindingRecord> = {}): FindingRecord => ({
+  id,
+  severity,
+  category: "security",
+  title: `Finding ${id}`,
+  file: "src/config.ts",
+  start_line: 12,
+  end_line: 12,
+  rationale: "A **live** key.",
+  suggestion: null,
+  confidence: 0.97,
+  kind: "finding",
+  trifecta_components: null,
+  evidence: null,
+  review_id: "rv-1",
+  accepted_at: null,
+  dismissed_at: null,
+  ...o,
+});
+
+describe("RunHistory — row interaction & findings (design TimelineRun)", () => {
+  const FINDINGS = [finding("c1", "CRITICAL"), finding("c2", "CRITICAL"), finding("w1", "WARNING", { category: "perf" })];
+  const renderWith = (props: Partial<React.ComponentProps<typeof RunHistory>> = {}) =>
+    render(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <RunHistory
+          runs={[run({ status: "done", findings_count: 3, blockers: 2, score: 38 })]}
+          onOpenTrace={() => {}}
+          findingsByRun={new Map([["run-1", FINDINGS]])}
+          {...props}
+        />
+      </NextIntlClientProvider>,
+    );
+
+  it("clicking the row opens the run's trace", () => {
+    const onOpenTrace = vi.fn();
+    renderWith({ onOpenTrace });
+    fireEvent.click(screen.getByText("rejected"));
+    expect(onOpenTrace).toHaveBeenCalledWith("run-1");
+  });
+
+  it("clicking the agent name jumps to the review instead of opening the trace", () => {
+    const onOpenTrace = vi.fn();
+    const onGoToReview = vi.fn();
+    renderWith({ onOpenTrace, onGoToReview });
+    fireEvent.click(screen.getByText("Security Reviewer"));
+    expect(onGoToReview).toHaveBeenCalledWith("run-1");
+    expect(onOpenTrace).not.toHaveBeenCalled();
+  });
+
+  it("shows per-severity counts and blockers instead of 'N findings'", () => {
+    renderWith();
+    expect(screen.getByTestId("run-sev-CRITICAL")).toHaveTextContent("2");
+    expect(screen.getByTestId("run-sev-WARNING")).toHaveTextContent("1");
+    expect(screen.queryByTestId("run-sev-SUGGESTION")).not.toBeInTheDocument();
+    expect(screen.getByText(/2 blockers/)).toBeInTheDocument();
+    expect(screen.queryByText(/3 finding/)).not.toBeInTheDocument();
+  });
+
+  it("hovering the counts lists the run's findings", () => {
+    renderWith();
+    fireEvent.mouseEnter(screen.getByTestId("run-sev-CRITICAL"));
+    expect(screen.getByText("3 findings")).toBeInTheDocument();
+    expect(screen.getByText("Finding c1")).toBeInTheDocument();
+    expect(screen.getByText("perf")).toBeInTheDocument();
+    expect(screen.getAllByText("src/config.ts:12")).toHaveLength(3);
+    expect(screen.getAllByText("97% conf")).toHaveLength(3);
+  });
+
+  it("falls back to the finding count when the run's findings are not loaded", () => {
+    renderWith({ findingsByRun: new Map() });
+    expect(screen.getByText(/3 finding/)).toBeInTheDocument();
   });
 });
 

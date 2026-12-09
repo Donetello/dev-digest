@@ -13,7 +13,9 @@ import { s } from "../../styles";
 
 export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const t = useTranslations("prReview");
+  const tc = useTranslations("common");
   const router = useRouter();
+  const age = relativeTime(pr.updated_at);
   const [h, setH] = React.useState(false);
   const st = STATUS_META[pr.status] ?? STATUS_META.needs_review!;
   const { size, lines } = sizeOf(pr);
@@ -62,7 +64,7 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
       <div>
         <CostBadge usd={pr.cost_usd} title={t("list.costTitle")} />
       </div>
-      <div style={s.updatedCell}>{relativeTime(pr.updated_at)}</div>
+      <div style={s.updatedCell}>{age ? tc("time.ago", { age }) : "—"}</div>
     </div>
   );
 }

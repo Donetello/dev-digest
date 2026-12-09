@@ -14,10 +14,16 @@ import {
 } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
-import { usePulls, useRefreshRepo } from "@/lib/hooks";
+import { usePulls, useRefreshRepo, useSettings } from "@/lib/hooks";
+import { compactAge } from "@/lib/format-date";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { ApiError } from "@/lib/api";
-import { COLUMN_KEYS, OPEN_STATUSES, SKELETON_ROWS } from "../../constants";
+import {
+  COLUMN_KEYS,
+  DEFAULT_STATUS_FILTER,
+  OPEN_STATUSES,
+  SKELETON_ROWS,
+} from "../../constants";
 import { filterAndSortPulls } from "../../helpers";
 import { s } from "../../styles";
 import { PRRow } from "../PRRow";
@@ -31,12 +37,19 @@ export function PullsListView({ repoId }: { repoId: string }) {
   const repoNotFound = useRepoNotFound(repoId);
   const { data: pulls, isLoading, isError, error, refetch } = usePulls(repoId);
   const refresh = useRefreshRepo();
+  const tc = useTranslations("common");
+  // Auto-review indicator reflects the real settings (Settings → Automatic Reviews).
+  const { data: settings } = useSettings();
+  const autoReviews = settings?.automatic_reviews ?? false;
+  const pollingMin = settings?.polling_interval_min ?? 5;
+  const syncedAge = compactAge(activeRepo?.last_polled_at);
+  const syncedLabel = syncedAge ? t("list.synced", { ago: tc("time.ago", { age: syncedAge }) }) : null;
 
-  // Default to "needs review" — the most actionable filter on open.
-  const status = search.get("status") ?? "needs_review";
+  // Default to "all" (design); the chosen filter is kept in the query.
+  const status = search.get("status") ?? DEFAULT_STATUS_FILTER;
   const setStatus = (k: string) => {
     const sp = new URLSearchParams(search.toString());
-    sp.set("status", k); // always explicit so "all" sticks over the needs_review default
+    sp.set("status", k);
     router.replace(`/repos/${repoId}/pulls?${sp.toString()}`);
   };
 
@@ -69,7 +82,7 @@ export function PullsListView({ repoId }: { repoId: string }) {
           </p>
         </div>
         <div style={s.headerActions}>
-          <AutoTriggerStatus on={false} />
+          <AutoTriggerStatus on={autoReviews} detail={t("list.autoTriggerDetail", { count: pollingMin })} />
         </div>
       </div>
 
@@ -83,6 +96,7 @@ export function PullsListView({ repoId }: { repoId: string }) {
           onSort={setSort}
           onRefresh={() => refresh.mutate(repoId)}
           refreshing={refresh.isPending}
+          syncedLabel={syncedLabel}
         />
         <div style={s.headRow}>
           {COLUMN_KEYS.map((key, i) => (

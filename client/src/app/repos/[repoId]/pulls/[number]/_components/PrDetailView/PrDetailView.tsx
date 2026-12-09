@@ -9,7 +9,6 @@ import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Skeleton, ErrorState } from "@devdigest/ui";
-import type { FindingRecord } from "@devdigest/shared";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { usePullDetail, usePulls } from "@/lib/hooks";
@@ -23,6 +22,8 @@ import { OverviewTab } from "../OverviewTab";
 import { FindingsTab } from "../FindingsTab";
 import { DiffTab } from "../DiffTab";
 import { RunTraceDrawer } from "../RunTraceDrawer";
+import { TAB_RUNS } from "../../constants";
+import { latestFindingsPerAgent, resolveTab } from "../../helpers";
 import { s } from "./styles";
 
 export function PrDetailView({ repoId, number }: { repoId: string; number: string }) {
@@ -49,7 +50,8 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
   const { refreshActiveRuns } = useRefreshPrRuns(prId);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
 
-  const tab = search.get("tab") ?? "overview";
+  // ?tab=findings (or the design's "runs") → Agent runs; resolveTab maps aliases.
+  const tab = resolveTab(search.get("tab"));
   const traceRunId = search.get("trace");
   const setParam = (key: string, val: string | null) => {
     const sp = new URLSearchParams(search.toString());
@@ -61,11 +63,15 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
-  const allFindings: FindingRecord[] = React.useMemo(
-    () => (reviews ?? []).flatMap((r) => r.findings),
-    [reviews],
-  );
-  const findingsCount = allFindings.length;
+  // Diff markers: only each agent's newest review, whose lines match the current head.
+  const diffFindings = React.useMemo(() => latestFindingsPerAgent(reviews ?? []), [reviews]);
+  // The "Agent runs" tab counts runs (every agent_runs row), not findings.
+  const runsCount = prRuns?.length ?? runs.length;
+  // Trace drawer: a run that is still in flight streams its live log and can be stopped.
+  const traceRunning = traceRunId != null && liveRunIds.includes(traceRunId);
+  const traceReview = traceRunId ? runs.find((r) => r.run_id === traceRunId) : undefined;
+  const traceRanAt =
+    (traceRunId ? prRuns?.find((r) => r.run_id === traceRunId)?.ran_at : null) ?? traceReview?.created_at ?? null;
 
   const repoName = activeRepo?.full_name ?? repoId;
   // The real "owner/repo" (null until the repo is loaded) — used to build
@@ -118,17 +124,17 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
           pr={pr}
           prId={prId}
           tab={tab}
-          findingsCount={findingsCount}
+          runsCount={runsCount}
           githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}
           onSetTab={setTab}
-          onRunStart={() => setTab("findings")}
+          onRunStart={() => setTab(TAB_RUNS)}
           onRunsStarted={refreshActiveRuns}
         />
 
         <div style={s.content}>
           {tab === "overview" && <OverviewTab prBody={pr.body} />}
 
-          {tab === "findings" && (
+          {tab === TAB_RUNS && (
             <FindingsTab
               prId={prId}
               liveRunIds={liveRunIds}
@@ -145,6 +151,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
               filesCount={pr.files_count}
               files={pr.files}
               canComment={pr.status === "open"}
+              findings={diffFindings}
             />
           )}
         </div>
@@ -153,8 +160,12 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
           <RunTraceDrawer
             runId={traceRunId}
             prNumber={pr.number}
-            findings={runs.find((r) => r.run_id === traceRunId)?.findings ?? []}
-            agentName={runs.find((r) => r.run_id === traceRunId)?.agent_name ?? null}
+            findings={traceReview?.findings ?? []}
+            agentName={
+              traceReview?.agent_name ?? prRuns?.find((r) => r.run_id === traceRunId)?.agent_name ?? null
+            }
+            ranAt={traceRanAt}
+            running={traceRunning}
             onClose={() => setParam("trace", null)}
           />
         )}

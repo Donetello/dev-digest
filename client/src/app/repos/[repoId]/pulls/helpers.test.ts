@@ -1,6 +1,18 @@
 import { describe, it, expect } from "vitest";
 import type { PrMeta } from "@devdigest/shared";
-import { filterAndSortPulls } from "./helpers";
+import { filterAndSortPulls, relativeTime } from "./helpers";
+
+describe("relativeTime (Updated column, delegates to compactAge)", () => {
+  const NOW = Date.parse("2026-06-01T12:00:00Z");
+  it("returns the compact age, or null when missing / unparseable", () => {
+    expect(relativeTime("2026-06-01T09:00:00Z", NOW)).toBe("3h");
+    expect(relativeTime("2026-06-01T11:55:00Z", NOW)).toBe("5m");
+    expect(relativeTime("2026-06-01T12:00:00Z", NOW)).toBe("now");
+    expect(relativeTime("2026-05-30T12:00:00Z", NOW)).toBe("2d");
+    expect(relativeTime(null, NOW)).toBeNull();
+    expect(relativeTime("not a date", NOW)).toBeNull();
+  });
+});
 
 function pr(o: Partial<PrMeta>): PrMeta {
   return {

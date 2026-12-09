@@ -49,6 +49,20 @@ describe("FindingCard (smoke, both themes)", () => {
     });
   });
 
+  it("an accepted finding is struck through and badged 'Accepted'", () => {
+    renderWithIntl(<FindingCard f={{ ...FINDING, accepted_at: "2026-06-13T20:00:00Z" }} />);
+    expect(screen.getByText("Hardcoded Stripe secret key")).toHaveStyle({ textDecoration: "line-through" });
+    expect(screen.getByText("Accepted")).toBeInTheDocument();
+  });
+
+  it("a dismissed finding is not struck through, badged 'Dismissed', with a neutral left border", () => {
+    const { container } = renderWithIntl(<FindingCard f={{ ...FINDING, dismissed_at: "2026-06-13T20:00:00Z" }} />);
+    expect(screen.getByText("Hardcoded Stripe secret key")).not.toHaveStyle({ textDecoration: "line-through" });
+    expect(screen.getByText("Dismissed")).toBeInTheDocument();
+    const card = container.querySelector("[data-finding-id='f1']") as HTMLElement;
+    expect(card.style.borderLeftColor).toBe("var(--border-strong)");
+  });
+
   it("fires accept/dismiss actions", () => {
     const onAction = vi.fn();
     renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={onAction} />);

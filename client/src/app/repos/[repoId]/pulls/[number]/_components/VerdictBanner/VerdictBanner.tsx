@@ -28,17 +28,17 @@ export function VerdictBanner({
   const m = VERDICT_META[verdict] ?? VERDICT_META.comment;
   const VIcon = Icon[m.icon];
   return (
-    <div style={s.wrap}>
-      <div style={s.iconBox(m.bg, m.c)}>
-        <VIcon size={22} />
+    <div style={s.wrap(m.c, m.bg)}>
+      <div style={s.iconBox(m.c)}>
+        <VIcon size={20} />
       </div>
       <div style={s.main}>
         <div style={s.titleRow}>
           <span style={s.label(m.c)}>{t(`verdict.${m.labelKey}`)}</span>
-          <Badge color="var(--text-secondary)">
+          <span style={s.counts}>
             {t("verdict.findingsCount", { count: findingsCount })}
             {blockers > 0 ? t("verdict.blockers", { count: blockers }) : ""}
-          </Badge>
+          </span>
           {agentName && (
             <Badge color="var(--accent-text)" bg="var(--accent-bg)" icon="Cpu">
               {agentName}
@@ -49,7 +49,7 @@ export function VerdictBanner({
       </div>
       {score != null && (
         <div style={s.scoreCol}>
-          <CircularScore score={score} size={52} stroke={5} />
+          <CircularScore score={score} size={46} stroke={4.5} />
           <span style={s.scoreLabel}>{t("verdict.prScore")}</span>
         </div>
       )}

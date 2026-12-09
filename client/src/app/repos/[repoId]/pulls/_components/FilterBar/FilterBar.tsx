@@ -16,7 +16,10 @@ export function FilterBar({
   onSort,
   onRefresh,
   refreshing,
+  syncedLabel,
 }: {
+  /** "synced 2m ago" next to Refresh; omitted when the repo was never polled. */
+  syncedLabel?: string | null;
   active: string;
   onActive: (k: string) => void;
   query: string;
@@ -45,6 +48,7 @@ export function FilterBar({
       </div>
       <div style={s.filterActions}>
         <SelectInput value={sort} onChange={onSort} options={sortOptions} mono={false} />
+        {syncedLabel && <span style={s.syncedNote}>{syncedLabel}</span>}
         <Button
           kind="secondary"
           size="sm"

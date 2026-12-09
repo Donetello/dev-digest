@@ -1,46 +1,39 @@
-/* FindingsPanel — hide-low-confidence + j/k navigation + FindingCard list,
-   wiring the accept/dismiss action hook (A2). Keyboard shortcuts go to one
-   panel at a time (the active one), since a page can show several. */
+/* FindingsPanel — the plain FindingCard list of ONE review run (design: the run card
+   holds the verdict block + this list; the filter bar is shared by the whole tab, see
+   FindingsFilterBar). Applies the tab's filter, handles j/k navigation and the a/d
+   accept/dismiss shortcuts. Keyboard shortcuts go to one panel at a time (the active
+   one), since a page can show several. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Toggle, EmptyState } from "@devdigest/ui";
-import type { FindingRecord, Severity } from "@devdigest/shared";
+import { EmptyState } from "@devdigest/ui";
+import type { FindingRecord } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
 import { useFindingAction } from "../../../../../../../lib/hooks/reviews";
 import { isTextInput } from "@/lib/is-text-input";
 import { KEY_TO_ACTION } from "./constants";
 import { useActivePanel } from "./activePanel";
-import { countBySeverity, filterByConfidence, visibleFindings } from "./helpers";
-import { SeverityCounters } from "./SeverityCounters";
+import { DEFAULT_FINDINGS_FILTER, visibleFindings, type FindingsFilter } from "./helpers";
 import { s } from "./styles";
 
 export function FindingsPanel({
   findings,
   prId,
+  filter = DEFAULT_FINDINGS_FILTER,
 }: {
   findings: FindingRecord[];
   prId: string;
+  /** The tab's shared filter; everything is shown when omitted. */
+  filter?: FindingsFilter;
 }) {
   const t = useTranslations("prReview");
   const action = useFindingAction();
-  const [hideLow, setHideLow] = React.useState(false);
-  const [sevFilter, setSevFilter] = React.useState<Severity | null>(null);
   const [focusIdx, setFocusIdx] = React.useState(0);
   const { isActive, activate } = useActivePanel();
 
-  // Counters describe the list before the severity filter (but after "hide low
-  // confidence"), so they always match what the list shows for that level.
-  const counts = React.useMemo(
-    () => countBySeverity(filterByConfidence(findings, hideLow)),
-    [findings, hideLow],
-  );
-  const shown = React.useMemo(
-    () => visibleFindings(findings, hideLow, sevFilter),
-    [findings, hideLow, sevFilter],
-  );
-  React.useEffect(() => setFocusIdx(0), [sevFilter, hideLow]);
+  const shown = React.useMemo(() => visibleFindings(findings, filter), [findings, filter]);
+  React.useEffect(() => setFocusIdx(0), [filter]);
 
   // j/k navigation + a/d shortcuts on the focused finding (keyboard).
   // The listener is page-wide, so only the ACTIVE panel reacts (see activePanel.ts)
@@ -61,31 +54,21 @@ export function FindingsPanel({
   }, [shown, focusIdx, action, prId, isActive]);
 
   return (
-    <div onPointerDownCapture={activate} onFocusCapture={activate}>
-      <div style={s.toolbar}>
-        <SeverityCounters counts={counts} active={sevFilter} onChange={setSevFilter} />
-        <div style={s.toggleGroup}>
-          {t("panel.hideLowConfidence")}
-          <Toggle on={hideLow} onChange={setHideLow} size={16} />
-        </div>
-      </div>
-
-      <div style={s.list}>
-        {shown.length === 0 ? (
-          <EmptyState icon="Filter" title={t("panel.noMatchTitle")} body={t("panel.noMatchBody")} />
-        ) : (
-          shown.map((f, i) => (
-            <FindingCard
-              key={f.id}
-              f={f}
-              focused={isActive && i === focusIdx}
-              defaultExpanded={i === 0}
-              pending={action.isPending}
-              onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
-            />
-          ))
-        )}
-      </div>
+    <div onPointerDownCapture={activate} onFocusCapture={activate} style={s.list}>
+      {shown.length === 0 ? (
+        <EmptyState icon="Filter" title={t("panel.noMatchTitle")} body={t("panel.noMatchBody")} />
+      ) : (
+        shown.map((f, i) => (
+          <FindingCard
+            key={f.id}
+            f={f}
+            focused={isActive && i === focusIdx}
+            defaultExpanded={i === 0}
+            pending={action.isPending}
+            onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
+          />
+        ))
+      )}
     </div>
   );
 }
