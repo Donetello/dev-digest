@@ -44,6 +44,15 @@ _Конвенції й архітектурні рішення, яких нем�
   без `enabled` — вимкнений і unvetted).
   Дубль читання налаштувань варто винести в порт контейнера, коли з'явиться друга фіча з власною моделлю.
 
+- **Імпорт скіла за URL: порт `UrlFetcher` у `platform/ports.ts`, адаптер ніколи не кидає** · 2026-12-08 · confirmed
+  `POST /skills/import/url` → `SkillsService.previewImportFromUrl` → той самий розбір, що й для файла (`parseImport`).
+  `resolveSkillUrl` (domain) пускає лише http(s) без логіна/пароля в URL і переписує сторінку GitHub `/blob/` на
+  raw.githubusercontent.com, а сторінку gist на `/raw`. `HttpUrlFetcher` читає тіло потоком з лімітом 1 МБ і таймаутом 10 с
+  і повертає `{ ok: false, reason }` замість винятків. `text/html` → `html_page`: користувач вставив сторінку замість файла.
+  Свідомо НЕ блокуємо localhost і приватні адреси: API слухає лише loopback, URL вставляє сам власник, а локальний
+  файл-сервер — нормальний спосіб тримати свої скіли. Якщо API колись слухатиме мережу, сюди треба додати SSRF-фільтр.
+  Доказ: `test/skills-url-import.test.ts`, `test/url-fetcher.test.ts`, `test/skills-import.it.test.ts`.
+
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
   `test/indexer-pipeline.test.ts` (6) і `test/git-adapter-safety.test.ts` (2): очікують `/tmp/…` і `\n`, а отримують `D:\tmp\…` і `\r\n`
@@ -54,6 +63,9 @@ _Конвенції й архітектурні рішення, яких нем�
   Update 2026-12-07 (етап 2): ті самі 8 падінь; базова лінія «8 failed | 264 passed» (272, 39 файлів).
   Update 2026-12-07 (етап 3): ті самі 8 падінь; «8 failed | 273 passed» (281, 41 файл).
   Update 2026-12-08 (Conventions Extractor): ті самі 8 падінь; «8 failed | 453 passed» (461, 53 файли), skipped немає.
+  Update 2026-12-08 (фікс зависання resync): ті самі 8 падінь; 463 тести, 54 файли (+`dev-script-stdin.test.ts`).
+  Update 2026-12-08 (фікс ребер depgraph): ті самі 8 падінь; 465 тестів, 55 файлів (+`depgraph-paths.test.ts`), без skip.
+  Update 2026-12-08 (імпорт скіла за URL): ті самі 8 падінь; 495 тестів, 57 файлів, без skip.
 
 - **Повний `vitest run` може показати інтеграційні файли як skipped («Docker not available») при живому Docker** · 2026-12-07 · suspected
   Один повний прогін пропустив 12 `*.it.test.ts`; окремо ті самі файли пройшли. Гіпотеза: 5-секундна перевірка `docker info`
@@ -62,6 +74,7 @@ _Конвенції й архітектурні рішення, яких нем�
   Update 2026-12-08: повторилось у M3 Skills Lab — повний `pnpm test` дав «10 skipped» файлів (усі `*.it.test.ts`) при
   живому Docker; окремий прогін `pnpm vitest run $(ls test/*.it.test.ts)` — 17 файлів / 98 тестів зелені. Після повного
   прогону завжди перезапускати `*.it` окремо, якщо skipped > 1.
+  Update 2026-12-08: знову 14 skipped файлів у повному прогоні; окремо 18 файлів / 108 тестів зелені.
 
 - **SDK зовнішніх сервісів мають власні повтори, які множаться з нашим `withRetry`** · 2026-12-07 · confirmed
   Один збійний виклик давав 7 запитів до GitHub (плагін retry в пакеті `octokit`) і 12 до OpenAI/Anthropic (`maxRetries` SDK),
@@ -97,3 +110,49 @@ _Що лишилось нез'ясованим (з датою й наступн�
   1 падіння на 5 повних прогонів `pnpm exec vitest run`; окремо файл пройшов 3 з 3, наступні два повні прогони чисті.
   Текст помилки не збережено. Гіпотеза (не перевірена): `waitForPrRuns` має тайм-аут 10 с, а паралельно стартують
   кілька Testcontainers. Наступний крок: при повторі зберегти вивід і подивитися, чи це тайм-аут очікування запуску.
+
+- **API (`pnpm dev` під preview) повністю зависає на `POST /repos/:id/resync`, хоча той самий індексатор окремо працює** · 2026-12-08 · confirmed, виправлено
+  Симптом: після `resync` процес не відповідає на жоден запит, CPU стоїть (~4 с), дочірніх процесів немає; у БД з'явилися
+  `file_facts`, але `file_rank` порожній → зупинка між `patchFileFacts` і `replaceFileRank` (walk → depcruise → edges).
+  Відтворено двічі на `Donetello/pomrok` (40 файлів, Next-tsconfig з `plugins: next`). Той самий `runIncremental` зі
+  справжнім `Container` у окремому `tsx`-скрипті — 1,1 с, 21 файл; `DepCruiseGraph.buildEdges` окремо — 0,6 с.
+  Гіпотези (не перевірені): синхронне блокування в pino-pretty transport/stdout-пайпі або в завантаженні модулів
+  dependency-cruiser під `tsx watch`. Обхід: зупинити API, проіндексувати скриптом, перезапустити.
+  Наступний крок: запустити API з `LOG_LEVEL=silent` і без pino-pretty та повторити resync; якщо не зависає — справа в логуванні.
+  Update 2026-12-08: причина — `tsx watch` + stdin-пайп на Windows. Логування ні до чого (з `LOG_LEVEL=silent` зависало так само).
+  `tsx watch` завжди читає свій stdin (Return = перезапуск), а дочірній процес сервера успадковує той самий пайп. На Windows
+  синхронне читання, що чекає на цьому пайпі, блокує дочірній процес, щойно той ініціалізує `process.stdin`. API stdin не
+  читає, але перший ESM-`import … from 'node:process'` будує фасад модуля, читаючи всі геттери `process`, зокрема `stdin`.
+  Так робить `dependency-cruiser/src/extract/gather-initial-sources.mjs`, який підвантажується ліниво при першому
+  `buildEdges` → головний потік стоїть у нативному виклику (inspector навіть не підключається через `_debugProcess`).
+  Без пайпа (stdin = файл чи `/dev/null`, окремий скрипт, `tsx` без `watch`, звичайний `node`) не зависає.
+  Тому скрипт і з `pnpm dev > log` працював, а з `sleep 99999 | pnpm dev` чи під preview зависав щоразу.
+  Доказ: стек із обгорнутого геттера `process.stdin` (`BuiltinModule.syncExports` ← `getESMFacade`); мінімальний
+  дочірній процес з `await import('node:process')` під `tsx watch` зависав 3 з 3 запусків, під `node --watch --import tsx` — 0 з 2.
+  Фікс: `"dev": "node --watch --import tsx src/server.ts"` (вбудований watcher Node не читає stdin; перезапуск на зміну
+  файлу в `src/` перевірено). Регресія: `test/dev-script-stdin.test.ts` запускає справжній `dev`-скрипт із відкритим
+  stdin. Зі старим скриптом він падає через 20 с, з новим проходить за ~1 с. Під preview resync тепер завершується за 1,7 с.
+  Не повертати `tsx watch` у скрипти, які запускаються з відкритим stdin-пайпом.
+  Побічно: під час відтворення на :3001 жили кілька старих `tsx watch` (один ще з 2026-12-07). Кожен перезапускав сервер
+  при зміні файлу й перехоплював порт. Перед перевіркою дивитися, чий процес слухає порт.
+  Update 2026-12-08: старий `tsx watch` на :3001 не підхопив новий маршрут (`404 Route POST … not found`), хоча
+  `routes.ts` змінився вже після старту дочірнього процесу. `touch src/server.ts` змусив його перезапуститися. Перш ніж
+  перевіряти новий маршрут на чужому сервері, звір час старту дочірнього процесу з часом зміни файла.
+
+- **Живий resync пише `edgesWritten: 0`, хоча `cruise` на тому ж клоні повертає ребра** · 2026-12-08 · confirmed, виправлено
+  `cruise` віддає шляхи відносно cwd з `/` (`clones/Donetello/pomrok/app/page.tsx`), а `toRel` у `adapters/depgraph`
+  повертає `relative(root, …)`. На Windows це `app\page.tsx`, а `fileSet` з `walkClone` містить `app/page.tsx`,
+  тож кожне ребро відкидається. Наслідок: `file_rank` рахується на пласкому графі. Наступний крок: тест `buildEdges` на
+  Windows-шляхах і нормалізація `toRel` до POSIX.
+  Update 2026-12-08: здогадка була неповна; `DepCruiseGraph.buildEdges` повертав `[]` для БУДЬ-ЯКОГО репо на будь-якій ОС
+  (у `file_edges` не було жодного рядка). Три причини, кожна сама по собі губить ребра:
+  1) dependency-cruiser 17 перевіряє кожен вхід як `statSync(join(baseDir ?? cwd, вхід))`, тож абсолютні шляхи, які
+  передавав адаптер, давали ENOENT, а catch-all адаптера тихо перетворював це на «ребер нема»;
+  2) `toRel` не нормалізував `\` → `/` (та сама здогадка вище);
+  3) `options.tsConfig.fileName` не вмикає аліаси (`@/…` → `couldNotResolve`): розпарсений tsconfig треба передати
+  4-м аргументом `cruise(..., {}, { tsConfig: extractTSConfig(path) })`, як робить CLI depcruise.
+  Фікс: репо-відносні входи + `baseDir: root`, POSIX у `toRel`, розпарсений tsconfig. Регресія:
+  `test/depgraph-paths.test.ts` (підтека + tsconfig-аліас; обидва падали на старому коді). Повний індекс pomrok:
+  23 ребра на 21 файл (було 0). Урок: catch-all `return []` в адаптері ховає поломки; при `edgesWritten: 0` спершу
+  дивитися, чи `cruise` взагалі не кинув. У файлі адаптера є навмисний NUL-байт (роздільник ключа `seen`), тому Edit/Write
+  його відхиляють — правити скриптом, що зберігає байти.

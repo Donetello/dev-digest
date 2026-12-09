@@ -39,6 +39,12 @@ _Глухі кути й антипатерни: що пробували, чом�
   на «воротах» (promise), перевір, що `mutateAsync` ще не завершився, відпусти; читай `qc.getQueryData`, а не `result.current`
   (React Query рендерить спостерігачів на своєму таймері). Доказ: `lib/hooks/skills.test.tsx`.
 
+- **`removeQueries` ключа деталі, поки редактор ще відкритий, перезапитує щойно видалений елемент** · 2026-12-08 · confirmed
+  Після `DELETE /agents/:id` хук робив `removeQueries(agent(id))`, а `ConfigTab` чекав `agents.refetch()` перед переходом:
+  наступний ререндер спостерігача заново будує запит → `GET /agents/:id` → 404 (видно в мережі, на екрані не встигло).
+  Працює: у `onSuccess` прибрати елемент із кешу списку (`setQueryData(list => list.filter(...))`) + інвалідувати список,
+  деталь лишити збирачу сміття, і переходити одразу, без `await`. Доказ: `useDeleteAgent` у `lib/hooks/agents.ts`.
+
 ## Codebase Patterns
 _Конвенції й архітектурні рішення, яких немає в коді чи документації._
 
@@ -61,10 +67,19 @@ _Конвенції й архітектурні рішення, яких нем�
   лишаються (приглушені), тож рахуються теж, на відміну від `blockers` у шапці `ReviewRunAccordion` (CRITICAL без
   `dismissed_at`). Лічильники — з пропсів `findings`, після accept/dismiss `invalidateQueries(["reviews", prId])` оновлює їх
   без перезавантаження. Доказ: `FindingsPanel/{helpers.ts,FindingsPanel.tsx}`, `FindingsPanel.test.tsx`.
+  Update 2026-12-08: `SeverityCounters` видалено — тепер один `FindingsFilterBar` на всю вкладку (мультивибір severity,
+  категорія, Hide low confidence); числа на чипах — `severityCounts` у `FindingsPanel/helpers.ts`: після hide-low і категорії,
+  до набору severity. `FindingsPanel` — простий список без власного фільтра.
 - **Контракт `Severity` без `INFO`, а `SEV`/`SEVERITY_ORDER` його мають** · 2026-11-23 · confirmed
   `z.enum(['CRITICAL','WARNING','SUGGESTION'])` у `vendor/shared/contracts/findings.ts`, тоді як `SEV` (vendor/ui tokens)
   і `SEVERITY_ORDER` містять `INFO`. Рядки за severity будуй по трьох рівнях контракту (`SEVERITY_LEVELS`), інакше типи
   `Record<Severity, …>` не зійдуться, а `INFO` ніколи не матиме знахідок.
+
+- **Глобальний `MutationCache.onError` тостить кожну помилку мутації, навіть показану в полі** · 2026-12-08 · confirmed
+  Модалка «Import from URL» показувала причину під полем, а знизу ще з'являвся тост «Import failed». Мутація, що сама
+  показує помилку на місці, ставить `meta: { ...INLINE_ERROR_META }` (`lib/mutation-errors.ts`), і `providers.tsx` тоді
+  тост не показує. Імпорт файлом досі дає два тости (свій із причиною + глобальний «Import failed»): кандидат на той самий
+  прапорець. Доказ: `usePreviewSkillUrlImport` у `lib/hooks/skills.ts`, тест у `lib/hooks/skills.test.tsx`, живий запуск.
 
 ## Tool & Library Notes
 _Квірки залежностей, інструментів, версій, ОС._
@@ -86,6 +101,11 @@ _Квірки залежностей, інструментів, версій, О
   Update 2026-12-08: те саме з вибором файла — нативний діалог не керується. Імпорт перевіряли так: `new DataTransfer()`,
   `dt.items.add(new File([bytes], 'x.zip'))`, `input.files = dt.files`, `input.dispatchEvent(new Event('change', { bubbles: true }))`
   на прихованому `input[type=file]` меню Add Skill. Доказ: живий запуск M3.
+
+- **Серверна сторінка з імпортом barrel `@devdigest/ui` падає 500: «Super expression must either be null or a function»** · 2026-12-08 · confirmed
+  `settings/[section]/page.tsx` стала async-серверною (для `notFound()`) і брала `SETTINGS_SECTIONS` з `@devdigest/ui`: barrel
+  тягне recharts у серверний рендер → 500 на всіх `/settings/*`. typecheck, lint і vitest зелені — ловить лише запит до
+  сторінки (`curl` або браузер). У серверних файлах імпортувати модуль напряму (`@devdigest/ui/nav`), не barrel.
 
 - **jsdom: у `File` немає `arrayBuffer()`, тож `fileToBase64` у тестах падає** · 2026-12-08 · confirmed
   Тест вибору файла (`fireEvent.change` з `new File(...)`) отримує `file.arrayBuffer is not a function`; у браузері метод є.
@@ -116,6 +136,8 @@ _Що лишилось нез'ясованим (з датою й наступн�
 - **Тонкі сторінки існують у двох формах** · 2026-12-07 · open
   `settings` читає параметри через `useParams` у view, а `pulls`, `pulls/[number]`, `agents/[id]` — `await params` у серверній
   сторінці й пропси. Наступний крок: обрати одну форму й записати в `client/CLAUDE.md`.
+  Update 2026-12-08: `settings/[section]/page.tsx` тепер теж `await params` (перевіряє секцію й дає `notFound()`), а view
+  далі читає `useParams`. Серверна форма має пастку з barrel `@devdigest/ui` (див. Tool & Library Notes).
 
 - **`RunStatus` повторно викликає `onDone` на кожен ререндер після закриття потоку** · 2026-12-07 · open
   Повтор заодно маскує гонку: запит рев'ю не опитується, тож одне оновлення може не застати рев'ю, записане одразу після
@@ -124,3 +146,4 @@ _Що лишилось нез'ясованим (з датою й наступн�
 - **Рівень без знахідок: показувати «0» чи ховати?** · 2026-11-23 · open
   ТЗ «severity counters» суперечить собі: P1/P3 — формат з трьома рівнями й «0», а останній скріншот — «рівень з нулем не
   показується». Зараз показуємо `0`. Наступний крок: уточнити в ментора; якщо ховати — фільтр у `SeverityCounters.tsx`.
+  Update 2026-12-08: `SeverityCounters.tsx` більше немає; «0» тепер показують чипи `FindingsFilterBar` (як у дизайні).
