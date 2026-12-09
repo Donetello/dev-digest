@@ -31,6 +31,7 @@ import { ConfigError } from './platform/errors.js';
 import { AgentsRepository } from './modules/agents/repository.js';
 import { SkillsRepository } from './modules/skills/repository.js';
 import type { SkillsRepo } from './modules/skills/ports.js';
+import { HttpUrlFetcher } from './adapters/http/url-fetcher.js';
 import { ConventionsRepository } from './modules/conventions/repository.js';
 import type { ConventionsRepo } from './modules/conventions/ports.js';
 import type { RepoIntel } from './modules/repo-intel/types.js';
@@ -38,7 +39,7 @@ import { RepoIntelService } from './modules/repo-intel/service.js';
 import { DepCruiseGraph } from './adapters/depgraph/index.js';
 import { TiktokenTokenizer } from './adapters/tokenizer/index.js';
 import { astGrepCodeParser } from './adapters/astgrep/index.js';
-import type { AbortableGitClient, CodeParser, DepGraph, Tokenizer } from './platform/ports.js';
+import type { AbortableGitClient, CodeParser, DepGraph, Tokenizer, UrlFetcher } from './platform/ports.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -65,6 +66,8 @@ export interface ContainerOverrides {
   codeParser?: CodeParser;
   /** Skills persistence — tests inject an in-memory port. */
   skills?: SkillsRepo;
+  /** Downloads for "Import skill from URL" — tests inject a fake. */
+  urlFetcher?: UrlFetcher;
   /** Conventions persistence — tests inject an in-memory port. */
   conventions?: ConventionsRepo;
 }
@@ -88,6 +91,7 @@ export class Container {
   // instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _skills?: SkillsRepo;
+  private _urlFetcher?: UrlFetcher;
   private _conventions?: ConventionsRepo;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
@@ -118,6 +122,11 @@ export class Container {
   get skills(): SkillsRepo {
     if (this.overrides.skills) return this.overrides.skills;
     return (this._skills ??= new SkillsRepository(this.db));
+  }
+
+  get urlFetcher(): UrlFetcher {
+    if (this.overrides.urlFetcher) return this.overrides.urlFetcher;
+    return (this._urlFetcher ??= new HttpUrlFetcher());
   }
 
   get conventions(): ConventionsRepo {

@@ -68,6 +68,18 @@ export interface DepGraph {
   buildEdges(root: string, files: string[]): Promise<FileEdge[]>;
 }
 
+// ---------- URL fetch (import a skill by URL) ----------
+
+/** The body of a successful GET, or why there is none. Never throws. */
+export type UrlFetchResult =
+  | { ok: true; bytes: Buffer; contentType: string | null }
+  | { ok: false; reason: 'too_large' | 'http_error' | 'network' | 'timeout'; status?: number };
+
+export interface UrlFetcher {
+  /** GET `url` (redirects followed), reading at most `maxBytes`; gives up after `timeoutMs`. */
+  fetch(url: string, opts: { maxBytes: number; timeoutMs: number }): Promise<UrlFetchResult>;
+}
+
 // ---------- Tokenizer ----------
 
 export interface Tokenizer {

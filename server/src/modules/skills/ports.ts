@@ -2,6 +2,7 @@
  * Skills — ports the service depends on. Implemented by `repository.ts`,
  * wired in `container.ts` (`container.skills`).
  */
+import type { UrlFetcher } from '../../platform/ports.js';
 import type {
   NewSkill,
   SkillChange,
@@ -44,4 +45,6 @@ export interface SkillsRepo {
 
 export interface SkillsDeps {
   skills: SkillsRepo;
+  /** Downloads the file behind an import-by-URL. */
+  urlFetcher: UrlFetcher;
 }

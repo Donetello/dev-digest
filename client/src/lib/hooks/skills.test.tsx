@@ -8,7 +8,7 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { queryKeys } from "./query-keys";
-import { useCommunitySkills, useDeleteSkill, useSkills, useUpdateSkill } from "./skills";
+import { useCommunitySkills, useDeleteSkill, usePreviewSkillUrlImport, useSkills, useUpdateSkill } from "./skills";
 
 type Route = (init?: RequestInit) => unknown | Promise<unknown>;
 
@@ -127,5 +127,23 @@ describe("useCommunitySkills", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     const u = new URL(urls[0]!);
     expect(u.pathname + u.search).toBe("/skills/community");
+  });
+});
+
+describe("usePreviewSkillUrlImport", () => {
+  it("posts the URL and marks its errors as shown in place (no global toast)", async () => {
+    let body: unknown;
+    const calls = stubApi({
+      "POST /skills/import/url": (init) => {
+        body = JSON.parse(String(init?.body));
+        return { name: "x", description: "d", type: "custom", body: "# b", warnings: [], ignored_files: [] };
+      },
+    });
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => usePreviewSkillUrlImport(), { wrapper });
+    await act(() => result.current.mutateAsync({ url: "https://x.dev/s.md" }));
+    expect(calls).toEqual(["POST /skills/import/url"]);
+    expect(body).toEqual({ url: "https://x.dev/s.md" });
+    expect(qc.getMutationCache().getAll()[0]!.meta).toEqual({ inlineError: true });
   });
 });

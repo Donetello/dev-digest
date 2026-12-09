@@ -170,7 +170,7 @@ export const CreateSkillInput = z.object({
 export type CreateSkillInput = z.infer<typeof CreateSkillInput>;
 
 // Only these sources may be sent on create; everything else is set by the server.
-export const ImportedSkillSource = z.enum(['imported_file', 'community', 'extracted']);
+export const ImportedSkillSource = z.enum(['imported_file', 'imported_url', 'community', 'extracted']);
 export type ImportedSkillSource = z.infer<typeof ImportedSkillSource>;
 
 export const CreateSkillRequest = CreateSkillInput.extend({ source: ImportedSkillSource.optional() });
@@ -204,6 +204,10 @@ export const ImportErrorReason = z.enum([
   'entry_too_large',
   'no_markdown',
   'ambiguous_markdown',
+  // import by URL only
+  'invalid_url',
+  'fetch_failed',
+  'html_page',
 ]);
 export type ImportErrorReason = z.infer<typeof ImportErrorReason>;
 
@@ -212,6 +216,11 @@ export const ImportSkillFileInput = z.object({
   content_base64: z.string(),
 });
 export type ImportSkillFileInput = z.infer<typeof ImportSkillFileInput>;
+
+export const ImportSkillUrlInput = z.object({
+  url: z.string().min(1).max(2048),
+});
+export type ImportSkillUrlInput = z.infer<typeof ImportSkillUrlInput>;
 
 export const SkillImportPreview = z.object({
   name: z.string(),

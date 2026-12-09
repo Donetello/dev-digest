@@ -1,4 +1,5 @@
 import type { ImportErrorReason } from "@devdigest/shared";
+import { ApiError } from "@/lib/api";
 import { SKILL_LIMITS } from "@/lib/skill-rules";
 import { DEFAULT_SKILL_TAB, SKILL_TABS, type SkillTab } from "./constants";
 
@@ -15,4 +16,11 @@ export function checkImportFile(file: { name: string; size: number }): ImportErr
   if (file.size === 0) return "empty";
   if (file.size > SKILL_LIMITS.importBytes) return "too_large";
   return null;
+}
+
+/** The 422 `details.reason` code of a failed import, if the error carries one. */
+export function importReasonOf(err: unknown): string | null {
+  if (!(err instanceof ApiError) || err.status !== 422) return null;
+  const reason = (err.details as { reason?: unknown } | undefined)?.reason;
+  return typeof reason === "string" ? reason : null;
 }

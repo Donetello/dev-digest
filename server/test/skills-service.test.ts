@@ -11,6 +11,7 @@ import {
 } from '../src/modules/skills/domain.js';
 import { AppError, NotFoundError, ValidationError } from '../src/platform/errors.js';
 import { buildZip } from './helpers/zip-builder.js';
+import type { UrlFetcher } from '../src/platform/ports.js';
 
 /** In-memory SkillsRepo built from domain types only. */
 class MemorySkillsRepo implements SkillsRepo {
@@ -69,6 +70,9 @@ class MemorySkillsRepo implements SkillsRepo {
   }
 }
 
+/** These tests never import by URL. */
+const noFetch: UrlFetcher = { fetch: async () => ({ ok: false, reason: 'network' }) };
+
 const WS = 'w1';
 const base = { name: 'pr-quality-rubric', description: 'Rubric', type: 'rubric' as const, body: '# v1', enabled: true };
 
@@ -77,7 +81,7 @@ describe('SkillsService', () => {
   let service: SkillsService;
   beforeEach(() => {
     repo = new MemorySkillsRepo();
-    service = new SkillsService({ skills: repo });
+    service = new SkillsService({ skills: repo, urlFetcher: noFetch });
   });
 
   it('create writes version 1 with the default note and manual source', async () => {
@@ -168,7 +172,7 @@ describe('SkillsService', () => {
 });
 
 describe('SkillsService.previewImport', () => {
-  const service = new SkillsService({ skills: new MemorySkillsRepo() });
+  const service = new SkillsService({ skills: new MemorySkillsRepo(), urlFetcher: noFetch });
   const md = '---\nname: edge-cases\ndescription: Edge case rubric\ntype: rubric\n---\n# Body\n';
   const reasonOf = (fn: () => unknown) => {
     try {

@@ -8,8 +8,9 @@
     "loadError": "Could not load skills.",
     "noMatch": "No skills match “{query}”.",
     "menu": {
-      "create": "Create skill",
-      "fromFile": "Import from file…",
+      "create": "Create from scratch",
+      "fromFile": "Import from file",
+      "fromUrl": "Import from URL",
       "community": "Search community skills…"
     },
     "empty": {
@@ -64,15 +65,20 @@
     "nameTaken": "A skill with this name already exists.",
     "description": "Description",
     "descriptionPlaceholder": "Use when …: flag …",
+    "descriptionRequired": "Enter a description.",
     "type": "Type",
     "body": "Skill body",
+    "bodyHint": "The only text sent to the model. Editing the body is the entire skill — everything else is metadata.",
     "unsaved": "unsaved",
     "tokens": "{count} tokens",
     "changeNote": "Change note",
     "changeNotePlaceholder": "What changed in the body (optional)",
-    "save": "Save",
+    "save": "Save skill",
     "create": "Create skill",
-    "discard": "Discard",
+    "cancel": "Cancel",
+    "snapshotHint": "Saving snapshots the body as <b>v{version}</b>",
+    "deleteTitle": "Delete skill",
+    "deleteBody": "Removes it from all agents. This can't be undone.",
     "delete": "Delete",
     "deleteConfirm": "Delete {name}? It will be unlinked from {count, plural, one {# agent} other {# agents}}.",
     "saved": "Saved {name}.",
@@ -96,7 +102,8 @@
     "acceptRate": "Accept rate",
     "findings30d": "Findings (30d)",
     "agentsUsing": "Agents using this skill",
-    "noAgents": "No agent uses this skill yet.",
+    "emptyTitle": "No usage yet",
+    "emptyBody": "This skill isn't enabled on any agent. Add it to an agent to start collecting stats.",
     "open": "Open",
     "byCategory": "Findings by category",
     "noFindings": "No attributed findings yet."
@@ -125,6 +132,7 @@
     "importFailed": "Import failed"
   },
   "community": {
+    "drawerTitle": "Search community skills",
     "title": "Community skills",
     "subtitle": "Import vetted skills from public repos",
     "search": "Search community skills",
@@ -188,6 +196,19 @@
     "entry_too_large": "A file inside the archive is too large.",
     "no_markdown": "The archive has no markdown file.",
     "ambiguous_markdown": "The archive has several markdown files and none is the skill.",
-    "generic": "Could not read this file. Try again."
+    "generic": "Could not read this file. Try again.",
+    "invalid_url": "Enter an http(s) link without a username or password.",
+    "fetch_failed": "Could not download this URL. Check that the link opens in a browser.",
+    "html_page": "This link opens a web page, not a skill file. Use the raw file link."
+  },
+  "importUrl": {
+    "title": "Import skill from URL",
+    "subtitle": "Paste a link to a .md or .zip file, or to plain text. GitHub file pages and gists work too.",
+    "label": "URL",
+    "placeholder": "https://raw.githubusercontent.com/…/SKILL.md",
+    "hint": "You review the skill before it is saved. It is saved disabled until you vet it.",
+    "submit": "Import",
+    "cancel": "Cancel",
+    "failed": "Could not import from this URL. Try again."
   }
 }

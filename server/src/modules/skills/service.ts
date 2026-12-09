@@ -12,6 +12,7 @@ import {
   newSkill,
   parseSkillMarkdown,
   pickSkillEntry,
+  resolveSkillUrl,
   SkillNameTakenError,
   planSkillRestore,
   planSkillUpdate,
@@ -36,6 +37,7 @@ export type CreateSkill = Omit<NewSkill, 'source' | 'enabled' | 'vetted'> & {
 export type UpdateSkill = SkillPatch & { note?: string };
 
 const MAX_IMPORT_BYTES = 1_048_576;
+const URL_IMPORT_TIMEOUT_MS = 10_000;
 const importFailed = (reason: ImportErrorReason) => new ValidationError('Import failed', { reason });
 
 /** Bytes to text, or `not_utf8`. */
@@ -80,7 +82,32 @@ export class SkillsService {
     if (content.length === 0) throw importFailed('empty');
     if (content.length > MAX_IMPORT_BYTES) throw importFailed('too_large');
     const ext = /\.(md|zip)$/i.exec(fileName)?.[1]?.toLowerCase();
-    if (!ext) throw importFailed('unsupported_type');
+    if (ext !== 'md' && ext !== 'zip') throw importFailed('unsupported_type');
+    return this.parseImport(ext, content);
+  }
+
+  /**
+   * Download the file behind a URL and turn it into skill fields, like a file
+   * import. Stores nothing. Anything that is not a zip is read as markdown/text;
+   * an HTML page means the user pasted a web page instead of the file.
+   */
+  async previewImportFromUrl(rawUrl: string): Promise<SkillImportDraft> {
+    const target = resolveSkillUrl(rawUrl);
+    if (!target) throw importFailed('invalid_url');
+    const res = await this.deps.urlFetcher.fetch(target.url, {
+      maxBytes: MAX_IMPORT_BYTES,
+      timeoutMs: URL_IMPORT_TIMEOUT_MS,
+    });
+    if (!res.ok) throw importFailed(res.reason === 'too_large' ? 'too_large' : 'fetch_failed');
+    const type = res.contentType?.toLowerCase() ?? '';
+    if (type.includes('text/html') || type.includes('application/xhtml')) throw importFailed('html_page');
+    const zip = target.kind === 'zip' || type.includes('zip');
+    return this.parseImport(zip ? 'zip' : 'md', res.bytes);
+  }
+
+  private parseImport(ext: 'md' | 'zip', content: Buffer): SkillImportDraft {
+    if (content.length === 0) throw importFailed('empty');
+    if (content.length > MAX_IMPORT_BYTES) throw importFailed('too_large');
     try {
       if (ext === 'md') return { ...parseSkillMarkdown(decodeUtf8(content)), ignoredFiles: [] };
       const { text, ignored } = readSkillFromZip(content);

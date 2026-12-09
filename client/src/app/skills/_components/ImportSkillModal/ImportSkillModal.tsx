@@ -1,5 +1,5 @@
-/* ImportSkillModal — the preview after a file is parsed or a community skill is
-   picked. The user reviews/edits name, description and type, reads the body and
+/* ImportSkillModal — the preview after a file or URL is parsed or a community
+   skill is picked. The user reviews/edits name, description and type, reads the body and
    the trust banner, then saves: the skill is stored disabled ("needs vetting").
    The body is not editable here; one over the limit must be shortened at the source. */
 "use client";
@@ -24,7 +24,7 @@ export function ImportSkillModal({
   onClose,
 }: {
   preview: SkillImportPreview;
-  source: "imported_file" | "community";
+  source: "imported_file" | "imported_url" | "community";
   onClose: () => void;
 }) {
   const t = useTranslations("skills");

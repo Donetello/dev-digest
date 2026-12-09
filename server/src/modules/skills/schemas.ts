@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   CreateSkillInput,
   ImportSkillFileInput,
+  ImportSkillUrlInput,
   ImportedSkillSource,
   type CommunitySkill,
   type Skill,
@@ -54,6 +55,12 @@ export const ImportSkillFileBody = ImportSkillFileInput.extend({
     .refine((s) => s.length % 4 === 0 && BASE64.test(s), 'Must be base64'),
 });
 export type ImportSkillFileBody = z.infer<typeof ImportSkillFileBody>;
+
+/** POST /skills/import/url: the pasted link; whether it can be fetched is the service's call. */
+export const ImportSkillUrlBody = ImportSkillUrlInput.extend({
+  url: z.string().trim().min(1).max(2048),
+});
+export type ImportSkillUrlBody = z.infer<typeof ImportSkillUrlBody>;
 
 const SkillFields = CreateSkillInput.extend({
   name: Name,

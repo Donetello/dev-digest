@@ -3,11 +3,13 @@
 
 import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, type ApiError } from "../api";
+import { INLINE_ERROR_META } from "../mutation-errors";
 import { queryKeys } from "./query-keys";
 import type {
   CommunitySkill,
   CreateSkillRequest,
   ImportSkillFileInput,
+  ImportSkillUrlInput,
   Skill,
   SkillImportPreview,
   SkillDetail,
@@ -37,6 +39,15 @@ export function useCreateSkill() {
   return useMutation({
     mutationFn: (input: CreateSkillRequest) => api.post<Skill>("/skills", input),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.skills() }),
+  });
+}
+
+/** Download and parse the skill at a URL into a preview; nothing is stored, so no invalidation. */
+export function usePreviewSkillUrlImport() {
+  return useMutation<SkillImportPreview, ApiError, ImportSkillUrlInput>({
+    mutationFn: (input) => api.post<SkillImportPreview>("/skills/import/url", input),
+    // ImportUrlModal shows the reason under the URL field.
+    meta: { ...INLINE_ERROR_META },
   });
 }
 

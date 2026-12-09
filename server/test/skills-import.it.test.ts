@@ -5,6 +5,7 @@ import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import { MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
 import { buildZip } from './helpers/zip-builder.js';
+import type { UrlFetcher } from '../src/platform/ports.js';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -129,5 +130,72 @@ d('GET /skills/community', () => {
   it('a query param over 100 chars is 422', async () => {
     const res = await app.inject({ method: 'GET', url: `/skills/community?q=${'a'.repeat(101)}` });
     expect(res.statusCode).toBe(422);
+  });
+});
+
+d('POST /skills/import/url', () => {
+  let pg: PgFixture;
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  const fetched: string[] = [];
+  const urlFetcher: UrlFetcher = {
+    async fetch(url) {
+      fetched.push(url);
+      if (url.endsWith('/missing.md')) return { ok: false, reason: 'http_error', status: 404 };
+      const text = `---\nname: url-skill\ndescription: From a URL\ntype: custom\n---\n# Body\n`;
+      return { ok: true, bytes: Buffer.from(text), contentType: 'text/plain' };
+    },
+  };
+
+  beforeAll(async () => {
+    pg = await startPg();
+    await seed(pg.handle.db);
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
+    app = await buildApp({
+      config,
+      db: pg.handle.db,
+      overrides: { git: new MockGitClient(), github: new MockGitHubClient(), urlFetcher },
+    });
+  });
+  afterAll(async () => {
+    await app?.close();
+    await pg?.stop();
+  });
+
+  const importUrl = (payload: object) => app.inject({ method: 'POST', url: '/skills/import/url', payload });
+
+  it('returns the fields at the URL and stores nothing; a GitHub page is read raw', async () => {
+    const before = (await app.inject({ method: 'GET', url: '/skills' })).json().length as number;
+    const res = await importUrl({ url: 'https://github.com/acme/skills/blob/main/url-skill.md' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ name: 'url-skill', description: 'From a URL', type: 'custom', ignored_files: [] });
+    expect(fetched.at(-1)).toBe('https://raw.githubusercontent.com/acme/skills/main/url-skill.md');
+    expect((await app.inject({ method: 'GET', url: '/skills' })).json()).toHaveLength(before);
+  });
+
+  it('answers a bad URL and a failed download with reason codes', async () => {
+    const bad = await importUrl({ url: 'file:///etc/passwd' });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json().error).toMatchObject({ code: 'validation_error', details: { reason: 'invalid_url' } });
+    const missing = await importUrl({ url: 'https://example.com/missing.md' });
+    expect(missing.statusCode).toBe(422);
+    expect(missing.json().error.details).toEqual({ reason: 'fetch_failed' });
+  });
+
+  it('an empty or missing url is 422 before the handler', async () => {
+    for (const payload of [{}, { url: '' }, { url: '   ' }]) {
+      const res = await importUrl(payload);
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error.details?.reason).toBeUndefined();
+    }
+  });
+
+  it('a skill created from it keeps source imported_url and needs vetting', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/skills',
+      payload: { name: 'url-skill', description: 'From a URL', type: 'custom', body: '# Body', source: 'imported_url' },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ source: 'imported_url', enabled: false, needs_vetting: true });
   });
 });

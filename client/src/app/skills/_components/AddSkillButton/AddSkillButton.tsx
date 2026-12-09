@@ -1,7 +1,7 @@
-/* AddSkillButton — split button: the main part creates a skill, the chevron
-   opens the menu (create, import from a .md/.zip file, search community skills).
-   It owns the import flow: file -> server preview -> review modal, or
-   community panel -> review modal. */
+/* AddSkillButton — one "Add Skill ▾" menu: import from a .md/.zip file or a URL,
+   search community skills, and create from scratch.
+   It owns the import flow: file -> server preview -> review modal, URL modal ->
+   server preview -> review modal, or community panel -> review modal. */
 "use client";
 
 import React from "react";
@@ -9,26 +9,19 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown } from "@devdigest/ui";
 import type { CommunitySkill, SkillImportPreview } from "@devdigest/shared";
-import { ApiError } from "@/lib/api";
 import { fileToBase64 } from "@/lib/file-to-base64";
 import { usePreviewSkillImport } from "@/lib/hooks/skills";
 import { useToast } from "@/lib/toast";
-import { checkImportFile } from "../../helpers";
+import { checkImportFile, importReasonOf } from "../../helpers";
 import { CommunityPanel } from "../CommunityPanel";
 import { ImportSkillModal } from "../ImportSkillModal";
+import { ImportUrlModal } from "../ImportUrlModal";
 
 interface ActiveImport {
   /** Changes per import so the modal's form state starts fresh. */
   id: number;
   preview: SkillImportPreview;
-  source: "imported_file" | "community";
-}
-
-/** The 422 `details.reason` code, if the error carries one. */
-function reasonOf(err: unknown): string | null {
-  if (!(err instanceof ApiError) || err.status !== 422) return null;
-  const reason = (err.details as { reason?: unknown } | undefined)?.reason;
-  return typeof reason === "string" ? reason : null;
+  source: "imported_file" | "imported_url" | "community";
 }
 
 /** `canLeave` asks about unsaved edits; false keeps the user where they are. */
@@ -40,6 +33,7 @@ export function AddSkillButton({ canLeave = () => true }: { canLeave?: () => boo
   const fileInput = React.useRef<HTMLInputElement>(null);
   const counter = React.useRef(0);
   const [panelOpen, setPanelOpen] = React.useState(false);
+  const [urlOpen, setUrlOpen] = React.useState(false);
   const [active, setActive] = React.useState<ActiveImport | null>(null);
 
   const openModal = (preview: SkillImportPreview, source: ActiveImport["source"]) => {
@@ -52,6 +46,9 @@ export function AddSkillButton({ canLeave = () => true }: { canLeave?: () => boo
   };
   const pickFile = () => {
     if (canLeave()) fileInput.current?.click();
+  };
+  const openUrl = () => {
+    if (canLeave()) setUrlOpen(true);
   };
   const openCommunity = () => {
     if (canLeave()) setPanelOpen(true);
@@ -79,7 +76,7 @@ export function AddSkillButton({ canLeave = () => true }: { canLeave?: () => boo
       {
         onSuccess: (preview) => openModal(preview, "imported_file"),
         onError: (err) => {
-          const reason = reasonOf(err);
+          const reason = importReasonOf(err);
           toast.error(reason ? t(`importErrors.${reason}`) : t("importErrors.generic"));
         },
       },
@@ -95,18 +92,21 @@ export function AddSkillButton({ canLeave = () => true }: { canLeave?: () => boo
   };
 
   return (
-    <div style={{ display: "inline-flex", gap: 1 }}>
-      <Button kind="primary" size="sm" icon="Plus" onClick={create}>
-        {t("page.addSkill")}
-      </Button>
+    <div style={{ display: "inline-flex" }}>
       <Dropdown
         align="right"
         width={240}
-        trigger={<Button kind="primary" size="sm" icon="ChevronDown" aria-label={t("page.menu.create")} />}
+        trigger={
+          <Button kind="primary" size="sm" icon="Plus" iconRight="ChevronDown">
+            {t("page.addSkill")}
+          </Button>
+        }
         items={[
-          { label: t("page.menu.create"), icon: "Edit", onClick: create },
           { label: t("page.menu.fromFile"), icon: "Upload", onClick: pickFile },
+          { label: t("page.menu.fromUrl"), icon: "Link", onClick: openUrl },
           { label: t("page.menu.community"), icon: "Globe", onClick: openCommunity },
+          { divider: true },
+          { label: t("page.menu.create"), icon: "Edit", onClick: create },
         ]}
       />
       <input
@@ -117,6 +117,15 @@ export function AddSkillButton({ canLeave = () => true }: { canLeave?: () => boo
         aria-label={t("page.menu.fromFile")}
         onChange={(e) => void onFile(e)}
       />
+      {urlOpen && (
+        <ImportUrlModal
+          onClose={() => setUrlOpen(false)}
+          onPreview={(preview) => {
+            setUrlOpen(false);
+            openModal(preview, "imported_url");
+          }}
+        />
+      )}
       {panelOpen && <CommunityPanel onClose={() => setPanelOpen(false)} onImport={importCommunity} />}
       {active && (
         <ImportSkillModal key={active.id} preview={active.preview} source={active.source} onClose={() => setActive(null)} />

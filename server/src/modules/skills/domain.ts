@@ -33,7 +33,7 @@ export interface SkillWithUsage extends SkillRecord {
 
 export type NewSkill = Pick<SkillRecord, 'name' | 'description' | 'type' | 'body' | 'enabled' | 'source' | 'vetted'>;
 
-export type ImportedSource = 'imported_file' | 'community' | 'extracted';
+export type ImportedSource = 'imported_file' | 'imported_url' | 'community' | 'extracted';
 
 /**
  * A new skill. An imported one (with a `source`) always starts disabled and
@@ -142,6 +142,40 @@ export interface ParsedSkillMarkdown {
   type: SkillType;
   body: string;
   warnings: SkillImportWarning[];
+}
+
+/** Where an import-by-URL reads from, and how to unpack what comes back. */
+export interface SkillUrlTarget {
+  url: string;
+  /** `zip` when the path ends in .zip; anything else is read as markdown/text. */
+  kind: 'md' | 'zip';
+}
+
+/**
+ * Check a pasted URL and point it at raw content. Only http(s), never with
+ * credentials in it (they would end up in logs and in the fetch). A GitHub
+ * file page (`/blob/`) becomes its raw.githubusercontent.com file and a gist
+ * page its raw text, so the link from the browser's address bar just works.
+ * Null when the URL cannot be imported.
+ */
+export function resolveSkillUrl(raw: string): SkillUrlTarget | null {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (u.username || u.password) return null;
+
+  const parts = u.pathname.split('/').filter(Boolean);
+  if (u.hostname === 'github.com' && parts.length >= 5 && parts[2] === 'blob') {
+    const [owner, repo, , ...rest] = parts;
+    u = new URL(`https://raw.githubusercontent.com/${owner}/${repo}/${rest.join('/')}`);
+  } else if (u.hostname === 'gist.github.com' && parts.length === 2) {
+    u = new URL(`https://gist.githubusercontent.com/${parts[0]}/${parts[1]}/raw`);
+  }
+  return { url: u.toString(), kind: /\.zip$/i.test(u.pathname) ? 'zip' : 'md' };
 }
 
 /** Lowercase, runs of non `[a-z0-9]` become one dash, no dash at the edges, at most 64 chars. */

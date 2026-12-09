@@ -6,6 +6,7 @@ const FORBIDDEN = ['node:fs', 'fs', 'fs/promises', 'node:fs/promises', 'child_pr
 const FILES = ['../src/platform/zip-reader.ts', '../src/modules/skills/domain.ts', '../src/modules/skills/service.ts',
   '../src/modules/skills/routes.ts',
   '../src/modules/skills/community-catalog.ts',
+  '../src/adapters/http/url-fetcher.ts',
 ];
 
 /** Module specifiers this source imports or requires. */

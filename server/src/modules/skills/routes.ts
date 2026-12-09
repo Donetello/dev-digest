@@ -7,6 +7,7 @@ import {
   CommunitySkillsQuery,
   CreateSkillBody,
   ImportSkillFileBody,
+  ImportSkillUrlBody,
   UpdateSkillBody,
   toCommunitySkillDto,
   toSkillDetailDto,
@@ -24,6 +25,7 @@ import {
  *   POST   /skills                                → create (version 1)
  *   GET    /skills/community?q=&lang=&tag=        → curated catalog (static, with bodies)
  *   POST   /skills/import/preview                → fields of an uploaded .md/.zip (stores nothing)
+ *   POST   /skills/import/url                    → fields of the .md/.zip/text at a URL (stores nothing)
  *   PATCH  /skills/:id                            → edit; a changed body adds a version
  *   DELETE /skills/:id                            → delete (links + versions cascade)
  *   GET    /skills/:id/versions                   → history, newest first
@@ -64,6 +66,10 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
       content: Buffer.from(req.body.content_base64, 'base64'),
     });
     return toSkillImportPreviewDto(draft);
+  });
+
+  app.post('/skills/import/url', { schema: { body: ImportSkillUrlBody } }, async (req) => {
+    return toSkillImportPreviewDto(await service.previewImportFromUrl(req.body.url));
   });
 
   app.patch('/skills/:id', { schema: { params: IdParams, body: UpdateSkillBody } }, async (req) => {
