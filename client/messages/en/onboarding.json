@@ -13,5 +13,37 @@
   },
   "loadError": {
     "title": "Couldn’t load the onboarding tour"
+  },
+  "wizard": {
+    "brand": "DevDigest",
+    "steps": {
+      "openai": "OpenAI key",
+      "github": "GitHub PAT",
+      "repo": "Add repo"
+    },
+    "footer": "Step {step} of {total} · You can change keys later in Settings",
+    "back": "Back",
+    "continue": "Continue",
+    "keyLabel": "API key",
+    "show": "Show key",
+    "hide": "Hide key",
+    "placeholder": "Paste your key",
+    "placeholderConnected": "•••• already stored — leave empty to keep it",
+    "helper": "Stored locally on your machine — never uploaded.",
+    "connected": "Connected",
+    "testConnection": "Test connection",
+    "testing": "Testing…",
+    "testFailed": "Test failed",
+    "openai": {
+      "title": "Connect your OpenAI account",
+      "body": "DevDigest uses your own key for every model call. Nothing runs through our servers.",
+      "link": "Where to get your key"
+    },
+    "github": {
+      "title": "Connect GitHub",
+      "body": "A personal access token lets DevDigest import pull requests and post reviews.",
+      "keyLabel": "Personal access token",
+      "link": "Create a token"
+    }
   }
 }

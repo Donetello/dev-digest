@@ -1,4 +1,4 @@
-/* Root — sends the user to the first repo's PR list, or onboarding if no repos. */
+/* Root — sends the user to the first repo's PR list, or to the first-run wizard if there are no repos. */
 "use client";
 
 import React from "react";
@@ -15,9 +15,8 @@ export default function HomePage() {
   const { data: repos, isLoading, isError } = useRepos();
 
   React.useEffect(() => {
-    if (repos && repos.length > 0) {
-      router.replace(`/repos/${repos[0]!.id}/pulls`);
-    }
+    if (!repos) return;
+    router.replace(repos.length > 0 ? `/repos/${repos[0]!.id}/pulls` : "/onboarding");
   }, [repos, router]);
 
   return (
@@ -29,7 +28,7 @@ export default function HomePage() {
             <Skeleton height={48} />
             <Skeleton height={48} />
           </div>
-        ) : isError || !repos || repos.length === 0 ? (
+        ) : isError || !repos ? (
           <EmptyState
             icon="GitBranch"
             title={t("home.emptyTitle")}
@@ -37,6 +36,8 @@ export default function HomePage() {
             cta={t("home.emptyCta")}
             onCta={() => router.push("/onboarding")}
           />
+        ) : repos.length === 0 ? (
+          <p style={{ color: "var(--text-secondary)" }}>{t("home.redirecting")}</p>
         ) : (
           <div>
             <p style={{ color: "var(--text-secondary)", marginBottom: 14 }}>{t("home.redirecting")}</p>

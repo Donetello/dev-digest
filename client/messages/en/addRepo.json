@@ -10,5 +10,7 @@
   "cancel": "Cancel",
   "submit": "Add repository",
   "submitting": "Cloning…",
-  "footer": "API keys live in Settings · <kbd>esc</kbd> to close"
+  "footer": "API keys live in Settings · <kbd>esc</kbd> to close",
+  "introWizard": "Paste a GitHub repository URL — DevDigest clones it locally and imports open PRs.",
+  "back": "Back"
 }

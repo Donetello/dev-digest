@@ -12,7 +12,9 @@ import { Button, Icon, IconBtn, Kbd, TextInput, FormField } from "@devdigest/ui"
 import { useAddRepo } from "@/lib/hooks";
 import { ApiError } from "@/lib/api";
 
-export function AddRepoView() {
+/** `embedded` renders just the form body (no page frame, close button, Esc or footer) for the
+ *  first-run wizard's last step; `onBack` then replaces Cancel. */
+export function AddRepoView({ embedded = false, onBack }: { embedded?: boolean; onBack?: () => void } = {}) {
   const t = useTranslations("addRepo");
   const router = useRouter();
   const [repoUrl, setRepoUrl] = React.useState("");
@@ -23,12 +25,13 @@ export function AddRepoView() {
 
   // Escapable (the footer advertises Esc — make it real).
   React.useEffect(() => {
+    if (embedded) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  }, [close, embedded]);
 
   const submit = async () => {
     if (!repoUrl.trim()) return;
@@ -40,6 +43,71 @@ export function AddRepoView() {
       setError(e instanceof ApiError ? e.message : t("error"));
     }
   };
+
+  const form = (
+    <>
+        <h1 style={{ fontSize: embedded ? 21 : 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{t("title")}</h1>
+        <p style={{ fontSize: 14, color: "var(--text-secondary)", marginTop: 8, marginBottom: 28, lineHeight: 1.5 }}>
+          {embedded
+            ? t("introWizard")
+            : t.rich("intro", {
+                link: (chunks) => (
+                  <Link href="/settings/api-keys" style={{ color: "var(--accent-text)" }}>
+                    {chunks}
+                  </Link>
+                ),
+              })}
+        </p>
+
+        <FormField label={t("urlLabel")} hint={t("urlHint")}>
+          <TextInput
+            value={repoUrl}
+            onChange={setRepoUrl}
+            mono
+            placeholder={t("urlPlaceholder")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") submit();
+            }}
+          />
+        </FormField>
+
+        {error && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              padding: "12px 14px",
+              borderRadius: 8,
+              background: "var(--crit-bg)",
+              border: "1px solid rgba(239,68,68,0.25)",
+              marginTop: 16,
+            }}
+          >
+            <Icon.XCircle size={16} style={{ color: "var(--crit)" }} />
+            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>{error}</span>
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 24 }}>
+          <Button kind="ghost" size="md" onClick={embedded && onBack ? onBack : close}>
+            {embedded && onBack ? t("back") : t("cancel")}
+          </Button>
+          <div style={{ flex: 1 }} />
+          <Button
+            kind="primary"
+            size="md"
+            icon="Plus"
+            onClick={submit}
+            disabled={!repoUrl.trim() || addRepo.isPending}
+          >
+            {addRepo.isPending ? t("submitting") : t("submit")}
+          </Button>
+        </div>
+    </>
+  );
+
+  if (embedded) return form;
 
   return (
     <div
@@ -77,62 +145,7 @@ export function AddRepoView() {
           <IconBtn icon="X" label={t("close")} onClick={close} />
         </div>
 
-        <h1 style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{t("title")}</h1>
-        <p style={{ fontSize: 14, color: "var(--text-secondary)", marginTop: 8, marginBottom: 28, lineHeight: 1.5 }}>
-          {t.rich("intro", {
-            link: (chunks) => (
-              <Link href="/settings/api-keys" style={{ color: "var(--accent-text)" }}>
-                {chunks}
-              </Link>
-            ),
-          })}
-        </p>
-
-        <FormField label={t("urlLabel")} hint={t("urlHint")}>
-          <TextInput
-            value={repoUrl}
-            onChange={setRepoUrl}
-            mono
-            placeholder={t("urlPlaceholder")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") submit();
-            }}
-          />
-        </FormField>
-
-        {error && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              padding: "12px 14px",
-              borderRadius: 8,
-              background: "var(--crit-bg)",
-              border: "1px solid rgba(239,68,68,0.25)",
-              marginTop: 16,
-            }}
-          >
-            <Icon.XCircle size={16} style={{ color: "var(--crit)" }} />
-            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>{error}</span>
-          </div>
-        )}
-
-        <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 24 }}>
-          <Button kind="ghost" size="md" onClick={close}>
-            {t("cancel")}
-          </Button>
-          <div style={{ flex: 1 }} />
-          <Button
-            kind="primary"
-            size="md"
-            icon="Plus"
-            onClick={submit}
-            disabled={!repoUrl.trim() || addRepo.isPending}
-          >
-            {addRepo.isPending ? t("submitting") : t("submit")}
-          </Button>
-        </div>
+        {form}
       </div>
 
       <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 24, display: "inline-flex", gap: 8, alignItems: "center" }}>
