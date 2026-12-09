@@ -1,16 +1,20 @@
 import type { CSSProperties } from "react";
+import { DISMISSED_ACCENT } from "./constants";
 
 /** Co-located styles for FindingCard (extracted from inline styles). */
 export const s = {
-  card: (focused: boolean, sevColor: string, muted: boolean): CSSProperties => ({
+  card: (focused: boolean, sevColor: string, muted: boolean, dismissed = false): CSSProperties => ({
     borderRadius: 8,
     // All-longhand (never mix `border` shorthand with `borderLeft` — React warns
     // about updating shorthand + non-shorthand on the same rerender).
     borderStyle: "solid",
-    borderColor: focused ? sevColor : "var(--border)",
+    // `borderColor` is itself a shorthand: set the three non-left sides one by one.
+    borderTopColor: focused ? sevColor : "var(--border)",
+    borderRightColor: focused ? sevColor : "var(--border)",
+    borderBottomColor: focused ? sevColor : "var(--border)",
     borderWidth: 1,
     borderLeftWidth: 3,
-    borderLeftColor: sevColor,
+    borderLeftColor: dismissed ? DISMISSED_ACCENT : sevColor,
     background: "var(--bg-elevated)",
     overflow: "hidden",
     opacity: muted ? 0.6 : 1,
@@ -32,18 +36,13 @@ export const s = {
     gap: 10,
     flexWrap: "wrap",
   } satisfies CSSProperties,
-  title: (muted: boolean, dismissed: boolean): CSSProperties => ({
+  title: (muted: boolean, struck: boolean): CSSProperties => ({
     fontSize: 14,
     fontWeight: 600,
     color: muted ? "var(--text-muted)" : "var(--text-primary)",
-    textDecoration: dismissed ? "line-through" : "none",
+    // Design: an ACCEPTED finding is struck through (handled); a dismissed one is only dimmed.
+    textDecoration: struck ? "line-through" : "none",
   }),
-  acceptedTag: { fontSize: 12, fontWeight: 600, color: "var(--ok)" } satisfies CSSProperties,
-  dismissedTag: {
-    fontSize: 12,
-    fontWeight: 600,
-    color: "var(--text-muted)",
-  } satisfies CSSProperties,
   metaRow: {
     display: "flex",
     alignItems: "center",

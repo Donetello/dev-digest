@@ -1,7 +1,7 @@
 # Server unit suite — Fastify API (@devdigest/api), hermetic tests only.
 #
 # Two jobs:
-#  - typecheck: type-check on Linux only — the platform CI and the exported
+#  - typecheck: type-check + lint + Onion layer check, on Linux only — the platform CI and the exported
 #    agent-runner both run on. We deliberately do NOT matrix over Windows/macOS:
 #    macOS is covered by daily local dev, Windows is not a ship target, and
 #    `@ast-grep/napi` is exact-pinned so its native binary only changes on a
@@ -19,11 +19,13 @@ on:
     paths:
       - 'server/**'
       - 'reviewer-core/**'
+      - '.claude/skills/onion-architecture/**'
       - '.github/workflows/server-unit.yml'
   pull_request:
     paths:
       - 'server/**'
       - 'reviewer-core/**'
+      - '.claude/skills/onion-architecture/**'
       - '.github/workflows/server-unit.yml'
 
 permissions:
@@ -64,6 +66,15 @@ jobs:
         run: npm ci
 
       - run: pnpm typecheck
+      - run: pnpm lint
+
+      # Onion Architecture layer check (dependency-cruiser; rules and the frozen
+      # baseline live in .claude/skills/onion-architecture/). Fails only on NEW
+      # violations. Covers what ESLint above does not: db/drizzle outside
+      # repository.ts, service -> repository/container/fastify, routes ->
+      # repository, purity of domain.ts and reviewer-core.
+      - name: Onion layers
+        run: node ../.claude/skills/onion-architecture/scripts/check-layers.mjs
 
   unit:
     name: tests

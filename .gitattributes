@@ -1,0 +1,11 @@
+# The repository stores LF. Let git normalise text files on commit; working-tree
+# endings follow each developer's core.autocrlf.
+* text=auto
+
+# Files that must be LF on every OS (bash and Docker break on CRLF).
+*.sh text eol=lf
+Dockerfile text eol=lf
+
+# Lockfiles: never diffed by hand, keep them out of merge conflicts' way.
+pnpm-lock.yaml -diff
+package-lock.json -diff

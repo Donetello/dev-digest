@@ -38,25 +38,48 @@ export function buildLineIndex(diff: UnifiedDiff): Map<string, Set<number>> {
   return idx;
 }
 
+/**
+ * Does [start, end] contain any hunk line? The range comes from the MODEL and is
+ * unbounded, so never iterate it blindly: walk whichever side is smaller.
+ */
 function rangeIntersects(lines: Set<number>, start: number, end: number): boolean {
   const lo = Math.min(start, end);
   const hi = Math.max(start, end);
-  for (let n = lo; n <= hi; n++) if (lines.has(n)) return true;
+  if (hi - lo < lines.size) {
+    for (let n = lo; n <= hi; n++) if (lines.has(n)) return true;
+    return false;
+  }
+  for (const n of lines) if (n >= lo && n <= hi) return true;
   return false;
+}
+
+export interface GroundingOptions {
+  /**
+   * Kinds that only need their file to be in the diff (no line check). Defaults
+   * to every full-file kind — right for findings from our own scanners. Narrow
+   * it for findings that came from the MODEL: `kind` is model-controlled there,
+   * so every kind listed here is a way to skip the line gate.
+   */
+  fullFileKinds?: readonly string[];
 }
 
 /**
  * Apply the grounding gate to a set of findings against a unified diff.
  * Returns the kept findings and the dropped ones with reasons (for the trace).
  */
-export function groundFindings(findings: Finding[], diff: UnifiedDiff): GroundingResult {
+export function groundFindings(
+  findings: Finding[],
+  diff: UnifiedDiff,
+  options: GroundingOptions = {},
+): GroundingResult {
+  const fullFileKinds = options.fullFileKinds ? new Set(options.fullFileKinds) : FULL_FILE_KINDS;
   const lineIndex = buildLineIndex(diff);
   const filesInDiff = new Set(diff.files.map((f) => f.path));
   const kept: Finding[] = [];
   const dropped: { finding: Finding; reason: string }[] = [];
 
   for (const finding of findings) {
-    const isFullFile = finding.kind ? FULL_FILE_KINDS.has(finding.kind) : false;
+    const isFullFile = finding.kind ? fullFileKinds.has(finding.kind) : false;
 
     if (!filesInDiff.has(finding.file)) {
       dropped.push({ finding, reason: `file '${finding.file}' not present in diff` });

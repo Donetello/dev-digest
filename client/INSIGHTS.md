@@ -10,24 +10,107 @@
 ## What Works
 _Підходи й рішення, що спрацювали й неочевидні._
 
+- **Оптимістичне збереження списку: при кількох швидких збереженнях інвалідувати лише в останньому** · 2026-12-08 · confirmed
+  Перше збереження закінчується, поки друге ще йде, → його `invalidateQueries` перезапитує старий порядок і показує його
+  поверх оптимістичного нового (рядок «стрибає» назад). Дати мутації `mutationKey` і в `onSettled` пропускати інвалідацію,
+  якщо `qc.isMutating({ mutationKey }) > 1`. Доказ: `useSetAgentSkills` у `lib/hooks/agents.ts`, тест «no flash» в
+  `agents-skills.test.tsx` (падає без перевірки).
+  Update 2026-12-08: цього мало — потрібні ще `scope: { id }` (POST-и по черзі, `onMutate` усе одно одразу), відкат в
+  `onError` лише коли інших збережень немає, і toast через `onError` хука, а не `mutate(…, { onError })`: v5 кличе
+  колбеки виклику тільки для останнього `mutate`. Доказ: тест «failed save with a newer one queued».
+
+- **Кольоровий текст у `<textarea>`: прозорий текст поверх підсвіченого `<pre>`** · 2026-12-08 · confirmed
+  `textarea` не фарбує частини тексту. Під нею — `pre aria-hidden` (`position: absolute; inset: 0; pointer-events: none`)
+  з тим самим текстом у `span`-ах, у `textarea` — `color: transparent` і `caretColor`. Падінги, шрифт, `lineHeight` і
+  `whiteSpace: pre` мають збігатися дослівно; горизонтальний скрол — синхронізувати в `onScroll`
+  (`pre.scrollLeft = ta.scrollLeft`). Доказ: редактор body у `skills/_components/ConfigTab` (заголовки markdown синім),
+  у браузері рамки й метрики обох елементів однакові.
+
 ## What Doesn't Work
 _Глухі кути й антипатерни: що пробували, чому не вийшло. Найцінніша секція._
 
+- **Список «майстер-деталь», який рендерить кожна сторінка, скидається при переході між елементами** · 2026-12-08 · confirmed
+  `/skills`, `/skills/[id]`, `/skills/new` рендерили той самий `SkillsListView` → клік по картці перемонтовував його (Next
+  дає сегменту `[id]` ключ зі значенням), і губилися пошук та оптимістичні перемикачі. Спільна ліва колонка — у
+  `app/<route>/layout.tsx`, спільний стан — у провайдері там само. Доказ: `app/skills/layout.tsx`, `SkillsLabContext`.
+
+- **Тест «mutateAsync резолвиться після refetch» проходить і без await у `onSuccess`** · 2026-12-08 · confirmed
+  Швидкий стаб `fetch` встигає перезавантажити список до кінця `act`, тож тест не ловить регресію. Тримай повторний GET
+  на «воротах» (promise), перевір, що `mutateAsync` ще не завершився, відпусти; читай `qc.getQueryData`, а не `result.current`
+  (React Query рендерить спостерігачів на своєму таймері). Доказ: `lib/hooks/skills.test.tsx`.
+
+- **`removeQueries` ключа деталі, поки редактор ще відкритий, перезапитує щойно видалений елемент** · 2026-12-08 · confirmed
+  Після `DELETE /agents/:id` хук робив `removeQueries(agent(id))`, а `ConfigTab` чекав `agents.refetch()` перед переходом:
+  наступний ререндер спостерігача заново будує запит → `GET /agents/:id` → 404 (видно в мережі, на екрані не встигло).
+  Працює: у `onSuccess` прибрати елемент із кешу списку (`setQueryData(list => list.filter(...))`) + інвалідувати список,
+  деталь лишити збирачу сміття, і переходити одразу, без `await`. Доказ: `useDeleteAgent` у `lib/hooks/agents.ts`.
+
 ## Codebase Patterns
 _Конвенції й архітектурні рішення, яких немає в коді чи документації._
+
+- **Ключі запитів — лише з `lib/hooks/query-keys.ts`, спільні мапи маршруту — поруч із `page.tsx`** · 2026-12-07 · confirmed
+  `queryKeys.*` — єдине джерело ключів TanStack Query (у barrel `lib/hooks` не реекспортується). Мапи й хелпери, спільні для
+  `_components` одного маршруту, живуть у `constants.ts`/`helpers.ts` біля `page.tsx`; дочірній сегмент може імпортувати файли
+  батьківського. `repoFullName`/`headSha` на сторінці PR ідуть через `pr-context.tsx`, а не пропсами.
+  Update 2026-12-08: підтверджено на `/skills` — вкладки скіла (`SKILL_TABS`) переїхали з `SkillDetail/constants.ts` у
+  `app/skills/constants.ts`, бо їх читають і сайдбар, і сторінка; лінтер такого імпорту всередині маршруту не ловить.
+
+- **Компонент із `useTranslations` ламає тести без `NextIntlClientProvider`** · 2026-12-07 · confirmed
+  Після перенесення рядків у `messages/en/*.json` тест мусить рендерити з провайдером (приклад: `ReviewRunAccordion.test.tsx`).
+  Новий файл простору назв реєструвати не треба: `src/i18n/request.ts` читає всі `messages/en/*.json`. JSON там у LF — не
+  переводити в CRLF.
+  Update 2026-12-08: спільний компонент з `components/` може читати чужий простір назв (`SkillTypeBadge` → `skills`), тож
+  тест вкладки агента дає провайдеру і `agents`, і `skills` — інакше `MISSING_MESSAGE: Could not resolve 'skills'`.
 
 - **Лічильники severity рахують «після Hide low confidence, до фільтра severity»** · 2026-11-23 · confirmed
   Рахунок мусить збігатися зі списком, а список = `visibleFindings(findings, hideLow, severity)`; dismissed-знахідки в ньому
   лишаються (приглушені), тож рахуються теж, на відміну від `blockers` у шапці `ReviewRunAccordion` (CRITICAL без
   `dismissed_at`). Лічильники — з пропсів `findings`, після accept/dismiss `invalidateQueries(["reviews", prId])` оновлює їх
   без перезавантаження. Доказ: `FindingsPanel/{helpers.ts,FindingsPanel.tsx}`, `FindingsPanel.test.tsx`.
+  Update 2026-12-08: `SeverityCounters` видалено — тепер один `FindingsFilterBar` на всю вкладку (мультивибір severity,
+  категорія, Hide low confidence); числа на чипах — `severityCounts` у `FindingsPanel/helpers.ts`: після hide-low і категорії,
+  до набору severity. `FindingsPanel` — простий список без власного фільтра.
 - **Контракт `Severity` без `INFO`, а `SEV`/`SEVERITY_ORDER` його мають** · 2026-11-23 · confirmed
   `z.enum(['CRITICAL','WARNING','SUGGESTION'])` у `vendor/shared/contracts/findings.ts`, тоді як `SEV` (vendor/ui tokens)
   і `SEVERITY_ORDER` містять `INFO`. Рядки за severity будуй по трьох рівнях контракту (`SEVERITY_LEVELS`), інакше типи
   `Record<Severity, …>` не зійдуться, а `INFO` ніколи не матиме знахідок.
 
+- **Глобальний `MutationCache.onError` тостить кожну помилку мутації, навіть показану в полі** · 2026-12-08 · confirmed
+  Модалка «Import from URL» показувала причину під полем, а знизу ще з'являвся тост «Import failed». Мутація, що сама
+  показує помилку на місці, ставить `meta: { ...INLINE_ERROR_META }` (`lib/mutation-errors.ts`), і `providers.tsx` тоді
+  тост не показує. Імпорт файлом досі дає два тости (свій із причиною + глобальний «Import failed»): кандидат на той самий
+  прапорець. Доказ: `usePreviewSkillUrlImport` у `lib/hooks/skills.ts`, тест у `lib/hooks/skills.test.tsx`, живий запуск.
+
 ## Tool & Library Notes
 _Квірки залежностей, інструментів, версій, ОС._
+
+- **`Markdown` з `@devdigest/ui` рендерить заголовки й списки без стилів** · 2026-12-08 · confirmed
+  `# Title` виглядає як звичайний текст, у `- item` немає маркерів: Tailwind preflight скидає `h1–h3`/`ul`, а для `.dd-md`
+  стилів немає. Стилізувати через власний клас-обгортку в `app/globals.css` (зразок — `.skill-preview`), не через `.dd-md`,
+  щоб не змінити інші екрани. vitest це не ловить (`css: false`), лише браузер. Доказ: вкладка Preview у Skills Lab.
+
+- **Один відсутній імпорт кладе весь `next dev`, а не лише свій маршрут** · 2026-12-08 · confirmed
+  `index.ts`-заглушка, що реекспортує неіснуючий файл (`AgentEditor/_components/SkillsTab`), дає 500 на `/`, `/skills` і
+  будь-якій сторінці: «Module build failed … Failed to read source code from …». Перед перевіркою в браузері прогнати
+  `pnpm typecheck` і знайти `TS2307`. Доказ: живий запуск M1 Skills Lab, 2026-12-08.
+
+- **`left_click_drag` у вбудованому браузері не запускає нативний HTML5 drag-and-drop** · 2026-12-08 · confirmed
+  Перетягування рядка у вкладці Skills агента нічого не змінило (`onDragStart` не викликався). Перевіряти так: у
+  `javascript_tool` створити `new DataTransfer()` і послати `DragEvent` `dragstart`/`dragover`/`drop` з `bubbles: true`,
+  `cancelable: true`; `dispatchEvent(dragover) === false` означає, що drop дозволено. Доказ: живий запуск M2, 2026-12-08.
+  Update 2026-12-08: те саме з вибором файла — нативний діалог не керується. Імпорт перевіряли так: `new DataTransfer()`,
+  `dt.items.add(new File([bytes], 'x.zip'))`, `input.files = dt.files`, `input.dispatchEvent(new Event('change', { bubbles: true }))`
+  на прихованому `input[type=file]` меню Add Skill. Доказ: живий запуск M3.
+
+- **Серверна сторінка з імпортом barrel `@devdigest/ui` падає 500: «Super expression must either be null or a function»** · 2026-12-08 · confirmed
+  `settings/[section]/page.tsx` стала async-серверною (для `notFound()`) і брала `SETTINGS_SECTIONS` з `@devdigest/ui`: barrel
+  тягне recharts у серверний рендер → 500 на всіх `/settings/*`. typecheck, lint і vitest зелені — ловить лише запит до
+  сторінки (`curl` або браузер). У серверних файлах імпортувати модуль напряму (`@devdigest/ui/nav`), не barrel.
+
+- **jsdom: у `File` немає `arrayBuffer()`, тож `fileToBase64` у тестах падає** · 2026-12-08 · confirmed
+  Тест вибору файла (`fireEvent.change` з `new File(...)`) отримує `file.arrayBuffer is not a function`; у браузері метод є.
+  У тест-файлі додати поліфіл `File.prototype.arrayBuffer` (через `Response`/`FileReader`) або перевести `lib/file-to-base64.ts`
+  на `FileReader`. Доказ: `AddSkillButton.test.tsx` (M3).
 
 ## Recurring Errors & Fixes
 _Повторювані помилки + фікс._
@@ -50,6 +133,17 @@ Seeded demo-PR `acme/payments-api#482` має порожній diff (`clone_path
 ## Open Questions
 _Що лишилось нез'ясованим (з датою й наступним кроком)._
 
+- **Тонкі сторінки існують у двох формах** · 2026-12-07 · open
+  `settings` читає параметри через `useParams` у view, а `pulls`, `pulls/[number]`, `agents/[id]` — `await params` у серверній
+  сторінці й пропси. Наступний крок: обрати одну форму й записати в `client/CLAUDE.md`.
+  Update 2026-12-08: `settings/[section]/page.tsx` тепер теж `await params` (перевіряє секцію й дає `notFound()`), а view
+  далі читає `useParams`. Серверна форма має пастку з barrel `@devdigest/ui` (див. Tool & Library Notes).
+
+- **`RunStatus` повторно викликає `onDone` на кожен ререндер після закриття потоку** · 2026-12-07 · open
+  Повтор заодно маскує гонку: запит рев'ю не опитується, тож одне оновлення може не застати рев'ю, записане одразу після
+  закриття SSE. Наступний крок: скидати `wasRunning` і вирішити, як закрити гонку (коротке опитування чи подія від сервера).
+
 - **Рівень без знахідок: показувати «0» чи ховати?** · 2026-11-23 · open
   ТЗ «severity counters» суперечить собі: P1/P3 — формат з трьома рівнями й «0», а останній скріншот — «рівень з нулем не
   показується». Зараз показуємо `0`. Наступний крок: уточнити в ментора; якщо ховати — фільтр у `SeverityCounters.tsx`.
+  Update 2026-12-08: `SeverityCounters.tsx` більше немає; «0» тепер показують чипи `FindingsFilterBar` (як у дизайні).

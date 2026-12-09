@@ -1,11 +1,13 @@
 "use client";
 
 import React from "react";
-import { SectionLabel, Button } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
+import { useTranslations } from "next-intl";
+import { SectionLabel, Button, SEV } from "@devdigest/ui";
+import { DiffViewer, diffTotals, type DiffCommentApi, type DiffFinding } from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
-import type { PrFile } from "@devdigest/shared";
+import type { FindingRecord, PrFile } from "@devdigest/shared";
+import { SEVERITY_ORDER } from "../FindingsPanel/constants";
 
 interface DiffTabProps {
   prId: string | null;
@@ -13,9 +15,30 @@ interface DiffTabProps {
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** Findings of every loaded review: their lines are marked in the diff. */
+  findings?: FindingRecord[];
 }
 
-export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, canComment, findings = [] }: DiffTabProps) {
+  const t = useTranslations("prReview");
+  const totals = diffTotals(files);
+  // Dismissed findings are not marked; the rest carry the severity colour, icon and label.
+  const diffFindings: DiffFinding[] = React.useMemo(
+    () =>
+      findings
+        .filter((f) => !f.dismissed_at)
+        .map((f) => ({
+          path: f.file,
+          startLine: f.start_line,
+          endLine: f.end_line,
+          rank: SEVERITY_ORDER[f.severity] ?? 9,
+          color: SEV[f.severity].c,
+          icon: SEV[f.severity].icon,
+          label: t(`diff.findingLabel.${f.severity}`),
+          title: f.title,
+        })),
+    [findings, t],
+  );
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
   // Comments start hidden so the diff is clean by default — toggle to reveal.
@@ -34,7 +57,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
         setShowComments(true); // a just-posted comment shouldn't stay hidden
         return res;
       } catch (err) {
-        notify.error(err instanceof Error ? err.message : "Couldn't post the comment to GitHub.");
+        notify.error(err instanceof Error ? err.message : t("diff.postError"));
         throw err;
       }
     },
@@ -52,14 +75,22 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
               icon={showComments ? "EyeOff" : "Eye"}
               onClick={() => setShowComments((v) => !v)}
             >
-              {showComments ? "Hide comments" : "Show comments"} ({commentCount})
+              {showComments
+                ? t("diff.hideComments", { count: commentCount })
+                : t("diff.showComments", { count: commentCount })}
             </Button>
           ) : undefined
         }
       >
-        Files changed · {filesCount} files
+        {t("diff.title", { count: filesCount })} ·{" "}
+        <span className="mono tnum" style={{ color: "var(--code-add-text)" }}>
+          +{totals.additions}
+        </span>{" "}
+        <span className="mono tnum" style={{ color: "var(--code-del-text)" }}>
+          −{totals.deletions}
+        </span>
       </SectionLabel>
-      <DiffViewer files={files} commenting={commenting} />
+      <DiffViewer files={files} commenting={commenting} findings={diffFindings} />
     </section>
   );
 }

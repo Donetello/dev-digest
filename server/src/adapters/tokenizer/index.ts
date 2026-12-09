@@ -13,9 +13,9 @@
  */
 import { getEncoding, type Tiktoken } from 'js-tiktoken';
 
-export interface Tokenizer {
-  count(text: string): number;
-}
+import type { Tokenizer } from '../../platform/ports.js';
+
+export type { Tokenizer };
 
 /** Heuristic fallback used before/instead of a real encoder. */
 export function approxTokens(text: string): number {

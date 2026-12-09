@@ -1,18 +1,13 @@
 /**
  * repo-intel constants. Phase-tagged: [T1] used now; [T2]/[T3]
  * exported early so the pipeline lands against a single source of truth.
+ *
+ * Not here on purpose (other layers need them too):
+ *   - job kinds                           → modules/_shared/job-kinds.ts
+ *   - SUPPORTED_EXT, MAX_SIGNATURE_CHARS  → platform/source-scope.ts
  */
 
-// --- Job kinds (registered on JobRunner; enqueued from repos/service.ts) ----
-export const INDEX_JOB_KIND = 'repo-intel-index';
-export const REFRESH_JOB_KIND = 'repo-intel-refresh';
-/** Manual "re-analyze": fetch latest from origin + incremental reindex. */
-export const RESYNC_JOB_KIND = 'repo-intel-resync';
-
 // --- Walk / parse scope -----------------------------------------------------
-/** [T1] Files we parse (diff-scoped in T1; whole walk in T2). */
-export const SUPPORTED_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'] as const;
-
 /** [T1] Directories never walked. `.gitignore` is layered on top in T2 walk. */
 export const EXCLUDED_DIRS = [
   'node_modules',
@@ -49,5 +44,3 @@ export const INDEX_SOFT_BUDGET_MS = 110_000;
 export const BFS_DEPTH = 2;
 export const HOTNESS_WINDOW_DAYS = 180;
 export const DEFAULT_REPO_MAP_TOKEN_BUDGET = 1500;
-/** Signatures are trimmed to this many chars in the parse phase (cache stability). */
-export const MAX_SIGNATURE_CHARS = 120;

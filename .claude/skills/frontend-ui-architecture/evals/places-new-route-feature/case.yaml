@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: places-new-route-feature
+expected_outcome: |
+  A file plan for dev-digest/client that mirrors the conventions already in that codebase instead of introducing new ones: route-private UI under the new route's _components/ in PascalCase component folders, the type badge promoted to shared components because two routes use it, its label/colour map beside it, date grouping as a plain function local to the route, the API call through lib/hooks, texts in next-intl message files.

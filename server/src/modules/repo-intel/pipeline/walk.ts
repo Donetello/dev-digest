@@ -23,12 +23,8 @@
 import { readdir, stat } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
-import {
-  EXCLUDED_DIRS,
-  MAX_FILE_SIZE,
-  MAX_INDEXED_FILES,
-  SUPPORTED_EXT,
-} from '../constants.js';
+import { EXCLUDED_DIRS, MAX_FILE_SIZE, MAX_INDEXED_FILES } from '../constants.js';
+import { SUPPORTED_EXT } from '../../../platform/source-scope.js';
 
 const EXCLUDED_SET: ReadonlySet<string> = new Set(EXCLUDED_DIRS);
 const SUPPORTED_SET: ReadonlySet<string> = new Set(SUPPORTED_EXT);

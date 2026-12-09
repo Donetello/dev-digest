@@ -23,6 +23,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/pr-review-gate.mjs"],
+            "timeout": 30
+          }
+        ]
       }
     ],
     "Stop": [

@@ -49,11 +49,13 @@
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
       "specs": "Project context (dynamic)",
       "callers": "Callers of changed symbols — repo-intel (dynamic)",
+      "prDescription": "PR description (dynamic)",
       "user": "User / diff (dynamic)",
       "copy": "Copy",
       "fullscreen": "Open fullscreen",
       "search": "Search in this block…",
-      "noMatches": "No matches for “{q}”."
+      "noMatches": "No matches for “{q}”.",
+      "tokens": "≈{count} tokens"
     },
     "tools": {
       "args": "args",
@@ -63,12 +65,15 @@
   },
   "drawer": {
     "title": "Agent run · {agent}",
+    "titleWithPr": "Agent run · {agent} · PR #{number}",
+    "subtitle": "{when} · {state}",
+    "stopRun": "Stop run",
     "run": "Run",
     "pr": "PR #{number}",
     "running": "running",
     "completed": "completed",
     "copyRawOutput": "Copy raw output",
-  "copied": "Copied!",
+    "copied": "Copied!",
     "tracePending": "Trace is written when the run completes — see the Live log tab.",
     "loadingTrace": "Loading trace…",
     "noTrace": "No trace available yet."

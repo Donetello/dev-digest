@@ -12,6 +12,7 @@ import { ThemeProvider } from "./theme";
 import { RepoProvider } from "./repo-context";
 import { ToastProvider, notify } from "./toast";
 import { ApiError } from "./api";
+import { toastsMutationError } from "./mutation-errors";
 
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -38,8 +39,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
             if (status === 0 || status >= 500) notify.error(errorMessage(err));
           },
         }),
+        // ...unless the screen shows the error in place (meta.inlineError).
         mutationCache: new MutationCache({
-          onError: (err) => notify.error(errorMessage(err)),
+          onError: (err, _vars, _ctx, mutation) => {
+            if (toastsMutationError(mutation.meta)) notify.error(errorMessage(err));
+          },
         }),
       })
   );

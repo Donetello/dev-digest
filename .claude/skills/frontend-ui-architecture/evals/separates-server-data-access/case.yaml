@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: separates-server-data-access
+expected_outcome: |
+  An explanation of the architectural problems and a structure with a Server Component page, one small client form, a server-only data access layer that checks the session and returns a DTO, a thin validated Server Action, no internal route handler for the page's own data, and the catch-all utils file split by purpose and by environment.

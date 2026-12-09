@@ -3,14 +3,13 @@ import { join, resolve, sep } from 'node:path';
 import { mkdir, readFile, access, rm, realpath } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type {
-  GitClient,
   RepoRef,
-  CloneOptions,
   UnifiedDiff,
   BlameLine,
   GitCommit,
 } from '@devdigest/shared';
-import { parseUnifiedDiff } from './diff-parser.js';
+import { parseUnifiedDiff } from '../../platform/diff-parser.js';
+import type { AbortableCloneOptions, AbortableGitClient } from '../../platform/ports.js';
 
 /**
  * Depth fetched by `sync()`. Deeper than the shallow clone (CLONE_DEPTH=1) so the
@@ -82,9 +81,18 @@ const ALLOWED_GIT_ENV = [
  *  major blocks, config keys outside its known-safe list). */
 const ALLOWED_GIT_CONFIG = ['core.symlinks'];
 
-/** The only way this adapter builds a simple-git instance. */
-function gitAt(baseDir: string): SimpleGit {
-  return simpleGit({ baseDir, allowEnvironment: ALLOWED_GIT_ENV, allowConfig: ALLOWED_GIT_CONFIG });
+/**
+ * The only way this adapter builds a simple-git instance. With `signal`,
+ * simple-git kills the git subprocess of any command still running when the
+ * signal aborts (and refuses to start new ones); the command then rejects.
+ */
+function gitAt(baseDir: string, signal?: AbortSignal): SimpleGit {
+  return simpleGit({
+    baseDir,
+    allowEnvironment: ALLOWED_GIT_ENV,
+    allowConfig: ALLOWED_GIT_CONFIG,
+    ...(signal ? { abort: signal } : {}),
+  });
 }
 
 function isPlainSegment(s: string): boolean {
@@ -105,7 +113,7 @@ function isPlainSegment(s: string): boolean {
  *    the remote URL, so it never lands in the clone's `.git/config`, and it is
  *    scoped to github.com so a redirect cannot carry it to another host.
  */
-export class SimpleGitClient implements GitClient {
+export class SimpleGitClient implements AbortableGitClient {
   private readonly root: string;
 
   constructor(
@@ -139,9 +147,9 @@ export class SimpleGitClient implements GitClient {
    * auth goes in through `GIT_CONFIG_COUNT/KEY/VALUE` — guarded by simple-git
    * and allowed only via ALLOWED_GIT_ENV, for config this class builds itself.
    */
-  private async netGit(baseDir: string): Promise<SimpleGit> {
+  private async netGit(baseDir: string, signal?: AbortSignal): Promise<SimpleGit> {
     const token = await this.opts.getToken?.();
-    if (!token) return gitAt(baseDir);
+    if (!token) return gitAt(baseDir, signal);
     const env: Record<string, string> = {};
     for (const key of PASSTHROUGH_ENV) {
       const v = process.env[key];
@@ -153,7 +161,7 @@ export class SimpleGitClient implements GitClient {
     env.GIT_CONFIG_COUNT = '1';
     env.GIT_CONFIG_KEY_0 = `http.${GITHUB_ORIGIN}.extraHeader`;
     env.GIT_CONFIG_VALUE_0 = `Authorization: Basic ${basic}`;
-    return gitAt(baseDir).env(env);
+    return gitAt(baseDir, signal).env(env);
   }
 
   /**
@@ -178,13 +186,16 @@ export class SimpleGitClient implements GitClient {
     }
   }
 
-  async clone(repo: RepoRef, url: string, opts?: CloneOptions): Promise<{ path: string }> {
+  async clone(repo: RepoRef, url: string, opts?: AbortableCloneOptions): Promise<{ path: string }> {
     const dest = this.clonePathFor(repo);
+    const signal = opts?.signal;
+    // Already cancelled (job timed out while queued behind I/O): do nothing.
+    signal?.throwIfAborted();
     await mkdir(join(this.root, repo.owner), { recursive: true });
     if (await this.exists(join(dest, '.git'))) {
       // already cloned → fetch latest
       await this.scrubRemote(dest, repo);
-      await (await this.netGit(dest)).fetch();
+      await (await this.netGit(dest, signal)).fetch();
       return { path: dest };
     }
     // A prior clone may have timed out mid-write, leaving a partial dir without
@@ -199,7 +210,9 @@ export class SimpleGitClient implements GitClient {
     if (opts?.branch) args.push('--branch', opts.branch);
     // `--end-of-options`: the URL and destination can never be read as flags.
     args.push('--end-of-options', url, dest);
-    await (await this.netGit(this.root)).raw(args);
+    // An aborted clone leaves a partial `dest` behind; the branch above clears
+    // it on the next attempt.
+    await (await this.netGit(this.root, signal)).raw(args);
     return { path: dest };
   }
 

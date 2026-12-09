@@ -4,11 +4,12 @@ import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ShellContext } from "@devdigest/ui";
 import { useTheme } from "../../../lib/theme";
 import { useActiveRepo } from "../../../lib/repo-context";
-import { usePulls, useDeleteRepo } from "../../../lib/hooks";
-import { activeKeyFor, toShellRepo } from "../helpers";
+import { usePulls, useDeleteRepo, useRefreshRepo } from "../../../lib/hooks";
+import { activeKeyFor, syncedLabelFor, toShellRepo } from "../helpers";
 
 interface ShellContextOptions {
   onOpenCommandPalette: () => void;
@@ -21,12 +22,15 @@ interface ShellContextOptions {
  */
 export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): ShellContext {
   const t = useTranslations("shell");
+  const tCommon = useTranslations("common");
+  const qc = useQueryClient();
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const { repoId, repos, activeRepo, setRepoId } = useActiveRepo();
   const { data: pulls } = usePulls(repoId);
   const deleteRepo = useDeleteRepo();
+  const refreshRepo = useRefreshRepo();
 
   const onSelectRepo = React.useCallback(
     (id: string) => {
@@ -35,6 +39,16 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
     },
     [setRepoId, router],
   );
+
+  // Refresh re-syncs the active repo (fetch + poll), then re-fetches everything on screen.
+  const { mutate: refreshMutate } = refreshRepo;
+  const onRefresh = React.useCallback(() => {
+    if (!repoId) {
+      void qc.invalidateQueries();
+      return;
+    }
+    refreshMutate(repoId, { onSettled: () => void qc.invalidateQueries() });
+  }, [qc, repoId, refreshMutate]);
 
   const onAddRepo = React.useCallback(() => router.push("/onboarding"), [router]);
 
@@ -62,10 +76,11 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
       Link,
       activeKey: activeKeyFor(pathname),
       repoId,
-      repos: repos.map(toShellRepo),
-      activeRepo: activeRepo ? toShellRepo(activeRepo) : null,
+      repos: repos.map((r) => toShellRepo(r, syncedLabelFor(r, t, tCommon))),
+      activeRepo: activeRepo ? toShellRepo(activeRepo, syncedLabelFor(activeRepo, t, tCommon)) : null,
       theme,
       onToggleTheme: toggle,
+      onRefresh,
       onOpenCommandPalette,
       onSelectRepo,
       onAddRepo,
@@ -81,6 +96,9 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
       activeRepo,
       theme,
       toggle,
+      onRefresh,
+      t,
+      tCommon,
       onOpenCommandPalette,
       onSelectRepo,
       onAddRepo,

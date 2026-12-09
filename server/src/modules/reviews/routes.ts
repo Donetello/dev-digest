@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { ReviewService } from './service.js';
+import { RunReviewBody } from './schemas.js';
+import { getRunStatus } from './repository/run-status.repo.js';
 
 /**
  * reviews module.
@@ -23,13 +24,16 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
-  // Body stays a tolerant manual parse (both fields optional; empty body is OK).
+  // Body is validated by the route schema (both fields optional; a missing body is `{}`).
   app.post(
     '/pulls/:id/review',
-    { schema: { params: IdParams }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    {
+      schema: { params: IdParams, body: RunReviewBody },
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    },
     async (req) => {
     const { workspaceId } = await getContext(container, req);
-    const body = RunRequest.parse(req.body ?? {});
+    const body = req.body;
     const targets = await service.resolveTargets(workspaceId, {
       ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
       ...(body.all !== undefined ? { all: body.all } : {}),
@@ -52,8 +56,35 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     await getContext(container, req);
     const runId = req.params.id;
 
+    // The RunBus only knows runs of THIS process, and only until their
+    // retention expires. For anything else the database decides: a row that is
+    // still `running` belongs to a runner in this process that has not
+    // published yet (rows orphaned by a dead process are reaped on boot), so
+    // the stream waits for it. Every other case — finished run, reaped run, no
+    // such row — has no live source left: replay the persisted trace log, if
+    // there is one, and END the stream instead of waiting forever.
+    let persisted: RunEvent[] | null = null;
+    if (!container.runBus.isTracked(runId)) {
+      const status = await getRunStatus(container.db, runId);
+      if (status !== 'running') {
+        const trace = await service.getRunTrace(runId);
+        persisted = (trace?.log ?? []).map((line, i) => ({
+          runId,
+          seq: i + 1,
+          kind: line.kind,
+          msg: line.msg,
+          t: line.t,
+        }));
+      }
+    }
+
     reply.sse(
       (async function* () {
+        if (persisted) {
+          for (const e of persisted) yield { id: String(e.seq), event: e.kind, data: JSON.stringify(e) };
+          return;
+        }
+
         // Bridge the in-memory RunBus to an async iterator the SSE plugin drains.
         const queue: RunEvent[] = [];
         let resolve: (() => void) | null = null;

@@ -1,0 +1,1 @@
+ALTER TABLE "skills" ADD COLUMN "vetted" boolean DEFAULT true NOT NULL;

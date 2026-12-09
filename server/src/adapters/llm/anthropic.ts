@@ -8,7 +8,7 @@ import type {
   StructuredResult,
   ChatMessage,
 } from '@devdigest/shared';
-import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { llmCall, type LlmCallPolicy, type LlmProviderOptions } from './call.js';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
@@ -42,14 +42,35 @@ export class AnthropicProvider implements LLMProvider {
   readonly id = 'anthropic' as const;
   private client: Anthropic;
 
-  constructor(apiKey: string) {
-    this.client = new Anthropic({ apiKey });
+  private defaultTimeout: number;
+  private retry: LlmProviderOptions['retry'];
+
+  constructor(apiKey: string, opts: LlmProviderOptions = {}) {
+    // maxRetries: 0 — `llmCall` is the only retry layer (the SDK default of 2
+    // multiplied with ours: 12 requests for one failing completion).
+    this.client = new Anthropic({
+      apiKey,
+      maxRetries: 0,
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    });
+    this.defaultTimeout = opts.timeoutMs ?? DEFAULT_TIMEOUT;
+    this.retry = opts.retry;
+  }
+
+  private policy(timeoutMs?: number): LlmCallPolicy {
+    return {
+      timeoutMs: timeoutMs ?? this.defaultTimeout,
+      retry: this.retry,
+      isConnectionError: (err) =>
+        err instanceof Anthropic.APIConnectionError &&
+        !(err instanceof Anthropic.APIConnectionTimeoutError),
+    };
   }
 
   async listModels(): Promise<ModelInfo[]> {
-    return withRetry(async () => {
+    return llmCall(this.policy(), async (signal) => {
       // SDK 0.33 exposes models.list()
-      const res = await this.client.models.list();
+      const res = await this.client.models.list({}, { signal });
       return res.data.map((m) => ({
         id: m.id,
         provider: 'anthropic' as const,
@@ -59,18 +80,24 @@ export class AnthropicProvider implements LLMProvider {
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
-    return withRetry(() => withTimeout(this.doComplete(req), req.timeoutMs ?? DEFAULT_TIMEOUT));
+    return llmCall(this.policy(req.timeoutMs), (signal) => this.doComplete(req, signal));
   }
 
-  private async doComplete(req: CompletionRequest): Promise<CompletionResult> {
+  private async doComplete(
+    req: CompletionRequest,
+    signal: AbortSignal | undefined,
+  ): Promise<CompletionResult> {
     const { system, rest } = splitSystem(req.messages);
-    const res = await this.client.messages.create({
-      model: req.model,
-      system: system || undefined,
-      messages: rest,
-      max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-      temperature: req.temperature ?? 0.2,
-    });
+    const res = await this.client.messages.create(
+      {
+        model: req.model,
+        system: system || undefined,
+        messages: rest,
+        max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
+        temperature: req.temperature ?? 0.2,
+      },
+      { signal },
+    );
     const text = res.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
@@ -97,9 +124,9 @@ export class AnthropicProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await withRetry(() =>
-        withTimeout(
-          this.client.messages.create({
+      const res = await llmCall(this.policy(req.timeoutMs), (signal) =>
+        this.client.messages.create(
+          {
             model: req.model,
             system: system || undefined,
             messages,
@@ -113,8 +140,8 @@ export class AnthropicProvider implements LLMProvider {
               },
             ],
             tool_choice: { type: 'tool', name: toolName },
-          }),
-          req.timeoutMs ?? DEFAULT_TIMEOUT,
+          },
+          { signal },
         ),
       );
       tokensIn += res.usage.input_tokens;

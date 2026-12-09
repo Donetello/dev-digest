@@ -7,6 +7,7 @@ import { render, screen, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { PrMeta } from "@devdigest/shared";
 import messages from "../../../../../../../messages/en/prReview.json";
+import commonMessages from "../../../../../../../messages/en/common.json";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 
@@ -37,11 +38,23 @@ function pr(o: Partial<PrMeta>): PrMeta {
 
 function renderRow(p: PrMeta) {
   return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+    <NextIntlClientProvider locale="en" messages={{ prReview: messages, common: commonMessages }}>
       <PRRow pr={p} repoId="repo-1" />
     </NextIntlClientProvider>,
   );
 }
+
+describe("PRRow — Updated cell", () => {
+  it('shows the age as "3h ago"', () => {
+    renderRow(pr({ updated_at: new Date(Date.now() - 3 * 3_600_000).toISOString() }));
+    expect(screen.getByText("3h ago")).toBeInTheDocument();
+  });
+
+  it("shows an em-dash without an update date", () => {
+    renderRow(pr({ updated_at: null, cost_usd: 0.01 }));
+    expect(screen.getByText("—")).toBeInTheDocument();
+  });
+});
 
 describe("PRRow — Cost cell", () => {
   it("shows the PR's total run cost with a tooltip", () => {

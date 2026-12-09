@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { PrFile } from "@/lib/types";
 import { AUTO_EXPAND_MAX_LINES } from "../constants";
-import { parsePatch, type Line } from "../helpers";
+import { findingsByLine, findingsForFile, parsePatch, type DiffFinding, type Line } from "../helpers";
 import {
   buildThreads,
   keysForLine,
@@ -30,12 +30,29 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting }: { file: PrFile; commenting?: DiffCommentApi }) {
+export function FileCard({
+  file,
+  commenting,
+  findings,
+}: {
+  file: PrFile;
+  commenting?: DiffCommentApi;
+  /** Review findings of the PR (any file); this card keeps its own. */
+  findings?: DiffFinding[];
+}) {
   const t = useTranslations("shell");
+  const fileFindings = React.useMemo(() => findingsForFile(findings, file.path), [findings, file.path]);
+  const hasFindings = fileFindings.length > 0;
+  // Files with findings open by default; the rest by size (small diffs open).
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    () => hasFindings || (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES,
   );
+  // Findings can load after the diff: open the file once they arrive.
+  React.useEffect(() => {
+    if (hasFindings) setOpen(true);
+  }, [hasFindings]);
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+  const lineFindings = React.useMemo(() => findingsByLine(lines, fileFindings), [lines, fileFindings]);
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -60,6 +77,13 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
         <span className="mono" style={s.filePath}>
           {file.path}
         </span>
+        {hasFindings && (
+          <span
+            data-testid="file-finding-dot"
+            title={fileFindings.map((f) => f.title).join("\n")}
+            style={s.findingDot(fileFindings[0]!.color)}
+          />
+        )}
         <span className="mono tnum" style={s.fileStat}>
           <span style={s.addText}>+{file.additions}</span>{" "}
           <span style={s.delText}>−{file.deletions}</span>
@@ -84,6 +108,8 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
                 ln={ln}
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
+                finding={lineFindings[i]}
+                findingLabel={lineFindings[i] !== lineFindings[i - 1]}
                 commenting={commenting}
               />
             ))

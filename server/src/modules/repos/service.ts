@@ -1,13 +1,11 @@
-import type { Container } from '../../platform/container.js';
+import type { FastifyBaseLogger } from 'fastify';
+import type { Container } from '../../container.js';
 import { type Repo } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { RepoRepository } from './repository.js';
 import { parseRepoUrl, canonicalCloneUrl, isValidRepoRef, toRepoDto } from './helpers.js';
 import { CLONE_JOB_KIND, CLONE_DEPTH } from './constants.js';
-import {
-  INDEX_JOB_KIND,
-  REFRESH_JOB_KIND,
-} from '../repo-intel/constants.js';
+import { INDEX_JOB_KIND, REFRESH_JOB_KIND } from '../_shared/job-kinds.js';
 
 /**
  * F1 — repos service. Business logic for the Repositories feature:
@@ -29,7 +27,10 @@ export interface CloneJobPayload {
 export class RepoService {
   private repo: RepoRepository;
 
-  constructor(private container: Container) {
+  constructor(
+    private container: Container,
+    private log?: Pick<FastifyBaseLogger, 'warn'>,
+  ) {
     this.repo = new RepoRepository(container.db);
   }
 
@@ -39,12 +40,16 @@ export class RepoService {
    * then persists the resulting path + last_polled_at.
    */
   registerCloneJobHandler(): void {
-    this.container.jobs.register(CLONE_JOB_KIND, async (payload) => {
-      await this.runCloneJob(payload as CloneJobPayload);
+    this.container.jobs.register(CLONE_JOB_KIND, async (payload, ctx) => {
+      await this.runCloneJob(payload as CloneJobPayload, ctx.signal);
     });
   }
 
-  async runCloneJob(payload: CloneJobPayload): Promise<void> {
+  /**
+   * `signal` is the job's abort signal (aborted when the attempt times out):
+   * it is handed to the git adapter, which kills the running `git clone`.
+   */
+  async runCloneJob(payload: CloneJobPayload, signal?: AbortSignal): Promise<void> {
     const { repoId, owner, name } = payload;
     // Never clone `payload.url`: jobs persist in the DB, and rows enqueued
     // earlier may carry an arbitrary user-supplied URL. Rebuild it from the
@@ -55,7 +60,11 @@ export class RepoService {
     }
     const { path } = await this.container.git.clone({ owner, name }, canonicalCloneUrl(owner, name), {
       depth: CLONE_DEPTH,
+      signal,
     });
+    // The adapter rejects when aborted; this covers a GitClient that ignores
+    // the signal — a timed-out job must not record a clone path or enqueue more.
+    signal?.throwIfAborted();
     await this.repo.updateClonePath(repoId, path);
 
     // T2.2 — kick off the indexer in the background. ENQUEUE (not call) so the
@@ -71,10 +80,11 @@ export class RepoService {
           owner,
           name,
         });
-      } catch {
+      } catch (err) {
         // No handler registered or transient enqueue failure — clone has
         // already succeeded, so we don't fail the job for an index-followup
-        // miss. The user can hit POST /repos/:id/reindex to retry.
+        // miss. The user can hit POST /repos/:id/resync to retry.
+        this.log?.warn({ err, repoId, kind: INDEX_JOB_KIND }, 'index job not enqueued after clone');
       }
     }
   }
@@ -132,8 +142,9 @@ export class RepoService {
         owner: repo.owner,
         name: repo.name,
       });
-    } catch {
+    } catch (err) {
       // No handler / transient enqueue failure — refresh button is best-effort.
+      this.log?.warn({ err, repoId: repo.id, kind: REFRESH_JOB_KIND }, 'index refresh job not enqueued');
     }
     return { status: 'refreshing' };
   }

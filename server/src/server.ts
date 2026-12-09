@@ -1,7 +1,10 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './platform/config.js';
 
-/** Production/dev entrypoint. `pnpm dev` runs `tsx watch src/server.ts`. */
+/**
+ * Production/dev entrypoint. `pnpm dev` runs `node --watch --import tsx src/server.ts`;
+ * not `tsx watch`, which froze the API on Windows (see test/dev-script-stdin.test.ts).
+ */
 async function main() {
   const config = loadConfig();
   const app = await buildApp({ config });

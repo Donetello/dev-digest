@@ -14,18 +14,19 @@
  * `getUnresolvedReferences` and (via T1.3) `getCallerSignatures`. T2 fills in
  * the rank-driven methods. T3 unlocks `getCriticalPaths` etc.
  *
- * The constructor takes ONLY a Container. No astgrep / depgraph / tokenizer
- * deps are imported here — those land later and plug into this same shell.
+ * The constructor takes ONLY a Container. The parser, depgraph and tokenizer
+ * are read from it (`container.codeParser` etc.), never imported from adapters.
  */
 import type { CodeSymbol, RepoRef } from '@devdigest/shared';
-import type { Container } from '../../platform/container.js';
-import { extractEndpoints } from '../../adapters/codeindex/extract.js';
-import {
-  parseImports,
-  parseInvocationHeads,
-  parseSymbols,
-  langForFile,
-} from '../../adapters/astgrep/index.js';
+import type { Container } from '../../container.js';
+import { extractEndpoints } from '../../platform/code-extract.js';
+import type {
+  ParsedImport,
+  ParsedInvocationHead,
+  ParsedSymbol,
+} from '../../platform/ports.js';
+import { SUPPORTED_EXT } from '../../platform/source-scope.js';
+import { INDEX_JOB_KIND, REFRESH_JOB_KIND, RESYNC_JOB_KIND } from '../_shared/job-kinds.js';
 import { readContainedFile } from '../../platform/contained-read.js';
 import { extname } from 'node:path';
 import { RepoIntelRepository, type FullSymbolRow } from './repository.js';
@@ -45,12 +46,8 @@ import type {
 import {
   BFS_DEPTH,
   DEFAULT_REPO_MAP_TOKEN_BUDGET,
-  INDEX_JOB_KIND,
   INDEXER_VERSION,
   MAX_CALLERS_PER_SYMBOL,
-  REFRESH_JOB_KIND,
-  RESYNC_JOB_KIND,
-  SUPPORTED_EXT,
 } from './constants.js';
 import { runFullIndex, type IndexPayload } from './pipeline/full.js';
 import { runIncremental } from './pipeline/incremental.js';
@@ -119,8 +116,8 @@ export class RepoIntelService implements RepoIntel {
    * use it. The CI runner needs the synchronous variant — long-running CI
    * jobs already have their own time budget and don't want a second queue.
    */
-  async indexRepo(repoId: string): Promise<IndexResult> {
-    return runFullIndex(this.container, this.repo, { repoId });
+  async indexRepo(repoId: string, signal?: AbortSignal): Promise<IndexResult> {
+    return runFullIndex(this.container, this.repo, { repoId }, { signal });
   }
 
   /**
@@ -128,8 +125,8 @@ export class RepoIntelService implements RepoIntel {
    * If the persisted state is missing or its `indexerVersion` is stale, this
    * delegates to `runFullIndex` internally.
    */
-  async refreshIndex(repoId: string): Promise<IndexResult> {
-    return runIncremental(this.container, this.repo, { repoId });
+  async refreshIndex(repoId: string, signal?: AbortSignal): Promise<IndexResult> {
+    return runIncremental(this.container, this.repo, { repoId }, { signal });
   }
 
   /**
@@ -138,9 +135,11 @@ export class RepoIntelService implements RepoIntel {
    * incremental pass falls back to a full reindex internally when the diff base
    * is unreachable or the indexer version moved, so this is always
    * correct — never a destructive re-clone. Degrades (never throws) when the
-   * repo isn't cloned yet or the fetch fails.
+   * repo isn't cloned yet or the fetch fails. An aborted `signal` is the one
+   * exception: it rejects, like the indexers do.
    */
-  async resyncRepo(repoId: string): Promise<IndexResult> {
+  async resyncRepo(repoId: string, signal?: AbortSignal): Promise<IndexResult> {
+    signal?.throwIfAborted();
     const startedAt = Date.now();
     const repo = await this.repo.getRepoBasics(repoId);
     if (!repo || !repo.clonePath) {
@@ -158,7 +157,7 @@ export class RepoIntelService implements RepoIntel {
         reason: `sync_failed:${err instanceof Error ? err.message : String(err)}`,
       };
     }
-    return runIncremental(this.container, this.repo, { repoId });
+    return runIncremental(this.container, this.repo, { repoId }, { signal });
   }
 
   /**
@@ -168,16 +167,19 @@ export class RepoIntelService implements RepoIntel {
    *
    * The handlers swallow the IndexResult on purpose — JobRunner expects
    * `Promise<void>`. Status/progress is observable via `repo_index_state`.
+   *
+   * Each handler passes the job's abort signal on: when the attempt times out
+   * the indexer stops at the next file / phase boundary and writes nothing more.
    */
   registerIndexJobHandlers(): void {
-    this.container.jobs.register(INDEX_JOB_KIND, async (payload) => {
-      await this.indexRepo((payload as IndexPayload).repoId);
+    this.container.jobs.register(INDEX_JOB_KIND, async (payload, ctx) => {
+      await this.indexRepo((payload as IndexPayload).repoId, ctx.signal);
     });
-    this.container.jobs.register(REFRESH_JOB_KIND, async (payload) => {
-      await this.refreshIndex((payload as IndexPayload).repoId);
+    this.container.jobs.register(REFRESH_JOB_KIND, async (payload, ctx) => {
+      await this.refreshIndex((payload as IndexPayload).repoId, ctx.signal);
     });
-    this.container.jobs.register(RESYNC_JOB_KIND, async (payload) => {
-      await this.resyncRepo((payload as IndexPayload).repoId);
+    this.container.jobs.register(RESYNC_JOB_KIND, async (payload, ctx) => {
+      await this.resyncRepo((payload as IndexPayload).repoId, ctx.signal);
     });
   }
 
@@ -464,13 +466,14 @@ export class RepoIntelService implements RepoIntel {
     // 1. Symbols declared in changed files. Filter to symbols that can BE
     //    called (function / method / class). Type/interface aliases have no
     //    call sites, so chasing references for them just wastes work.
+    const parser = this.container.codeParser;
     const declaredSymbols = new Map<string, { file: string; kind: string }>();
     for (const file of changedFiles) {
-      if (!langForFile(file)) continue;
+      if (!parser.supports(file)) continue;
       const source = await readClone(repo.clonePath, file);
       if (source == null) continue;
       try {
-        for (const s of parseSymbols(file, source)) {
+        for (const s of parser.parseSymbols(file, source)) {
           if (s.kind !== 'function' && s.kind !== 'method' && s.kind !== 'class') continue;
           // Dual-emit (Class.method + method): only store the bare name; the
           // qualified form would double-count callers.
@@ -490,7 +493,7 @@ export class RepoIntelService implements RepoIntel {
     const seen = new Set<string>();
     // Cache caller-file astgrep parses so we don't re-parse the same file per
     // referenced symbol.
-    const callerSymbolsByFile = new Map<string, ReturnType<typeof parseSymbols>>();
+    const callerSymbolsByFile = new Map<string, ParsedSymbol[]>();
 
     for (const [symbolName, decl] of declaredSymbols) {
       if (out.length >= limit) break;
@@ -507,7 +510,7 @@ export class RepoIntelService implements RepoIntel {
         // Parse the caller file once; reuse for further symbols in this loop.
         let callerSyms = callerSymbolsByFile.get(r.fromPath);
         if (callerSyms === undefined) {
-          if (!langForFile(r.fromPath)) {
+          if (!parser.supports(r.fromPath)) {
             callerSymbolsByFile.set(r.fromPath, []);
             callerSyms = [];
           } else {
@@ -517,7 +520,7 @@ export class RepoIntelService implements RepoIntel {
               callerSyms = [];
             } else {
               try {
-                callerSyms = parseSymbols(r.fromPath, callerSrc);
+                callerSyms = parser.parseSymbols(r.fromPath, callerSrc);
               } catch {
                 callerSyms = [];
               }
@@ -591,13 +594,14 @@ export class RepoIntelService implements RepoIntel {
       const source = await readClone(repo.clonePath, file);
       if (source == null) continue;
 
-      let declared: ReturnType<typeof parseSymbols>;
-      let imports: ReturnType<typeof parseImports>;
-      let heads: ReturnType<typeof parseInvocationHeads>;
+      let declared: ParsedSymbol[];
+      let imports: ParsedImport[];
+      let heads: ParsedInvocationHead[];
       try {
-        declared = parseSymbols(file, source);
-        imports = parseImports(file, source);
-        heads = parseInvocationHeads(file, source);
+        const parser = this.container.codeParser;
+        declared = parser.parseSymbols(file, source);
+        imports = parser.parseImports(file, source);
+        heads = parser.parseInvocationHeads(file, source);
       } catch {
         // Tree-sitter is lenient but a napi-level failure shouldn't blow up
         // the whole gate. Skip the file (= "no phantoms here" — conservative).

@@ -1,16 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { and, eq } from 'drizzle-orm';
 import {
   SettingsUpdate,
   ConnTestRequest,
   type ConnTestResult,
   type SecretsStatus,
 } from '@devdigest/shared';
-import * as t from '../../db/schema.js';
 import { getContext } from '../_shared/context.js';
 import { GITHUB_PROVIDER, SECRET_KEY_BY_PROVIDER } from './constants.js';
 import { rowsToSettings } from './helpers.js';
+import { SettingsRepository } from './repository.js';
 
 /**
  * F1 — settings module.
@@ -24,14 +23,11 @@ import { rowsToSettings } from './helpers.js';
 export default async function settingsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
+  const repo = new SettingsRepository(container.db);
 
   app.get('/settings', async (req) => {
     const { workspaceId } = await getContext(container, req);
-    const rows = await container.db
-      .select()
-      .from(t.settings)
-      .where(eq(t.settings.workspaceId, workspaceId));
-    return rowsToSettings(rows);
+    return rowsToSettings(await repo.list(workspaceId));
   });
 
   // Which provider keys are configured (booleans only — the values are NEVER
@@ -48,21 +44,8 @@ export default async function settingsRoutes(appBase: FastifyInstance) {
 
   app.put('/settings', { schema: { body: SettingsUpdate } }, async (req) => {
     const { workspaceId, userId } = await getContext(container, req);
-    const body = req.body;
-    for (const [key, value] of Object.entries(body)) {
-      await container.db
-        .insert(t.settings)
-        .values({ workspaceId, userId, key, value })
-        .onConflictDoUpdate({
-          target: [t.settings.workspaceId, t.settings.userId, t.settings.key],
-          set: { value },
-        });
-    }
-    const rows = await container.db
-      .select()
-      .from(t.settings)
-      .where(eq(t.settings.workspaceId, workspaceId));
-    return rowsToSettings(rows);
+    await repo.upsertMany(workspaceId, userId, req.body);
+    return rowsToSettings(await repo.list(workspaceId));
   });
 
   app.post(

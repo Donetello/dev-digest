@@ -13,7 +13,7 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig, type AppConfig } from './platform/config.js';
 import { createDb, type Db } from './db/client.js';
-import { Container, type ContainerOverrides } from './platform/container.js';
+import { Container, type ContainerOverrides } from './container.js';
 import { AppError } from './platform/errors.js';
 import { isAllowedHost, isAllowedOrigin } from './platform/local-only.js';
 import { modules } from './modules/index.js';
@@ -83,6 +83,16 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     if (reaped > 0) app.log.info({ reaped }, 'reaped stale running agent_runs on boot');
   } catch (err) {
     app.log.warn({ err: (err as Error).message }, 'stale-run reaping failed (non-fatal)');
+  }
+
+  // Same for background jobs: the queue is in memory, so `jobs` rows left
+  // queued/running by a previous process will never run. Mark them failed (as
+  // with runs above: failed, not re-run) so the table does not claim otherwise.
+  try {
+    const failed = await container.jobs.failInterrupted();
+    if (failed > 0) app.log.info({ failed }, 'failed interrupted jobs on boot');
+  } catch (err) {
+    app.log.warn({ err: (err as Error).message }, 'interrupted-job recovery failed (non-fatal)');
   }
 
   // Security headers (X-Content-Type-Options, X-Frame-Options, …). The API
@@ -172,8 +182,24 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     }
     app.log.error(err);
     const e = err as { statusCode?: number; message?: string };
-    reply.status(e.statusCode ?? 500).send({
-      error: { code: 'internal_error', message: e.message ?? 'Internal error' },
+    const status = e.statusCode ?? 500;
+    // A 4xx raised by Fastify or a plugin (bad JSON, payload too large, rate
+    // limit) describes the caller's own request — its message is safe to return.
+    // Anything else is an unexpected failure whose text (SQL, paths, upstream
+    // bodies) stays in the server log only.
+    if (status >= 400 && status < 500) {
+      reply.status(status).send({
+        error: { code: 'request_error', message: e.message ?? 'Request failed' },
+      });
+      return;
+    }
+    reply.status(status).send({ error: { code: 'internal_error', message: 'Internal error' } });
+  });
+
+  // Unknown routes answer with the same envelope as every other error.
+  app.setNotFoundHandler((req, reply) => {
+    reply.status(404).send({
+      error: { code: 'not_found', message: `Route ${req.method} ${req.url.split('?')[0]} not found` },
     });
   });
 

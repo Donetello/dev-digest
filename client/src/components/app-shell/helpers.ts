@@ -1,25 +1,17 @@
 /** Pure helpers for AppShell. */
 
 import type { RepoSummary } from "@devdigest/ui";
+import { compactAge } from "../../lib/format-date";
 import type { Repo } from "../../lib/types";
 
 /** Map a lib `Repo` to the `RepoSummary` shape the AppFrame shell context expects. */
-export function toShellRepo(r: Repo): RepoSummary {
+export function toShellRepo(r: Repo, syncedLabel: string): RepoSummary {
   return {
     id: r.id,
     full_name: r.full_name,
     default_branch: r.default_branch,
-    syncedLabel: r.last_polled_at ? "synced" : "not synced",
+    syncedLabel,
   };
-}
-
-/** Whether an event target is a text-entry element (guards typing-aware shortcuts). */
-export function isTextInput(el: EventTarget | null): boolean {
-  const node = el as HTMLElement | null;
-  return (
-    !!node &&
-    (node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.isContentEditable)
-  );
 }
 
 /** Derive the active sidebar key from the current pathname. */
@@ -37,4 +29,14 @@ export function activeKeyFor(pathname: string): string {
   if (pathname.startsWith("/agent-performance")) return "agent-performance";
   if (pathname.startsWith("/ci-runs")) return "ci-runs";
   return "";
+}
+
+/** "synced 2m ago" / "not synced" label for the repo switcher, from `last_polled_at`. */
+export function syncedLabelFor(
+  r: Repo,
+  t: (key: "repo.synced" | "repo.notSynced", values?: { ago: string }) => string,
+  tAgo: (key: "time.ago", values: { age: string }) => string,
+): string {
+  const age = compactAge(r.last_polled_at);
+  return age ? t("repo.synced", { ago: tAgo("time.ago", { age }) }) : t("repo.notSynced");
 }

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: splits-fat-component
+expected_outcome: |
+  A refactor plan that separates the component by responsibility and places each piece by scope: the fake hook becomes a plain function, totals are derived by a pure function instead of state plus effect, fetching moves to the feature's API layer, mode booleans become explicit variants, constants sit beside their consumer, and nothing is promoted to shared without a second consumer.

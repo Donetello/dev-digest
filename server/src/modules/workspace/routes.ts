@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
-import * as t from '../../db/schema.js';
 import { getContext } from '../_shared/context.js';
+import { WorkspaceRepository } from './repository.js';
 
 /**
  * F1 — workspace manager: where clones live + a summary of cloned repos.
@@ -12,13 +11,11 @@ import { getContext } from '../_shared/context.js';
  */
 export default async function workspaceRoutes(app: FastifyInstance) {
   const { container } = app;
+  const repo = new WorkspaceRepository(container.db);
 
   app.get('/workspace', async (req) => {
     const { workspaceId } = await getContext(container, req);
-    const repos = await container.db
-      .select()
-      .from(t.repos)
-      .where(eq(t.repos.workspaceId, workspaceId));
+    const repos = await repo.listRepos(workspaceId);
     return {
       workspaceId,
       cloneDir: container.config.cloneDir,

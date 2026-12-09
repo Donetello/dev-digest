@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
+import { compactAge } from "@/lib/format-date";
 import { RunReviewDropdown } from "../RunReviewDropdown";
+import { STATUS_META } from "../../../constants";
+import { TAB_RUNS } from "../../constants";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
 
@@ -10,7 +14,8 @@ interface PrDetailHeaderProps {
   pr: PrDetail;
   prId: string | null;
   tab: string;
-  findingsCount: number;
+  /** Number of agent runs on this PR (the "Agent runs" tab count). */
+  runsCount: number;
   /** github.com PR URL; null when the repo's full_name isn't known yet. */
   githubUrl?: string | null;
   onSetTab: (tab: string) => void;
@@ -22,26 +27,17 @@ export function PrDetailHeader({
   pr,
   prId,
   tab,
-  findingsCount,
+  runsCount,
   githubUrl,
   onSetTab,
   onRunStart,
   onRunsStarted,
 }: PrDetailHeaderProps) {
-  const handleRunStart = useCallback(() => {
-    onRunStart();
-  }, [onRunStart]);
-
-  const handleRunsStarted = useCallback(() => {
-    onRunsStarted();
-  }, [onRunsStarted]);
-
-  const statusColor =
-    pr.status === "merged"
-      ? "var(--ok)"
-      : pr.status === "closed"
-        ? "var(--stale)"
-        : "var(--warn)";
+  const t = useTranslations("prReview");
+  const tc = useTranslations("common");
+  const status = STATUS_META[pr.status] ?? STATUS_META.needs_review!;
+  const statusLabel = t(`list.status.${status.labelKey}`);
+  const openedAge = compactAge(pr.opened_at);
 
   return (
     <div style={s.root}>
@@ -72,8 +68,9 @@ export function PrDetailHeader({
               <span style={{ color: "var(--code-add-text)" }}>+{pr.additions}</span>{" "}
               <span style={{ color: "var(--code-del-text)" }}>−{pr.deletions}</span>
             </span>
-            <Badge dot bg="transparent" color={statusColor}>
-              {pr.status}
+            {openedAge && <span>{t("header.opened", { ago: tc("time.ago", { age: openedAge }) })}</span>}
+            <Badge dot bg={status.bg} color={status.c}>
+              {statusLabel}
             </Badge>
           </div>
         </div>
@@ -87,14 +84,15 @@ export function PrDetailHeader({
               githubUrl && window.open(githubUrl, "_blank", "noopener,noreferrer")
             }
           >
-            View on GitHub
+            {t("header.viewOnGitHub")}
           </Button>
           {prId && (
             <RunReviewDropdown
               prId={prId}
+              kind="secondary"
               warnMerged={pr.status === "merged" || pr.status === "closed"}
-              onRunStart={handleRunStart}
-              onRunsStarted={handleRunsStarted}
+              onRunStart={onRunStart}
+              onRunsStarted={onRunsStarted}
             />
           )}
         </div>
@@ -102,10 +100,7 @@ export function PrDetailHeader({
       {(pr.status === "merged" || pr.status === "closed") && (
         <div style={s.staleBanner}>
           <Icon.AlertTriangle size={13} style={{ color: "var(--warn)", flexShrink: 0 }} />
-          <span>
-            This PR is already {pr.status} — running a review is informational and won't affect the
-            merged code.
-          </span>
+          <span>{t("header.closedNotice", { status: pr.status })}</span>
         </div>
       )}
       <Tabs
@@ -113,9 +108,9 @@ export function PrDetailHeader({
         onChange={onSetTab}
         pad="0"
         tabs={[
-          { key: "overview", label: "Overview", icon: "FileText" },
-          { key: "findings", label: "Agent runs", icon: "AlertOctagon", count: findingsCount || undefined },
-          { key: "diff", label: "Files changed", icon: "Code", count: pr.files_count },
+          { key: "overview", label: t("header.tabs.overview"), icon: "FileText" },
+          { key: TAB_RUNS, label: t("header.tabs.findings"), icon: "Activity", count: runsCount || undefined },
+          { key: "diff", label: t("header.tabs.diff"), icon: "Code", count: pr.files_count },
         ]}
       />
     </div>

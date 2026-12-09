@@ -1,12 +1,10 @@
-/** Constants for FindingCard. */
+import type { IconName } from "@devdigest/ui";
 
-/** Severity → CSS colour token. */
-export const SEV_COLOR: Record<string, string> = {
-  CRITICAL: "var(--crit)",
-  WARNING: "var(--warn)",
-  SUGGESTION: "var(--sugg)",
-  INFO: "var(--info)",
+/** Status badge of a handled finding (design FINDING_STATUS_META); labelKey under `prReview`. */
+export const STATUS_BADGE: Record<"accepted" | "dismissed", { c: string; bg: string; icon: IconName; labelKey: string }> = {
+  accepted: { c: "var(--ok)", bg: "var(--ok-bg)", icon: "Check", labelKey: "finding.accepted" },
+  dismissed: { c: "var(--text-muted)", bg: "var(--bg-hover)", icon: "X", labelKey: "finding.dismissed" },
 };
 
-/** Fallback colour for an unknown severity. */
-export const SEV_COLOR_FALLBACK = "var(--text-muted)";
+/** Left accent of a dismissed finding (neutral instead of the severity colour). */
+export const DISMISSED_ACCENT = "var(--border-strong)";

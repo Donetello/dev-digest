@@ -7,6 +7,7 @@ Next.js 15 (App Router) · React 19 · TanStack Query · next-intl · Tailwind 4
 
 ## Команди
 - `pnpm dev` (:3000) · `pnpm build` · `pnpm start` · `pnpm typecheck`
+- `pnpm lint` — ESLint (`eslint.config.mjs`): rules-of-hooks, exhaustive-deps, Next-правила і **межі модулів** як помилки: `lib`/`components`/`i18n` не імпортують `app`; маршрут не імпортує файли іншого маршруту. Новий верхній маршрут — додати в `ROUTES` у конфігу. `next build` лінт не запускає.
 - `pnpm test` — vitest, `fetch` замоканий, API не потрібен.
 
 ## Карта (`src/`)

@@ -32,6 +32,9 @@ const csp = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Linting is its own step (`pnpm lint`, run in CI) with the flat config in
+  // eslint.config.mjs; don't run a second, differently-configured pass in build.
+  eslint: { ignoreDuringBuilds: true },
   env: {
     NEXT_PUBLIC_API_BASE: API_BASE,
   },

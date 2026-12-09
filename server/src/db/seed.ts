@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import { createDb, type Db } from './client.js';
+import { isCliEntry } from './cli-entry.js';
 import * as t from './schema.js';
+import { DEFAULT_WORKSPACE_NAME, SYSTEM_USER_EMAIL } from './defaults.js';
 import { eq, and } from 'drizzle-orm';
 import {
   GENERAL_REVIEWER_PROMPT,
@@ -25,8 +27,6 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  * …) once their features are built — they start empty here.
  */
 
-export const DEFAULT_WORKSPACE_NAME = 'default';
-export const SYSTEM_USER_EMAIL = 'you@local';
 
 export async function seed(db: Db): Promise<{ workspaceId: string; userId: string }> {
   // ---- workspace + user (no-auth defaults) ----
@@ -224,7 +224,7 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
 }
 
 // CLI entrypoint
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isCliEntry(import.meta.url)) {
   const url = process.env.DATABASE_URL;
   if (!url) {
     console.error('DATABASE_URL is required');
