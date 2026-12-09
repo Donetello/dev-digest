@@ -1,7 +1,7 @@
-import { AgentsListView } from "./_components/AgentsListView";
+import { AgentsIndexView } from "./_components/AgentsIndexView";
 
-/* Route: /agents (Agents list). Thin route entry — the view, its create modal,
-   styles, constants, helpers and i18n are colocated under _components/AgentsListView. */
+/* Route: /agents — opens the first agent, or the empty state. The agent list
+   itself lives in layout.tsx. */
 export default function AgentsPage() {
-  return <AgentsListView />;
+  return <AgentsIndexView />;
 }

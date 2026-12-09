@@ -2,21 +2,22 @@
   "card": {
     "noDescription": "No description",
     "skillCount": "{count, plural, one {# skill} other {# skills}}",
-    "delete": "Delete agent",
-    "deleteConfirm": "Delete agent \"{name}\"? This cannot be undone."
+    "toggleLabel": "Enable {name}"
   },
   "list": {
     "breadcrumbLab": "Skills Lab",
     "breadcrumb": "Agents",
     "title": "Agents",
-    "subtitle": "User-created reviewers. Each = provider + model + system prompt + linked skills.",
     "searchPlaceholder": "Search agents…",
     "addAgent": "Add Agent",
     "createFromScratch": "Create from scratch",
     "loadError": "Could not load agents.",
     "emptyTitle": "No agents yet",
     "emptyBody": "An agent is a configured reviewer — a model, a prompt, and the skills it uses. Create one to start reviewing.",
-    "emptyCta": "Create your first agent"
+    "emptyCta": "Create your first agent",
+    "searchLabel": "Search agents",
+    "noMatch": "No agents match “{query}”.",
+    "startFromTemplate": "Start from template"
   },
   "create": {
     "title": "Create agent",
@@ -40,9 +41,6 @@
     "loadErrorTitle": "Couldn’t load this agent",
     "loadErrorBody": "The agent could not be loaded.",
     "agentFallback": "Agent",
-    "listTitle": "Agents",
-    "add": "Add",
-    "createFromScratch": "Create from scratch",
     "disabled": "disabled",
     "runOnPr": "Run on a PR…",
     "tabs": {
@@ -65,6 +63,7 @@
     "modelSearch": "Search models…",
     "systemPrompt": "System prompt",
     "systemPromptHint": "Loaded as the static system message. Enabled skills are appended below it.",
+    "promptTokens": "{count, number} / {max, number} tokens",
     "outputSchema": "Output schema",
     "outputSchemaOption": "Standard findings JSON",
     "strategy": "Review strategy",
@@ -84,32 +83,35 @@
     },
     "repoIntel": "Repo intelligence",
     "repoIntelHint": "Inject repo context (repo skeleton, callers of changed symbols, and a 'high blast-radius' note) into this agent's review prompt. On by default. Turning it off sends only the diff — useful for cheap models or self-contained PRs.",
+    "advanced": "Advanced",
     "save": "Save agent",
     "saving": "Saving…",
     "saved": "Saved (v{version})",
-    "savedToast": "Agent saved (v{version})"
+    "savedToast": "Agent saved (v{version})",
+    "cancel": "Cancel",
+    "deleteTitle": "Delete agent",
+    "deleteBody": "Removes the agent and its skill links. This can't be undone.",
+    "delete": "Delete",
+    "deleteConfirm": "Delete agent \"{name}\"? This cannot be undone.",
+    "deleted": "Deleted {name}."
   },
   "skills": {
     "title": "Skills",
-    "enabledCount": "{enabled} of {linked} linked enabled",
-    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Only skills that are on here and enabled on the Skills page reach the prompt.",
-    "linkedTitle": "Linked",
-    "noneLinked": "No skills linked yet. Link one below.",
-    "availableTitle": "Available skills",
-    "noneAvailable": "Every skill is already linked.",
+    "enabledCount": "{enabled} of {total} enabled",
+    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Drag to reorder.",
     "noSkills": "No skills exist yet.",
     "manageSkills": "Manage skills",
     "filterPlaceholder": "Filter skills…",
-    "link": "Link",
-    "unlink": "Unlink {name}",
     "moveUp": "Move {name} up",
     "moveDown": "Move {name} down",
     "toggle": "Use {name} for this agent",
     "globallyDisabled": "disabled on Skills page",
     "loadError": "Could not load this agent's skills.",
-    "linkSkill": "Link {name}",
     "activeTokens": "{count} tokens active",
-    "saveFailed": "Could not save this agent's skills."
+    "saveFailed": "Could not save this agent's skills.",
+    "listLabel": "Skills",
+    "noMatch": "No skills match “{query}”.",
+    "filterLabel": "Filter skills"
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

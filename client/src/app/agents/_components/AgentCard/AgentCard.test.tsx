@@ -42,6 +42,12 @@ describe("AgentCard (smoke)", () => {
     expect(screen.getByText("3 skills")).toBeInTheDocument();
   });
 
+  it("has only the enable switch as a control, no delete button", () => {
+    renderWithIntl(<AgentCard ag={AGENT} onToggle={() => {}} />);
+    expect(screen.getByRole("switch", { name: "Enable Security Reviewer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+  });
+
   it("falls back to a translated placeholder when description is empty", () => {
     renderWithIntl(<AgentCard ag={{ ...AGENT, description: "" }} />);
     expect(screen.getByText("No description")).toBeInTheDocument();

@@ -1,12 +1,11 @@
-/* AgentCard — model chip, skills count, enabled toggle. Stats are an A5 mount;
-   we render the provider/model + skill count here. */
+/* AgentCard — model chip, skills count, enabled toggle (design components2).
+   Deleting lives in the editor's Config tab, not on the card. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
-import { useDeleteAgent } from "../../../../lib/hooks/agents";
 import { modelColor } from "./helpers";
 import { s } from "./styles";
 
@@ -24,7 +23,6 @@ export function AgentCard({
   onToggle?: (enabled: boolean) => void;
 }) {
   const t = useTranslations("agents");
-  const del = useDeleteAgent();
   const color = modelColor(ag.model);
   return (
     <div onClick={onClick} style={s.card(!!active, ag.enabled)}>
@@ -32,31 +30,24 @@ export function AgentCard({
         <div style={s.iconBox}>
           <Icon.Cpu size={15} />
         </div>
-        <span style={s.name}>{ag.name}</span>
-        {onToggle && (
-          <div onClick={(e) => e.stopPropagation()}>
-            <Toggle on={ag.enabled} onChange={onToggle} size={14} />
-          </div>
-        )}
+        {/* The name is the accessible control; a click anywhere on the card selects it too. */}
         <button
+          type="button"
+          aria-current={active ? "true" : undefined}
           onClick={(e) => {
             e.stopPropagation();
-            if (window.confirm(t("card.deleteConfirm", { name: ag.name }))) del.mutate(ag.id);
+            onClick?.();
           }}
-          disabled={del.isPending}
-          title={t("card.delete")}
-          aria-label={t("card.delete")}
-          style={{
-            background: "none",
-            border: "none",
-            cursor: del.isPending ? "not-allowed" : "pointer",
-            color: "var(--text-muted)",
-            display: "inline-flex",
-            padding: 4,
-          }}
+          style={s.name}
         >
-          <Icon.Trash size={14} style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined} />
+          {ag.name}
         </button>
+        {onToggle && (
+          <label onClick={(e) => e.stopPropagation()} style={s.switchLabel}>
+            <span style={s.visuallyHidden}>{t("card.toggleLabel", { name: ag.name })}</span>
+            <Toggle on={ag.enabled} onChange={onToggle} size={14} />
+          </label>
+        )}
       </div>
       <div style={s.description}>{ag.description || t("card.noDescription")}</div>
       <div style={s.metaRow}>

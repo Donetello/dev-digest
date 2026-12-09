@@ -1,5 +1,7 @@
-/* SkillsTab — the agent's skills (FR-20): link, order (drag or ↑/↓), switch
-   off for this agent, unlink. Every change saves the whole ordered list at once;
+/* SkillsTab — the agent's skills (FR-20, design N2): one list of every skill.
+   Checked = linked to this agent and on; checking links (or switches on),
+   unchecking unlinks. Linked skills come first in prompt order and are
+   reordered by drag or ↑/↓. Every change saves the whole ordered list at once;
    the hook shows it immediately, puts it back if the save fails and reports
    every failure through `onError`. */
 "use client";
@@ -7,14 +9,23 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
+import { Badge, EmptyState, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
 import { useAgentSkills, useSetAgentSkills } from "@/lib/hooks/agents";
 import { useSkills } from "@/lib/hooks/skills";
 import { useToast } from "@/lib/toast";
-import { activeTokens, isActive, joinLinks, moveItem, toLinksInput, type LinkedRow } from "./helpers";
-import { LinkedSkillRow } from "./_components/LinkedSkillRow";
-import { AvailableSkills } from "./_components/AvailableSkills";
+import {
+  activeTokens,
+  allRows,
+  filterRows,
+  isChecked,
+  joinLinks,
+  moveItem,
+  setChecked,
+  toLinksInput,
+  type LinkedRow,
+} from "./helpers";
+import { SkillRow } from "./_components/SkillRow";
 import { s } from "./styles";
 
 export function SkillsTab({ agent }: { agent: Agent }) {
@@ -24,7 +35,8 @@ export function SkillsTab({ agent }: { agent: Agent }) {
   const links = useAgentSkills(agent.id);
   const skills = useSkills();
   const setSkills = useSetAgentSkills({ onError: () => toast.error(t("skills.saveFailed")) });
-  const dragFrom = React.useRef<number | null>(null);
+  const [query, setQuery] = React.useState("");
+  const dragFrom = React.useRef<string | null>(null);
 
   if (links.isLoading || skills.isLoading) {
     return (
@@ -45,8 +57,8 @@ export function SkillsTab({ agent }: { agent: Agent }) {
       />
     );
   }
-  const allSkills = skills.data ?? [];
-  if (allSkills.length === 0) {
+  const all = skills.data ?? [];
+  if (all.length === 0) {
     return (
       <EmptyState
         icon="Sparkles"
@@ -57,50 +69,57 @@ export function SkillsTab({ agent }: { agent: Agent }) {
     );
   }
 
-  const rows = joinLinks(links.data ?? [], allSkills);
+  const linked = joinLinks(links.data ?? [], all);
+  const rows = allRows(linked, all);
+  const visible = filterRows(rows, query);
+  const linkedIndex = (id: string) => linked.findIndex((r) => r.skill.id === id);
   const save = (next: LinkedRow[]) => setSkills.mutate({ agentId: agent.id, links: toLinksInput(next) });
-  const setRow = (i: number, enabled: boolean) => save(rows.map((r, j) => (j === i ? { ...r, enabled } : r)));
 
   return (
     <div style={s.wrap}>
       <div style={s.header}>
         <h2 style={s.h2}>{t("skills.title")}</h2>
-        <span style={s.count}>
-          {t("skills.enabledCount", { enabled: rows.filter(isActive).length, linked: rows.length })}
-        </span>
+        <Badge color="var(--accent-text)" bg="var(--accent-bg)">
+          {t("skills.enabledCount", { enabled: rows.filter(isChecked).length, total: all.length })}
+        </Badge>
+        <label style={s.filter}>
+          <Icon.Search size={13} aria-hidden />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("skills.filterPlaceholder")}
+            aria-label={t("skills.filterLabel")}
+            style={s.filterInput}
+          />
+        </label>
       </div>
+      <p style={s.hint}>{t("skills.orderHint")}</p>
 
-      {rows.length === 0 ? (
-        <p style={s.empty}>{t("skills.noneLinked")}</p>
+      {visible.length === 0 ? (
+        <p style={s.empty}>{t("skills.noMatch", { query })}</p>
       ) : (
-        <ol aria-label={t("skills.linkedTitle")} style={s.list}>
-          {rows.map((row, i) => (
-            <LinkedSkillRow
+        <ol aria-label={t("skills.listLabel")} style={s.list}>
+          {visible.map((row) => (
+            <SkillRow
               key={row.skill.id}
               row={row}
-              index={i}
-              count={rows.length}
-              onMove={(to) => save(moveItem(rows, i, to))}
-              onToggle={(on) => setRow(i, on)}
-              onRemove={() => save(rows.filter((_, j) => j !== i))}
-              onDragStart={() => (dragFrom.current = i)}
+              linkedIndex={linkedIndex(row.skill.id)}
+              linkedCount={linked.length}
+              onCheck={(checked) => save(setChecked(linked, row.skill, checked))}
+              onMove={(to) => save(moveItem(linked, linkedIndex(row.skill.id), to))}
+              onDragStart={() => (dragFrom.current = row.skill.id)}
               onDrop={() => {
                 const from = dragFrom.current;
                 dragFrom.current = null;
-                if (from !== null && from !== i) save(moveItem(rows, from, i));
+                const to = linkedIndex(row.skill.id);
+                if (from === null || from === row.skill.id || to < 0) return;
+                save(moveItem(linked, linkedIndex(from), to));
               }}
             />
           ))}
         </ol>
       )}
-      <p style={s.hint}>{t("skills.orderHint")}</p>
-      <p style={s.tokens}>{t("skills.activeTokens", { count: activeTokens(rows) })}</p>
-
-      <AvailableSkills
-        skills={allSkills}
-        rows={rows}
-        onLink={(skill) => save([...rows, { skill, enabled: true }])}
-      />
+      <p style={s.tokens}>{t("skills.activeTokens", { count: activeTokens(linked) })}</p>
     </div>
   );
 }

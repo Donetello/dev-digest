@@ -40,15 +40,36 @@ export function toLinksInput(rows: readonly LinkedRow[]): SetAgentSkillsInput["l
   return rows.map((r) => ({ skill_id: r.skill.id, enabled: r.enabled }));
 }
 
-/** Skills not linked yet, filtered by name, description or type (case-insensitive). */
-export function availableSkills(
-  skills: readonly SkillListItem[],
-  rows: readonly LinkedRow[],
-  query: string,
-): SkillListItem[] {
-  const linked = new Set(rows.map((r) => r.skill.id));
+/** One row of the tab's single list: every skill, linked or not. */
+export type SkillRow = { skill: SkillListItem; linked: boolean; enabled: boolean };
+
+/** Linked skills first in prompt order, then the unlinked ones in list order. */
+export function allRows(linked: readonly LinkedRow[], skills: readonly SkillListItem[]): SkillRow[] {
+  const ids = new Set(linked.map((r) => r.skill.id));
+  return [
+    ...linked.map((r) => ({ skill: r.skill, linked: true, enabled: r.enabled })),
+    ...skills.filter((s) => !ids.has(s.id)).map((skill) => ({ skill, linked: false, enabled: false })),
+  ];
+}
+
+/** The checkbox: on when the skill is linked to this agent and switched on for it. */
+export function isChecked(row: SkillRow): boolean {
+  return row.linked && row.enabled;
+}
+
+/** The links after (un)checking `skill`: checking links it at the end (or switches an
+    existing link on), unchecking unlinks it. */
+export function setChecked(linked: readonly LinkedRow[], skill: SkillListItem, checked: boolean): LinkedRow[] {
+  if (!checked) return linked.filter((r) => r.skill.id !== skill.id);
+  if (linked.some((r) => r.skill.id === skill.id)) {
+    return linked.map((r) => (r.skill.id === skill.id ? { ...r, enabled: true } : r));
+  }
+  return [...linked, { skill, enabled: true }];
+}
+
+/** Rows whose name, description or type contains the query (case-insensitive). */
+export function filterRows<T extends { skill: SkillListItem }>(rows: readonly T[], query: string): T[] {
   const q = query.trim().toLowerCase();
-  return skills.filter(
-    (s) => !linked.has(s.id) && (!q || `${s.name} ${s.description} ${s.type}`.toLowerCase().includes(q)),
-  );
+  if (!q) return [...rows];
+  return rows.filter((r) => `${r.skill.name} ${r.skill.description} ${r.skill.type}`.toLowerCase().includes(q));
 }

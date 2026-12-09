@@ -1,6 +1,16 @@
 import { describe, it, expect } from "vitest";
 import type { AgentSkillLink, SkillListItem } from "@devdigest/shared";
-import { activeTokens, availableSkills, isActive, joinLinks, moveItem, toLinksInput } from "./helpers";
+import {
+  activeTokens,
+  allRows,
+  filterRows,
+  isActive,
+  isChecked,
+  joinLinks,
+  moveItem,
+  setChecked,
+  toLinksInput,
+} from "./helpers";
 
 const skill = (id: string, name: string, over: Partial<SkillListItem> = {}): SkillListItem => ({
   id,
@@ -66,17 +76,55 @@ describe("toLinksInput", () => {
   });
 });
 
-describe("availableSkills", () => {
-  it("leaves out linked skills and filters by name, description or type ignoring case", () => {
-    const skills = [
-      skill("s1", "edge-cases"),
-      skill("s2", "secret-leakage-gate", { type: "security" }),
-      skill("s3", "flaky-tests"),
+describe("allRows / isChecked", () => {
+  it("puts linked skills first in link order, then the rest; checked = linked and on", () => {
+    const skills = [skill("s1", "one"), skill("s2", "two"), skill("s3", "three")];
+    const rows = allRows(
+      [
+        { skill: skills[2]!, enabled: false },
+        { skill: skills[0]!, enabled: true },
+      ],
+      skills,
+    );
+    expect(rows.map((r) => [r.skill.id, r.linked, isChecked(r)])).toEqual([
+      ["s3", true, false],
+      ["s1", true, true],
+      ["s2", false, false],
+    ]);
+  });
+});
+
+describe("setChecked", () => {
+  const skills = [skill("s1", "one"), skill("s2", "two")];
+  it("links an unlinked skill at the end, switched on", () => {
+    expect(toLinksInput(setChecked([{ skill: skills[0]!, enabled: true }], skills[1]!, true))).toEqual([
+      { skill_id: "s1", enabled: true },
+      { skill_id: "s2", enabled: true },
+    ]);
+  });
+  it("switches on a linked-but-off skill in place", () => {
+    const linked = [
+      { skill: skills[1]!, enabled: false },
+      { skill: skills[0]!, enabled: true },
     ];
-    const rows = [{ skill: skills[2]!, enabled: true }];
-    expect(availableSkills(skills, rows, "").map((s) => s.id)).toEqual(["s1", "s2"]);
-    expect(availableSkills(skills, rows, " EDGE ").map((s) => s.id)).toEqual(["s1"]);
-    expect(availableSkills(skills, rows, "security").map((s) => s.id)).toEqual(["s2"]);
-    expect(availableSkills(skills, rows, "flaky")).toEqual([]);
+    expect(toLinksInput(setChecked(linked, skills[1]!, true))).toEqual([
+      { skill_id: "s2", enabled: true },
+      { skill_id: "s1", enabled: true },
+    ]);
+  });
+  it("unchecking unlinks", () => {
+    expect(setChecked([{ skill: skills[0]!, enabled: true }], skills[0]!, false)).toEqual([]);
+  });
+});
+
+describe("filterRows", () => {
+  it("filters by name, description or type ignoring case", () => {
+    const rows = [
+      { skill: skill("s1", "edge-cases") },
+      { skill: skill("s2", "secret-leakage-gate", { type: "security" }) },
+    ];
+    expect(filterRows(rows, " EDGE ").map((r) => r.skill.id)).toEqual(["s1"]);
+    expect(filterRows(rows, "security").map((r) => r.skill.id)).toEqual(["s2"]);
+    expect(filterRows(rows, "")).toHaveLength(2);
   });
 });

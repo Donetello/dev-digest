@@ -1,19 +1,33 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { Agent } from "@devdigest/shared";
 import messages from "../../../../../../messages/en/agents.json";
 import { ToastProvider } from "../../../../../lib/toast";
 
+const m = vi.hoisted(() => ({
+  update: vi.fn(),
+  del: vi.fn(),
+  refetch: vi.fn(),
+  replace: vi.fn(),
+}));
+
 // Mock the data hooks so the editor renders without a network/query client.
-vi.mock("../../../../../lib/hooks/agents", () => ({
-  useUpdateAgent: () => ({ mutate: vi.fn(), isPending: false, isSuccess: false, data: undefined }),
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: m.replace }) }));
+vi.mock("@/lib/hooks/agents", () => ({
+  useUpdateAgent: () => ({ mutate: m.update, isPending: false, isSuccess: false, data: undefined }),
+  useDeleteAgent: () => ({ mutate: m.del, isPending: false }),
+  useAgents: () => ({ data: [], refetch: m.refetch }),
   useProviderModels: () => ({ data: [{ id: "gpt-4.1", provider: "openai" }] }),
 }));
 
 import { AgentEditor } from "./AgentEditor";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
 
 const AGENT: Agent = {
   id: "ag1",
@@ -60,5 +74,61 @@ describe("A2 Agent Editor (smoke)", () => {
     expect(screen.getByDisplayValue("Style Reviewer")).toBeInTheDocument();
     expect(screen.getByDisplayValue("You check style.")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Security Reviewer")).not.toBeInTheDocument();
+  });
+
+  it("orders fields as the design, then an Advanced group with the rest", () => {
+    const { container } = renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    const labels = [...container.querySelectorAll("label, h3")].map((l) => l.textContent?.replace("*", "").trim());
+    const order = [
+      "Name",
+      "Description",
+      "Model",
+      "System prompt",
+      "Output schema",
+      "Advanced",
+      "Provider",
+      "Review strategy",
+      "CI gate",
+    ];
+    expect(labels.filter((l) => order.includes(l!))).toEqual(order);
+  });
+
+  it("counts the system prompt's tokens against 8,000", () => {
+    renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    // "You are a security reviewer." = 28 chars → 7 tokens
+    expect(screen.getByText("7 / 8,000 tokens")).toBeInTheDocument();
+  });
+
+  it("Cancel resets the draft", () => {
+    renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel).toBeDisabled();
+    fireEvent.change(screen.getByDisplayValue("Security Reviewer"), { target: { value: "Renamed" } });
+    expect(cancel).toBeEnabled();
+    fireEvent.click(cancel);
+    expect(screen.getByDisplayValue("Security Reviewer")).toBeInTheDocument();
+  });
+
+  it("Enabled saves at once; Save agent does not send it", () => {
+    renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Enabled" }));
+    expect(m.update).toHaveBeenCalledWith({ id: "ag1", patch: { enabled: false } }, expect.any(Object));
+    expect(screen.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save agent" }));
+    const patch = m.update.mock.lastCall![0].patch;
+    expect(patch).toMatchObject({ name: "Security Reviewer", model: "gpt-4.1" });
+    expect(patch).not.toHaveProperty("enabled");
+  });
+
+  it("Delete in the danger zone confirms, deletes, refreshes the list and goes to /agents", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    m.del.mockImplementation((_id: string, opts: { onSuccess: () => void }) => opts.onSuccess());
+    renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    expect(screen.getByText("Delete agent")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(confirm).toHaveBeenCalledWith('Delete agent "Security Reviewer"? This cannot be undone.');
+    expect(m.del).toHaveBeenCalledWith("ag1", expect.any(Object));
+    await vi.waitFor(() => expect(m.replace).toHaveBeenCalledWith("/agents"));
   });
 });

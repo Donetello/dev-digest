@@ -46,7 +46,9 @@ function renderTab() {
   );
 }
 const savedLinks = () => mutate.mock.lastCall?.[0];
-const linked = () => screen.getByRole("list", { name: "Linked" });
+const list = () => screen.getByRole("list", { name: "Skills" });
+const rowNames = () => within(list()).getAllByRole("listitem").map((li) => within(li).getByRole("checkbox").getAttribute("aria-label"));
+const box = (name: string) => screen.getByRole("checkbox", { name: `Use ${name} for this agent` });
 
 beforeEach(() => {
   data.skills = SKILLS;
@@ -58,45 +60,70 @@ afterEach(() => {
 });
 
 describe("SkillsTab", () => {
-  it("lists linked skills in order and counts only the ones that reach the prompt", () => {
+  it("lists every skill, linked first in prompt order; the badge counts checked of all skills", () => {
     renderTab();
-    const rows = within(linked()).getAllByRole("listitem");
-    expect(rows).toHaveLength(2);
-    expect(within(rows[0]!).getByText("pr-quality-rubric")).toBeInTheDocument();
-    expect(within(rows[1]!).getByText("phantom-api-gate")).toBeInTheDocument();
-    expect(within(rows[1]!).getByText("disabled on Skills page")).toBeInTheDocument();
-    expect(screen.getByText("1 of 2 linked enabled")).toBeInTheDocument();
-    const tokens = estimateTokens(SKILLS[0]!.body);
+    expect(rowNames()).toEqual([
+      "Use pr-quality-rubric for this agent",
+      "Use phantom-api-gate for this agent",
+      "Use secret-leakage-gate for this agent",
+    ]);
+    expect(box("pr-quality-rubric")).toBeChecked();
+    expect(box("phantom-api-gate")).toBeChecked();
+    expect(box("secret-leakage-gate")).not.toBeChecked();
+    expect(screen.getByText("2 of 3 enabled")).toBeInTheDocument();
+    expect(screen.getByText("disabled on Skills page")).toBeInTheDocument();
+    expect(screen.getByText(/Drag to reorder\.$/)).toBeInTheDocument();
+    const tokens = estimateTokens(SKILLS[0]!.body); // phantom-api-gate is off on the Skills page
     expect(screen.getByText(`${tokens} tokens active`)).toBeInTheDocument();
   });
 
-  it("move, switch and unlink each save the whole list", () => {
+  it("checking an unlinked skill links it at the end, switched on", () => {
     renderTab();
-    expect(screen.getByRole("button", { name: "Move pr-quality-rubric up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move phantom-api-gate down" })).toBeDisabled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Move pr-quality-rubric down" }));
+    fireEvent.click(box("secret-leakage-gate"));
     expect(savedLinks()).toEqual({
       agentId: "a1",
       links: [
-        { skill_id: "s3", enabled: true },
         { skill_id: "s1", enabled: true },
+        { skill_id: "s3", enabled: true },
+        { skill_id: "s2", enabled: true },
       ],
     });
-
-    fireEvent.click(screen.getByRole("switch", { name: "Use phantom-api-gate for this agent" }));
-    expect(savedLinks().links).toEqual([
-      { skill_id: "s1", enabled: true },
-      { skill_id: "s3", enabled: false },
-    ]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Unlink pr-quality-rubric" }));
-    expect(savedLinks().links).toEqual([{ skill_id: "s3", enabled: true }]);
   });
 
-  it("dragging a row onto another moves it there", () => {
+  it("checking a linked-but-off skill switches it on in place; unchecking unlinks", () => {
+    data.links = [link("s1", 0), link("s3", 1, false)];
     renderTab();
-    const [first, second] = within(linked()).getAllByRole("listitem");
+    expect(box("phantom-api-gate")).not.toBeChecked();
+    expect(screen.getByText("1 of 3 enabled")).toBeInTheDocument();
+    fireEvent.click(box("phantom-api-gate"));
+    expect(savedLinks().links).toEqual([
+      { skill_id: "s1", enabled: true },
+      { skill_id: "s3", enabled: true },
+    ]);
+    fireEvent.click(box("pr-quality-rubric"));
+    expect(savedLinks().links).toEqual([{ skill_id: "s3", enabled: false }]);
+  });
+
+  it("up/down move linked skills; unlinked ones have no order controls", () => {
+    renderTab();
+    expect(screen.getByRole("button", { name: "Move pr-quality-rubric up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move phantom-api-gate down" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Move secret-leakage-gate up" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Move pr-quality-rubric down" }));
+    expect(savedLinks().links).toEqual([
+      { skill_id: "s3", enabled: true },
+      { skill_id: "s1", enabled: true },
+    ]);
+  });
+
+  it("dragging a linked row onto another moves it there; dropping on an unlinked row does nothing", () => {
+    renderTab();
+    const [first, second, third] = within(list()).getAllByRole("listitem");
+    expect(third).not.toHaveAttribute("draggable", "true");
+    fireEvent.dragStart(first!);
+    fireEvent.dragOver(third!);
+    fireEvent.drop(third!);
+    expect(mutate).not.toHaveBeenCalled();
     fireEvent.dragStart(first!);
     fireEvent.dragOver(second!);
     fireEvent.drop(second!);
@@ -106,26 +133,14 @@ describe("SkillsTab", () => {
     ]);
   });
 
-  it("filters the available skills and links one at the end, switched on", () => {
-    data.links = [link("s1", 0)];
-    const view = renderTab();
-    const available = screen.getByRole("list", { name: "Available skills" });
-    expect(within(available).getAllByRole("listitem")).toHaveLength(2);
-
-    fireEvent.change(screen.getByRole("textbox", { name: "Filter skills…" }), { target: { value: "secret" } });
-    expect(within(available).getByText("secret-leakage-gate")).toBeInTheDocument();
-    expect(within(available).queryByText("phantom-api-gate")).not.toBeInTheDocument();
-
-    fireEvent.click(within(available).getByRole("button", { name: "Link secret-leakage-gate" }));
-    expect(savedLinks().links).toEqual([
-      { skill_id: "s1", enabled: true },
-      { skill_id: "s2", enabled: true },
-    ]);
-
-    data.links = [link("s1", 0), link("s2", 1), link("s3", 2)];
-    view.unmount();
+  it("the header filter narrows the whole list", () => {
     renderTab();
-    expect(screen.getByText("Every skill is already linked.")).toBeInTheDocument();
+    const filter = screen.getByRole("textbox", { name: "Filter skills" });
+    expect(filter).toHaveAttribute("placeholder", "Filter skills…");
+    fireEvent.change(filter, { target: { value: "secret" } });
+    expect(rowNames()).toEqual(["Use secret-leakage-gate for this agent"]);
+    fireEvent.change(filter, { target: { value: "zzz" } });
+    expect(screen.getByText("No skills match “zzz”.")).toBeInTheDocument();
   });
 
   it("with no skills in the workspace it points to the Skills page, and a failed save shows a toast", async () => {
@@ -140,9 +155,7 @@ describe("SkillsTab", () => {
     data.skills = SKILLS;
     mutate.mockImplementation(() => data.saveOptions.onError?.()); // the save fails
     renderTab();
-    expect(screen.getByText("No skills linked yet. Link one below.")).toBeInTheDocument();
-    const available = screen.getByRole("list", { name: "Available skills" });
-    fireEvent.click(within(available).getByRole("button", { name: "Link pr-quality-rubric" }));
+    fireEvent.click(box("secret-leakage-gate"));
     expect(await screen.findByText("Could not save this agent's skills.")).toBeInTheDocument();
   });
 });

@@ -1,1 +1,0 @@
-export { LinkedSkillRow } from "./LinkedSkillRow";

@@ -5,17 +5,18 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button, Modal, FormField, TextInput, SelectInput, Textarea } from "@devdigest/ui";
 import type { Provider } from "@devdigest/shared";
-import { useCreateAgent } from "../../../../../../lib/hooks/agents";
-import { PROVIDER_OPTIONS } from "../../../../constants";
+import { useCreateAgent } from "@/lib/hooks/agents";
+import { PROVIDER_OPTIONS } from "../../constants";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, MODAL_WIDTH } from "./constants";
 import { s } from "./styles";
 
-/** Create-agent modal — name/description/provider/model/system-prompt. */
-export function CreateAgentModal({ onClose }: { onClose: () => void }) {
+/** Create-agent modal — name/description/provider/model/system-prompt.
+    `initialName` pre-fills the name (a template); everything else starts at the defaults. */
+export function CreateAgentModal({ initialName = "", onClose }: { initialName?: string; onClose: () => void }) {
   const t = useTranslations("agents");
   const router = useRouter();
   const create = useCreateAgent();
-  const [name, setName] = React.useState("");
+  const [name, setName] = React.useState(initialName);
   const [description, setDescription] = React.useState("");
   const [provider, setProvider] = React.useState<Provider>(DEFAULT_PROVIDER);
   const [model, setModel] = React.useState(DEFAULT_MODEL);

@@ -1,1 +1,0 @@
-export { AvailableSkills } from "./AvailableSkills";

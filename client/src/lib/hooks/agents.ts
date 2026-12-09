@@ -83,8 +83,10 @@ export function useDeleteAgent() {
   return useMutation({
     mutationFn: (id: string) => api.del<{ ok: boolean }>(`/agents/${id}`),
     onSuccess: (_d, id) => {
+      // Drop it from the cached list right away so /agents never reopens it. The detail query is
+      // left to garbage-collect: removing it while the editor still observes it refetches a 404.
+      qc.setQueryData<AgentListItem[]>(queryKeys.agents(), (list) => list?.filter((a) => a.id !== id));
       qc.invalidateQueries({ queryKey: queryKeys.agents() });
-      qc.removeQueries({ queryKey: queryKeys.agent(id) });
     },
   });
 }
