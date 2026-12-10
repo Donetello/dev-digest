@@ -1,9 +1,10 @@
-import type { IntentConfidence, IntentSource, IntentSourceKind } from '@devdigest/shared';
+import type { IntentConfidence, IntentSource, IntentSourceKind, SmartDiffRole } from '@devdigest/shared';
 import type { PromptIntent } from '@devdigest/reviewer-core';
+import { SMART_DIFF_FALLBACK_ROLE, SMART_DIFF_ROLE_ORDER, SMART_DIFF_RULES } from './domain/smart-diff-rules.js';
 
 /**
- * Domain of the intent layer inside the reviews module: entity types and the
- * few pure rules around them. No I/O.
+ * Domain of the reviews module's use cases (the intent layer, Smart Diff):
+ * entity types and the few pure rules around them. No I/O.
  */
 
 /** A derived intent as it is stored and served. */
@@ -87,4 +88,141 @@ export function contentFromAddedPatch(patch: string | null): string | null {
     else return null;
   }
   return out.join('\n');
+}
+
+// ---- Smart Diff -----------------------------------------------------------
+
+/**
+ * One glob → an anchored RegExp. Patterns are constants of this module, never
+ * data: a path is only ever the subject of a match, so there is no ReDoS from
+ * input. Only `*`, `**` and literal characters are supported.
+ */
+function compileGlob(pattern: string): RegExp {
+  let re = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch === '*') {
+      if (pattern[i + 1] === '*') {
+        if (pattern[i + 2] === '/') {
+          re += '(?:[^/]+/)*'; // zero or more directories
+          i += 2;
+        } else {
+          re += '[\\s\\S]*';
+          i += 1;
+        }
+      } else {
+        re += '[^/]*';
+      }
+    } else if (ch === '/' && pattern.startsWith('/**', i) && i + 3 === pattern.length) {
+      re += '/[\\s\\S]+'; // trailing `/**`: anything inside
+      i += 2;
+    } else {
+      re += ch.replace(/[.+?^${}()|[\]\\/]/g, '\\$&');
+    }
+  }
+  return new RegExp(`^${re}$`);
+}
+
+interface CompiledRule {
+  role: SmartDiffRole;
+  /** Patterns without '/' match the file name; the others match the whole path. */
+  matchers: { onBasename: boolean; re: RegExp }[];
+}
+
+const COMPILED_RULES: readonly CompiledRule[] = SMART_DIFF_RULES.map((rule) => ({
+  role: rule.role,
+  matchers: rule.patterns.map((p) => ({ onBasename: !p.includes('/'), re: compileGlob(p) })),
+}));
+
+/** The role of a changed file, by path only. The first matching rule wins; nothing matches → core. */
+export function classifyFile(path: string): SmartDiffRole {
+  const basename = path.slice(path.lastIndexOf('/') + 1);
+  for (const rule of COMPILED_RULES) {
+    if (rule.matchers.some((m) => m.re.test(m.onBasename ? basename : path))) return rule.role;
+  }
+  return SMART_DIFF_FALLBACK_ROLE;
+}
+
+export interface SmartDiffSourceFile {
+  path: string;
+  additions: number;
+  deletions: number;
+}
+
+/** One review of the PR with the line anchors of its findings. */
+export interface ReviewFindingRefs {
+  reviewId: string;
+  agentId: string | null;
+  findings: { file: string; startLine: number; dismissed: boolean }[];
+}
+
+export interface FindingRef {
+  file: string;
+  startLine: number;
+}
+
+export interface SmartDiffFileView {
+  path: string;
+  additions: number;
+  deletions: number;
+  findingLines: number[];
+}
+
+export interface SmartDiffView {
+  groups: { role: SmartDiffRole; files: SmartDiffFileView[] }[];
+  split: { tooBig: false; totalLines: number };
+}
+
+/**
+ * Reviews newest-first → the non-dismissed findings of each agent's newest
+ * review (key: agentId, or the review itself when it has none). Mirrors the
+ * client's `latestFindingsPerAgent`; change both together.
+ */
+export function latestFindingRefs(reviews: ReviewFindingRefs[]): FindingRef[] {
+  const seen = new Set<string>();
+  const out: FindingRef[] = [];
+  for (const review of reviews) {
+    const key = review.agentId ?? review.reviewId;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const f of review.findings) {
+      if (!f.dismissed) out.push({ file: f.file, startLine: f.startLine });
+    }
+  }
+  return out;
+}
+
+/**
+ * Groups the PR's files by role in display order (empty groups are left out);
+ * files keep the input order. A file's `findingLines` are the distinct start
+ * lines of the findings on its path, ascending; findings on paths that are not
+ * among the files are ignored.
+ */
+export function buildSmartDiff(files: SmartDiffSourceFile[], findings: FindingRef[]): SmartDiffView {
+  const linesByPath = new Map<string, Set<number>>();
+  for (const f of findings) {
+    const set = linesByPath.get(f.file) ?? new Set<number>();
+    set.add(f.startLine);
+    linesByPath.set(f.file, set);
+  }
+  const byRole = new Map<SmartDiffRole, SmartDiffFileView[]>();
+  let totalLines = 0;
+  for (const file of files) {
+    totalLines += file.additions + file.deletions;
+    const role = classifyFile(file.path);
+    const list = byRole.get(role) ?? [];
+    list.push({
+      path: file.path,
+      additions: file.additions,
+      deletions: file.deletions,
+      findingLines: [...(linesByPath.get(file.path) ?? [])].sort((a, b) => a - b),
+    });
+    byRole.set(role, list);
+  }
+  const groups: SmartDiffView['groups'] = [];
+  for (const role of SMART_DIFF_ROLE_ORDER) {
+    const list = byRole.get(role);
+    if (list && list.length > 0) groups.push({ role, files: list });
+  }
+  return { groups, split: { tooBig: false, totalLines } };
 }

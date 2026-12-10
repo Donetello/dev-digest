@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { RunRequest, type PrIntentRecord } from '@devdigest/shared';
-import type { StoredIntent } from './domain.js';
+import { RunRequest, type PrIntentRecord, type SmartDiffResponse } from '@devdigest/shared';
+import type { SmartDiffView, StoredIntent } from './domain.js';
 
 /**
  * Body of `POST /pulls/:id/review`, derived from the shared `RunRequest`.
@@ -37,5 +37,21 @@ export function toPrIntentDto(found: { intent: StoredIntent; stale: boolean }): 
     stale,
     updated_at: intent.updatedAt.toISOString(),
     cost_usd: intent.costUsd,
+  };
+}
+
+/** `GET /pulls/:id/smart-diff` response: the grouping as the shared `SmartDiffResponse` (snake_case). */
+export function toSmartDiffDto(view: SmartDiffView): SmartDiffResponse {
+  return {
+    groups: view.groups.map((g) => ({
+      role: g.role,
+      files: g.files.map((f) => ({
+        path: f.path,
+        additions: f.additions,
+        deletions: f.deletions,
+        finding_lines: f.findingLines,
+      })),
+    })),
+    split_suggestion: { too_big: view.split.tooBig, total_lines: view.split.totalLines, proposed_splits: [] },
   };
 }

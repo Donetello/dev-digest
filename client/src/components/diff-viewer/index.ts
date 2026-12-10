@@ -2,4 +2,5 @@
    Public surface: the DiffViewer component + the DiffCommentApi contract. */
 export { DiffViewer } from "./DiffViewer";
 export type { DiffCommentApi } from "./comments";
+export type { DiffFindingApi } from "./findings";
 export { diffTotals, type DiffFinding } from "./helpers";

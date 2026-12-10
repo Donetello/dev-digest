@@ -22,6 +22,7 @@ describe("queryKeys", () => {
     expect(queryKeys.prRuns("p1")).toEqual(["pr-runs", "p1"]);
     expect(queryKeys.reviews("p1")).toEqual(["reviews", "p1"]);
     expect(queryKeys.prComments("p1")).toEqual(["pr-comments", "p1"]);
+    expect(queryKeys.prSmartDiff("p1")).toEqual(["pr-smart-diff", "p1"]);
     expect(queryKeys.runTrace("run1")).toEqual(["run-trace", "run1"]);
     expect(queryKeys.repoIntelState("r1")).toEqual(["repo-intel-state", "r1"]);
   });

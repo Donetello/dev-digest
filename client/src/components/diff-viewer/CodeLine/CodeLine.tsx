@@ -18,6 +18,7 @@ export function CodeLine({
   commenting,
   finding = null,
   findingLabel = true,
+  children,
 }: {
   ln: Line;
   path: string;
@@ -27,6 +28,8 @@ export function CodeLine({
   finding?: DiffFinding | null;
   /** Show the label (false on the following lines of the same finding: the bar alone continues). */
   findingLabel?: boolean;
+  /** Slot under the line, before the GitHub threads (finding cards). */
+  children?: React.ReactNode;
 }) {
   const t = useTranslations("shell");
   const [hover, setHover] = React.useState(false);
@@ -74,6 +77,8 @@ export function CodeLine({
         </span>
         {finding && findingLabel && <FindingLabel finding={finding} />}
       </div>
+
+      {children}
 
       {commenting &&
         commenting.showComments &&

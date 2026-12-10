@@ -21,6 +21,8 @@ interface PrDetailHeaderProps {
   onSetTab: (tab: string) => void;
   onRunStart: () => void;
   onRunsStarted: () => void;
+  /** The sticky root element: the page measures it to offset its own sticky children. */
+  ref?: React.Ref<HTMLDivElement>;
 }
 
 export function PrDetailHeader({
@@ -32,6 +34,7 @@ export function PrDetailHeader({
   onSetTab,
   onRunStart,
   onRunsStarted,
+  ref,
 }: PrDetailHeaderProps) {
   const t = useTranslations("prReview");
   const tc = useTranslations("common");
@@ -40,7 +43,7 @@ export function PrDetailHeader({
   const openedAge = compactAge(pr.opened_at);
 
   return (
-    <div style={s.root}>
+    <div ref={ref} style={s.root}>
       <div style={s.titleRow}>
         <div style={s.titleCol}>
           <h1 style={s.h1}>

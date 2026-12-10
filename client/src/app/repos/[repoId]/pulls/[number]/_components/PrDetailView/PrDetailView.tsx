@@ -25,7 +25,8 @@ import { DiffTab } from "../DiffTab";
 import { RunTraceDrawer } from "../RunTraceDrawer";
 import { TAB_RUNS } from "../../constants";
 import { latestFindingsPerAgent, resolveTab } from "../../helpers";
-import { s } from "./styles";
+import { useElementHeight } from "./useElementHeight";
+import { s, type WithCssVars } from "./styles";
 
 export function PrDetailView({ repoId, number }: { repoId: string; number: string }) {
   const t = useTranslations("prReview");
@@ -41,6 +42,9 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
   const { data: reviews } = usePrReviews(prId);
+  // Group headers on Files changed stick right under the (variable-height) PR header.
+  const [headerEl, setHeaderEl] = React.useState<HTMLDivElement | null>(null);
+  const headerHeight = useElementHeight(headerEl);
 
   // Live run tracking is SERVER-SOURCED (agent_runs status='running'): survives
   // navigation AND reload, and self-clears via polling when runs finish.
@@ -118,10 +122,13 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
     );
   }
 
+  const contentStyle: WithCssVars = { ...s.content, "--pr-header-h": `${headerHeight}px` };
+
   return (
     <AppShell crumb={crumb}>
       <PrContextProvider repoFullName={repoFullName} headSha={pr.head_sha}>
         <PrDetailHeader
+          ref={setHeaderEl}
           pr={pr}
           prId={prId}
           tab={tab}
@@ -132,7 +139,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
           onRunsStarted={refreshActiveRuns}
         />
 
-        <div style={s.content}>
+        <div style={contentStyle}>
           {tab === "overview" && <OverviewTab prBody={pr.body} intent={<IntentCard prId={prId} />} />}
 
           {tab === TAB_RUNS && (
@@ -153,6 +160,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
               files={pr.files}
               canComment={pr.status === "open"}
               findings={diffFindings}
+              reviewed={runs.length > 0}
             />
           )}
         </div>

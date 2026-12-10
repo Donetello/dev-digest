@@ -8,6 +8,8 @@ import { HUNK_HEADER_RE } from "./constants";
  * presentation (colour, icon, label) so the viewer stays free of review vocabulary.
  */
 export interface DiffFinding {
+  /** The finding's id: the key of its inline card (`DiffFindingApi.renderCard`). */
+  id: string;
   path: string;
   startLine: number;
   endLine: number;

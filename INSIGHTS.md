@@ -106,6 +106,9 @@
   лише Edit/Write; після чужих правок перевіряти `new TextDecoder('utf-8', { fatal: true })` по змінених файлах.
   Update 2026-12-10: підтверджено й для багаторядкових вставок: Edit із LF-`old_string`/`new_string` у 9 CRLF-файлах
   (`reviewer-core/src`, `server/src`, `.env.example`, README) лишив їх суцільно CRLF — `grep -vc $'\r$'` = 0 у кожному.
+  Update 2026-12-10: причина — autocrlf, а не самі файли: `git ls-files --eol client/messages/en/shell.json` → `i/lf
+  w/crlf attr/text=auto`. У репозиторії LF, у робочому дереві CRLF; так само й `messages/*.json` (а не LF, як пише
+  client/INSIGHTS). Новий файл від Write (LF) git при коміті нормалізує — конвертувати руками не треба.
 
 - **Перевірка проміжних комітів у `git worktree` з `node_modules`-junction: typecheck працює, lint і TS2742 — ні** · 2026-12-10 · confirmed
   Щоб перевірити кожен коміт серії, не чіпаючи робоче дерево: `git worktree add --detach <tmp>` і junction'и

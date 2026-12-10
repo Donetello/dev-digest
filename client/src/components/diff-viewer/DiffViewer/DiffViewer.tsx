@@ -8,6 +8,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import type { PrFile } from "@/lib/types";
 import { type DiffCommentApi } from "../comments";
+import { type DiffFindingApi } from "../findings";
 import { type DiffFinding } from "../helpers";
 import { s } from "../styles";
 import { FileCard } from "../FileCard";
@@ -16,11 +17,14 @@ export function DiffViewer({
   files,
   commenting,
   findings,
+  findingCards,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   /** Review findings to mark in the diff (files with findings open by default). */
   findings?: DiffFinding[];
+  /** Slot for finding cards under their line (rendered by the caller). */
+  findingCards?: DiffFindingApi;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -28,8 +32,8 @@ export function DiffViewer({
   }
   return (
     <div style={s.list}>
-      {files.map((f, i) => (
-        <FileCard key={i} file={f} commenting={commenting} findings={findings} />
+      {files.map((f) => (
+        <FileCard key={f.path} file={f} commenting={commenting} findings={findings} findingCards={findingCards} />
       ))}
     </div>
   );

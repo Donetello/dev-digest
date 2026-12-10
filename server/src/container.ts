@@ -41,7 +41,8 @@ import { TiktokenTokenizer } from './adapters/tokenizer/index.js';
 import { astGrepCodeParser } from './adapters/astgrep/index.js';
 import { SettingsRepository } from './modules/settings/repository.js';
 import { IntentRepository } from './modules/reviews/repository/intent.repo.js';
-import type { IntentRepo } from './modules/reviews/ports.js';
+import { SmartDiffRepository } from './modules/reviews/repository/smart-diff.repo.js';
+import type { IntentRepo, SmartDiffRepo } from './modules/reviews/ports.js';
 import type {
   AbortableGitClient,
   ClosingIssueReader,
@@ -95,6 +96,8 @@ export interface ContainerOverrides {
   featureModels?: FeatureModelSettings;
   /** Intent layer persistence — tests inject an in-memory port. */
   intents?: IntentRepo;
+  /** Smart Diff persistence — tests inject an in-memory port. */
+  smartDiff?: SmartDiffRepo;
 }
 
 export class Container {
@@ -109,6 +112,7 @@ export class Container {
   private _github?: OctokitGitHubClient;
   private _featureModels?: FeatureModelSettings;
   private _intents?: IntentRepo;
+  private _smartDiff?: SmartDiffRepo;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
   private llmCache = new Map<string, LLMProvider>();
@@ -158,6 +162,12 @@ export class Container {
   get intents(): IntentRepo {
     if (this.overrides.intents) return this.overrides.intents;
     return (this._intents ??= new IntentRepository(this.db));
+  }
+
+  /** Read side of Smart Diff (`pr_files`, reviews and findings of a PR). */
+  get smartDiff(): SmartDiffRepo {
+    if (this.overrides.smartDiff) return this.overrides.smartDiff;
+    return (this._smartDiff ??= new SmartDiffRepository(this.db));
   }
 
   /** Per-workspace feature model overrides, read from the settings table. */

@@ -53,6 +53,13 @@ _Конвенції й архітектурні рішення, яких нем�
   файл-сервер — нормальний спосіб тримати свої скіли. Якщо API колись слухатиме мережу, сюди треба додати SSRF-фільтр.
   Доказ: `test/skills-url-import.test.ts`, `test/url-fetcher.test.ts`, `test/skills-import.it.test.ts`.
 
+- **Доменне кільце для `check-layers` — це `domain.ts` або `domain/**`, а не `constants.ts`** · 2026-12-10 · confirmed
+  Правила чистоти (`domain-is-pure`, `domain-no-frameworks` у `depcruise.onion.cjs`) застосовуються лише до
+  `^src/modules/[^/]+/domain(\.ts$|/)`. Дані, від яких залежить чиста доменна функція, поклавши в `constants.ts`,
+  випадають з-під перевірки (будь-який імпорт туди дійде до домену непоміченим). Класти їх у `modules/<m>/domain/<name>.ts`
+  — `domain.ts` і папка `domain/` уживаються разом. Доказ: правила Smart Diff → `reviews/domain/smart-diff-rules.ts`
+  (знахідка F1 architecture-reviewer), `check-layers` 0 нових.
+
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
   `test/indexer-pipeline.test.ts` (6) і `test/git-adapter-safety.test.ts` (2): очікують `/tmp/…` і `\n`, а отримують `D:\tmp\…` і `\r\n`
@@ -68,6 +75,7 @@ _Конвенції й архітектурні рішення, яких нем�
   Update 2026-12-08 (імпорт скіла за URL): ті самі 8 падінь; 495 тестів, 57 файлів, без skip.
   Update 2026-12-10 (логування складання промпта): лише hermetic (`--exclude '**/*.it.test.ts'`) — ті самі 8 падінь,
   «8 failed | 436 passed» (444, 43 файли); `vitest run reviews --no-file-parallelism` — 6 файлів / 50 тестів, 0 skipped.
+  Update 2026-12-10 (Smart Diff): hermetic — ті самі 8 падінь, «8 failed | 488 passed» (496, 45 файлів).
 
 - **Повний `vitest run` може показати інтеграційні файли як skipped («Docker not available») при живому Docker** · 2026-12-07 · suspected
   Один повний прогін пропустив 12 `*.it.test.ts`; окремо ті самі файли пройшли. Гіпотеза: 5-секундна перевірка `docker info`
@@ -80,6 +88,8 @@ _Конвенції й архітектурні рішення, яких нем�
   Update 2026-12-10 (Intent Layer): окремий прогін теж не гарантія — `pnpm exec vitest run .it.test` дав «2 passed | 17 skipped»
   (паралельно стартував ще один `docker run`). Надійно: `pnpm exec vitest run .it.test --no-file-parallelism` —
   19 файлів / 119 тестів, 0 skipped, ~2 хв.
+  Update 2026-12-10 (Smart Diff): підтверджено — `pnpm exec vitest run .it.test --no-file-parallelism` дав 20 файлів /
+  122 тести, 0 skipped, 217 с (паралельно жив dev-API на :3001 і dev-Postgres — не заважали).
 
 - **SDK зовнішніх сервісів мають власні повтори, які множаться з нашим `withRetry`** · 2026-12-07 · confirmed
   Один збійний виклик давав 7 запитів до GitHub (плагін retry в пакеті `octokit`) і 12 до OpenAI/Anthropic (`maxRetries` SDK),
