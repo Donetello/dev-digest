@@ -104,6 +104,30 @@ describe('reviewPullRequest (engine)', () => {
     ).rejects.toThrow('cancelled');
   });
 
+  it('passes the derived intent into every prompt and into the trace assembly', async () => {
+    const llm = new MockLLMProvider('openai', { structured: fixture });
+    const diff = await new MockGitClient().diff();
+    const intent = {
+      intent: 'Move the Stripe key out of source.',
+      in_scope: ['config'],
+      out_of_scope: [],
+      confidence: 'medium' as const,
+      derivedFrom: ['description' as const],
+    };
+
+    const withIntent = await reviewPullRequest({ systemPrompt: 's', model: 'm', diff, llm, intent });
+    const user = (llm.calls[0]!.req as { messages: { content: string }[] }).messages[1]!.content;
+    expect(user).toContain('## PR intent');
+    expect(user).toContain('Move the Stripe key out of source.');
+    expect(withIntent.assembly.intent).not.toBeNull();
+    expect(withIntent.assembly.intent).toContain('Move the Stripe key out of source.');
+
+    const without = await reviewPullRequest({ systemPrompt: 's', model: 'm', diff, llm });
+    const plainUser = (llm.calls[1]!.req as { messages: { content: string }[] }).messages[1]!.content;
+    expect(plainUser).not.toContain('PR intent');
+    expect(without.assembly.intent ?? null).toBeNull();
+  });
+
   it('forwards sessionId to every LLM call (OpenRouter session grouping)', async () => {
     const seen: (string | undefined)[] = [];
     const recorder: LLMProvider = {

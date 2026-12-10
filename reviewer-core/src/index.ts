@@ -15,9 +15,37 @@
 export {
   assemblePrompt,
   wrapUntrusted,
+  renderIntentSection,
+  type PromptIntent,
   type PromptParts,
   type AssembledPrompt,
 } from './prompt.js';
+
+// Intent layer — reference parsing, the confidence rule, and the model step.
+export { INTENT_LIMITS } from './intent/limits.js';
+export {
+  extractClosingIssueRefs,
+  extractDocLinks,
+  normalizeRepoPath,
+  type RepoRef2,
+  type DocLink,
+} from './intent/links.js';
+export {
+  isSubstantiveDescription,
+  confidenceFromSources,
+  lowerConfidence,
+} from './intent/confidence.js';
+export {
+  INTENT_SCHEMA_NAME,
+  INTENT_PROMPT_VERSION,
+  IntentDraft,
+  clampIntentInput,
+  canonicalIntentInput,
+  buildIntentMessages,
+  deriveIntent,
+  type IntentInput,
+  type DerivedIntent,
+} from './intent/derive.js';
 
 // Citation grounding — the mandatory mechanical gate for diff findings.
 export {
