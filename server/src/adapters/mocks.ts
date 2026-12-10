@@ -33,6 +33,7 @@ import type {
   SecretKey,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from '../platform/diff-parser.js';
+import type { ClosingIssueReader, GitRefReader } from '../platform/ports.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -292,6 +293,40 @@ export class MockGitClient implements GitClient {
   }
   async readFile(_repo: RepoRef, path: string): Promise<string> {
     return this.opts.files?.[path] ?? '';
+  }
+}
+
+// ---------- Mock GitRefReader / ClosingIssueReader (intent layer) ----------
+
+/** In-memory `GitRefReader`: files keyed `'<ref>:<path>'`; anything else is `null`. */
+export class MockGitRefReader implements GitRefReader {
+  public calls: { ref: string; path: string }[] = [];
+
+  constructor(private files: Record<string, string> = {}) {}
+
+  async readFileAtRef(
+    _repo: RepoRef,
+    ref: string,
+    path: string,
+    opts: { maxBytes: number },
+  ): Promise<string | null> {
+    this.calls.push({ ref, path });
+    const content = this.files[`${ref}:${path}`];
+    if (content === undefined || Buffer.byteLength(content) > opts.maxBytes) return null;
+    return content;
+  }
+}
+
+/** `ClosingIssueReader` that returns fixed refs, or throws the given error. Counts its calls. */
+export class MockClosingIssueReader implements ClosingIssueReader {
+  public calls = 0;
+
+  constructor(private result: { owner: string; name: string; number: number }[] | Error = []) {}
+
+  async closingIssueRefs(): Promise<{ owner: string; name: string; number: number }[]> {
+    this.calls += 1;
+    if (this.result instanceof Error) throw this.result;
+    return this.result;
   }
 }
 

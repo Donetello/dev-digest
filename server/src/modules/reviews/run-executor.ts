@@ -1,6 +1,6 @@
 import type { Container } from '../../container.js';
 import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
+import { reviewPullRequest, countBlockers, type PromptIntent } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
@@ -8,6 +8,8 @@ import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './reposit
 import { REVIEW_STRATEGY } from './constants.js';
 import { activeSkills, formatSkillBlock, skillLoadSummary, taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
+import { IntentService } from './intent-service.js';
+import { toPromptIntent } from './domain.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -107,6 +109,17 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    // Intent of the PR: ONE step shared by every agent of this batch. It never
+    // throws and is deliberately not wrapped in `runLog.step` (that emits an
+    // `error` event, which the client turns into a toast, on a failure that does
+    // not fail the review): without an intent the agents just run as before.
+    const storedIntent = await new IntentService(this.container, logger).deriveForReview(
+      workspaceId,
+      pull.id,
+      runLog,
+    );
+    const promptIntent = storedIntent ? toPromptIntent(storedIntent) : undefined;
+
     for (const { agent, runId } of jobs) {
       const agentStart = Date.now();
       logger?.info(
@@ -114,7 +127,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, promptIntent);
         logger?.info(
           {
             runId,
@@ -164,6 +177,7 @@ export class ReviewRunExecutor {
     agent: AgentRow,
     runId: string,
     parentLog: RunLogger,
+    promptIntent?: PromptIntent,
   ): Promise<RunOutcome> {
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
@@ -229,6 +243,9 @@ export class ReviewRunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        // The PR's derived intent (shared by every agent of the batch). Omitted
+        // when the step produced none, so the prompt is then unchanged.
+        ...(promptIntent ? { intent: promptIntent } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
