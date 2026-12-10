@@ -152,6 +152,26 @@
   через `drawtext` падає з «Fontconfig error: Cannot load default config file» (нема fontconfig) — час рахувати з
   номера кадру. Звук так не перевірити: розпізнавання мови на машині немає. Доказ: звірка прикладу демо hw-3.
 
+- **`gh pr create` падає з помилкою, а PR усе одно створено** · 2026-12-10 · confirmed
+  На PR із 137 файлами `gh pr create` двічі дав `GraphQL: Something went wrong…`, а REST `POST /pulls` повернув 502.
+  За хвилину `gh pr list --head <гілка> --state all` показав відкритий PR #3. Тіло й файли в нього були правильні. Що
+  робити: після такої помилки не повторювати створення одразу. Спершу перевірити `gh pr list --head`, інакше можна
+  отримати дубль. Доказ: Donetello/dev-digest#3.
+
+- **Гейт `pr-review-gate.mjs` блокує `gh pr create` і в чужому репозиторії** · 2026-12-10 · confirmed
+  Хук дивиться на `verdict.json` цього checkout'а, а не на репозиторій, куди йде PR. Тому тестовий PR у
+  Donetello/pomrok (окремий клон у scratchpad) теж заблоковано, щойно INSIGHTS.md змінився після рев'ю. Що робити:
+  перед відкриттям PR в іншому репо мати свіжий PASS тут, або попросити користувача пройти `/pr-self-review`. Доказ:
+  блок «вердикт застарів» перед Donetello/pomrok#14.
+
+- **Кадри для демо-відео — headless Chrome через CDP, а не скріншоти вбудованої панелі** · 2026-12-10 · confirmed
+  Скріншот панелі браузера віддає 800×500 навіть з емуляцією 1440×900 — для відео замало. Працює
+  `chrome.exe --headless=new --remote-debugging-port=9333 --user-data-dir=<scratch>` плюс маленький Node-скрипт на
+  вбудованому `WebSocket`: `Emulation.setDeviceMetricsOverride` 1440×900, `Runtime.evaluate` для кліків за текстом,
+  `Page.captureScreenshot`. `agent-browser` з e2e глобально не встановлено. Відео: ffmpeg concat-демуксер (`file`/
+  `duration` на кадр) + склеєні кліпи озвучки; останній кадр concat подовжує відео, тож обрізати `-t <довжина аудіо>`.
+  Доказ: `specs/smart-diff/smart-diff-demo.mp4`.
+
 ## Recurring Errors & Fixes
 
 - **`db:migrate` / `db:seed` мовчки нічого не роблять на Windows** · 2026-11-22 · confirmed
