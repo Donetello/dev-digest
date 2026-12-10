@@ -146,6 +146,12 @@
   «файл відстежується» хибно каже «ні». Що робити: deny-правила нечутливі до регістру, такі написання відсікати, для
   git — pathspec `:(icase,literal)<шлях>`. Доказ: `.claude/hooks/agent-guard.mjs`, кейси в `agent-guard.test.mjs`.
 
+- **Переглянути демо-відео (mp4) без плеєра: кадри ffmpeg у контакт-листи; `drawtext` тут не працює** · 2026-12-10 · confirmed
+  ffmpeg/ffprobe стоять через winget. `-vf "fps=1/10,scale=640:-1"` → кадр кожні 10 с, потім `-framerate 1 -i f_%03d.png
+  -vf tile=3x3` → аркуші 1920 px, які читаються як зображення; деталі — окремий кадр `-ss <t>` з `crop`. Підпис часу
+  через `drawtext` падає з «Fontconfig error: Cannot load default config file» (нема fontconfig) — час рахувати з
+  номера кадру. Звук так не перевірити: розпізнавання мови на машині немає. Доказ: звірка прикладу демо hw-3.
+
 ## Recurring Errors & Fixes
 
 - **`db:migrate` / `db:seed` мовчки нічого не роблять на Windows** · 2026-11-22 · confirmed
