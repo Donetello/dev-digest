@@ -327,3 +327,49 @@ describe('convention contracts', () => {
     expect(ImportedSkillSource.parse('extracted')).toBe('extracted');
   });
 });
+
+describe('intent layer contracts', () => {
+  it('Intent defaults confidence to low and sources to empty; rejects unknown confidence', async () => {
+    const { Intent } = await import('@devdigest/shared');
+    const parsed = Intent.parse({ intent: 'Add X', in_scope: ['a'], out_of_scope: ['b'] });
+    expect(parsed.confidence).toBe('low');
+    expect(parsed.sources).toEqual([]);
+    expect(Intent.safeParse({ intent: 'Add X', in_scope: [], out_of_scope: [], confidence: 'certain' }).success).toBe(
+      false,
+    );
+  });
+
+  it('PrIntentRecord accepts a full record with stale and a null cost', async () => {
+    const { PrIntentRecord } = await import('@devdigest/shared');
+    const record = PrIntentRecord.parse({
+      pr_id: 'pr1',
+      intent: 'Add X',
+      in_scope: ['a'],
+      out_of_scope: [],
+      confidence: 'high',
+      sources: [{ kind: 'issue', ref: '#7', status: 'read', chars: 120 }],
+      provider: 'openrouter',
+      model: 'deepseek/deepseek-v4-flash',
+      head_sha: 'abc1234',
+      stale: true,
+      updated_at: '2026-12-10T10:00:00.000Z',
+      cost_usd: null,
+    });
+    expect(record.stale).toBe(true);
+    expect(record.cost_usd).toBeNull();
+    expect(record.sources[0]?.kind).toBe('issue');
+  });
+
+  it('PromptAssembly carries the optional intent section', async () => {
+    const { PromptAssembly } = await import('@devdigest/shared');
+    expect(PromptAssembly.parse({ system: 's', user: 'u', intent: 'x' }).intent).toBe('x');
+    expect(PromptAssembly.parse({ system: 's', user: 'u' }).intent).toBeUndefined();
+  });
+
+  it('review_intent defaults to the cheap openrouter model', async () => {
+    const { FEATURE_MODELS } = await import('@devdigest/shared');
+    const def = FEATURE_MODELS.find((f) => f.id === 'review_intent');
+    expect(def?.defaultProvider).toBe('openrouter');
+    expect(def?.defaultModel).toBe('deepseek/deepseek-v4-flash');
+  });
+});

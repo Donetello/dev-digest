@@ -58,8 +58,19 @@ export const ReviewRunResponse = z.object({
 });
 export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;
 
-/** Intent persisted for a PR (the Intent plus the pr_id it scopes). */
-export const PrIntentRecord = Intent.extend({ pr_id: z.string() });
+/**
+ * Intent persisted for a PR (the Intent plus the pr_id it scopes and the provenance of the derivation).
+ * `stale` is computed on read: the PR's head moved after the intent was derived.
+ */
+export const PrIntentRecord = Intent.extend({
+  pr_id: z.string(),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  head_sha: z.string().nullable(),
+  stale: z.boolean(),
+  updated_at: z.string(),
+  cost_usd: z.number().nullable(),
+});
 export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 
 /** Smart-diff response for a PR (the SmartDiff). */
