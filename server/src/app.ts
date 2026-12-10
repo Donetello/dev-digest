@@ -53,6 +53,24 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
         ? false
         : {
             level: config.logLevel,
+            // Defense in depth: prompt text and auth headers never reach the
+            // log, even if a future log call passes them by mistake. Prompt
+            // logs carry metadata only (platform/prompt-log.ts).
+            redact: {
+              paths: [
+                'req.headers.authorization',
+                'req.headers.cookie',
+                'messages',
+                '*.messages',
+                'assembly',
+                '*.assembly',
+                'diff',
+                '*.diff',
+                'prompt',
+                '*.prompt',
+              ],
+              censor: '[redacted]',
+            },
             transport:
               config.nodeEnv === 'development'
                 ? { target: 'pino-pretty', options: { colorize: true } }
@@ -67,6 +85,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
 
   const container = new Container(config, db, opts.overrides);
   app.decorate('container', container);
+
+  if (config.promptLog.refusedReason) app.log.warn(config.promptLog.refusedReason);
+  else if (config.promptLog.verbose) app.log.info('verbose prompt-assembly logging is ON (local only)');
 
   // Reap runs left 'running' by a previous (now-dead) process — otherwise they
   // show as perpetually "running" in the UI and can't be cancelled (no runner).

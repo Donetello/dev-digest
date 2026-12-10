@@ -16,6 +16,11 @@ export {
   assemblePrompt,
   wrapUntrusted,
   renderIntentSection,
+  describePromptSections,
+  type PromptSectionStat,
+  type PromptSectionName,
+  type PromptSectionSource,
+  type TokenCounter,
   type PromptIntent,
   type PromptParts,
   type AssembledPrompt,
@@ -77,6 +82,7 @@ export {
   type ReviewEvent,
   type ReviewStrategy,
   type ReviewMode,
+  type PromptLogRecord,
 } from './review/run.js';
 
 // Output: grounded Review → GitHubReviewPayload (body + inline comments + event).

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { z } from 'zod';
 import { homedir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
+import { resolvePromptLogVerbose, type PromptLogSettings } from './prompt-log.js';
 
 /**
  * Central, zod-validated environment config. Loaded once at startup.
@@ -43,6 +44,10 @@ const EnvSchema = z.object({
     (v) => (v === '' ? undefined : v),
     z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   ),
+  // Verbose prompt-assembly logs (chunk file paths, per-item sizes, exact token
+  // counts). LOCAL debugging only: ignored in production and when API_HOST is
+  // not loopback (see platform/prompt-log.ts). Never logs prompt content.
+  PROMPT_LOG_VERBOSE: z.string().optional(),
 });
 
 export type AppConfig = {
@@ -75,6 +80,8 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  /** Prompt-assembly logging: verbose only when requested AND local. */
+  promptLog: PromptLogSettings;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -104,5 +111,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    promptLog: resolvePromptLogVerbose({
+      requested: parsed.PROMPT_LOG_VERBOSE === 'true',
+      nodeEnv: parsed.NODE_ENV,
+      apiHost: parsed.API_HOST,
+    }),
   };
 }

@@ -1,7 +1,13 @@
 import type { Container } from '../../container.js';
 import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers, type PromptIntent } from '@devdigest/reviewer-core';
+import {
+  reviewPullRequest,
+  countBlockers,
+  type PromptIntent,
+  type PromptLogRecord,
+} from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
+import { promptLogFields } from '../../platform/prompt-log.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
@@ -127,7 +133,17 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, promptIntent);
+        const outcome = await this.runOneAgent(
+          workspaceId,
+          pull,
+          repo,
+          diff,
+          agent,
+          runId,
+          runLog,
+          promptIntent,
+          logger,
+        );
         logger?.info(
           {
             runId,
@@ -178,6 +194,7 @@ export class ReviewRunExecutor {
     runId: string,
     parentLog: RunLogger,
     promptIntent?: PromptIntent,
+    logger?: Logger,
   ): Promise<RunOutcome> {
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
@@ -225,6 +242,7 @@ export class ReviewRunExecutor {
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
       // above, and persistence + observability below.
+      const promptLogVerbose = this.container.config.promptLog.verbose;
       const outcome = await reviewPullRequest({
         systemPrompt: agent.systemPrompt,
         model: agent.model,
@@ -249,6 +267,24 @@ export class ReviewRunExecutor {
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
+        // Prompt-assembly log: section names / sources / sizes per LLM call,
+        // correlated by run id. Metadata only (platform/prompt-log.ts); the
+        // exact tokenizer runs only in the local verbose mode.
+        correlationId: runId,
+        ...(promptLogVerbose ? { countTokens: (t: string) => this.container.tokenizer.count(t) } : {}),
+        ...(logger
+          ? {
+              onPromptAssembled: (rec: PromptLogRecord) =>
+                logger.info(
+                  promptLogFields(rec, {
+                    verbose: promptLogVerbose,
+                    agent: agent.name,
+                    provider: agent.provider,
+                  }),
+                  'review: prompt assembled',
+                ),
+            }
+          : {}),
         checkCancelled: () => {
           if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
         },

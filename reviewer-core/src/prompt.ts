@@ -127,6 +127,92 @@ export interface PromptParts {
 export interface AssembledPrompt {
   messages: ChatMessage[];
   assembly: PromptAssembly;
+  /**
+   * Metadata of every section that made it into the prompt, in prompt order —
+   * names, sources and sizes only, NEVER the content. Safe to log.
+   */
+  sections: PromptSectionStat[];
+  /**
+   * Size of the messages as sent. Both numbers are counted over the message
+   * contents with the same counter as the sections, so they include the
+   * separators between sections and agree with each other.
+   */
+  totals: { chars: number; tokens: number };
+}
+
+/** Stable section names (log vocabulary — renaming one breaks log queries). */
+export type PromptSectionName =
+  | 'system'
+  | 'injection-guard'
+  | 'task'
+  | 'pr-description'
+  | 'pr-intent'
+  | 'skills'
+  | 'memory'
+  | 'repo-map'
+  | 'project-context'
+  | 'callers'
+  | 'diff';
+
+/** Where a section's content comes from (fixed per section, never user text). */
+export type PromptSectionSource =
+  | 'agent-config'
+  | 'engine'
+  | 'pr-metadata'
+  | 'pr-author'
+  | 'intent-layer'
+  | 'skills'
+  | 'memory'
+  | 'repo-intel'
+  | 'project-specs'
+  | 'diff';
+
+/**
+ * Size metadata of one prompt section. Deliberately has no field that could
+ * hold section text: the log record built from it cannot leak the diff,
+ * private specs or a secret pasted into a skill or the PR body.
+ */
+export interface PromptSectionStat {
+  name: PromptSectionName;
+  source: PromptSectionSource;
+  /** Content originates outside the trust boundary (author/repo controlled). */
+  untrusted: boolean;
+  /** Length of the section as sent (heading + delimiters included). */
+  chars: number;
+  /** Token count — exact with an injected counter, else ceil(chars / 4). */
+  tokens: number;
+  /** Number of items in a list section (skills, memory, specs). */
+  items?: number;
+  /** Length of each item of a list section, in order. */
+  itemChars?: number[];
+  /** PR description only: whether it was cut to MAX_PR_DESCRIPTION_CHARS. */
+  truncated?: boolean;
+}
+
+/** Counts tokens of a string; injected so the core stays tokenizer-free. */
+export type TokenCounter = (text: string) => number;
+
+const approxTokens: TokenCounter = (text) => Math.ceil(text.length / 4);
+
+interface RenderedSection {
+  name: PromptSectionName;
+  source: PromptSectionSource;
+  untrusted: boolean;
+  text: string;
+  itemChars?: number[];
+  truncated?: boolean;
+}
+
+function toStat(s: RenderedSection, count: TokenCounter): PromptSectionStat {
+  return {
+    name: s.name,
+    source: s.source,
+    untrusted: s.untrusted,
+    chars: s.text.length,
+    tokens: count(s.text),
+    ...(s.itemChars ? { items: s.itemChars.length, itemChars: s.itemChars } : {}),
+    ...(s.truncated !== undefined ? { truncated: s.truncated } : {}),
+  };
 }
 
 /**
@@ -134,7 +220,7 @@ export interface AssembledPrompt {
  * Untrusted blocks (specs, diff) are delimiter-wrapped; the injection guard is
  * appended to the system message.
  */
-export function assemblePrompt(parts: PromptParts): AssembledPrompt {
+export function assemblePrompt(parts: PromptParts, countTokens?: TokenCounter): AssembledPrompt {
   const system = `${parts.system}\n\n${INJECTION_GUARD}`;
 
   const skillsBlock =
@@ -154,26 +240,72 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
       : undefined;
   const intentBody = parts.intent ? renderIntentSection(parts.intent) : undefined;
 
-  const userSections: string[] = [];
-  if (parts.task) userSections.push(parts.task);
+  const userSections: RenderedSection[] = [];
+  const add = (s: RenderedSection) => userSections.push(s);
+  if (parts.task) add({ name: 'task', source: 'pr-metadata', untrusted: true, text: parts.task });
   if (prDescription) {
-    userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
+    add({
+      name: 'pr-description',
+      source: 'pr-author',
+      untrusted: true,
+      text: `## PR description\n${wrapUntrusted('pr-description', prDescription)}`,
+      truncated: (parts.prDescription?.length ?? 0) > MAX_PR_DESCRIPTION_CHARS,
+    });
   }
-  if (intentBody) userSections.push(`## PR intent\n${intentBody}`);
-  if (skillsBlock) userSections.push(`## Skills / rules\n${skillsBlock}`);
-  if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
+  if (intentBody) {
+    add({ name: 'pr-intent', source: 'intent-layer', untrusted: true, text: `## PR intent\n${intentBody}` });
+  }
+  if (skillsBlock) {
+    add({
+      name: 'skills',
+      source: 'skills',
+      untrusted: false,
+      text: `## Skills / rules\n${skillsBlock}`,
+      itemChars: parts.skills!.map((s) => s.length),
+    });
+  }
+  if (memoryBlock) {
+    add({
+      name: 'memory',
+      source: 'memory',
+      untrusted: false,
+      text: `## Relevant memory\n${memoryBlock}`,
+      itemChars: parts.memory!.map((m) => m.length),
+    });
+  }
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
-    userSections.push(`## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}`);
+    add({
+      name: 'repo-map',
+      source: 'repo-intel',
+      untrusted: true,
+      text: `## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}`,
+    });
   }
-  if (specsBlock) userSections.push(`## Project context\n${specsBlock}`);
+  if (specsBlock) {
+    add({
+      name: 'project-context',
+      source: 'project-specs',
+      untrusted: true,
+      text: `## Project context\n${specsBlock}`,
+      itemChars: parts.specs!.map((s) => s.length),
+    });
+  }
   if (parts.callers && parts.callers.trim().length > 0) {
-    userSections.push(
-      `## Callers of changed symbols\n${wrapUntrusted('callers', parts.callers)}`,
-    );
+    add({
+      name: 'callers',
+      source: 'repo-intel',
+      untrusted: true,
+      text: `## Callers of changed symbols\n${wrapUntrusted('callers', parts.callers)}`,
+    });
   }
-  userSections.push(`## Diff to review\n${wrapUntrusted('diff', parts.diff)}`);
+  add({
+    name: 'diff',
+    source: 'diff',
+    untrusted: true,
+    text: `## Diff to review\n${wrapUntrusted('diff', parts.diff)}`,
+  });
 
-  const user = userSections.join('\n\n');
+  const user = userSections.map((s) => s.text).join('\n\n');
 
   const messages: ChatMessage[] = [
     { role: 'system', content: system },
@@ -192,5 +324,30 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     user,
   };
 
-  return { messages, assembly };
+  const count = countTokens ?? approxTokens;
+  const sections: PromptSectionStat[] = [
+    toStat({ name: 'system', source: 'agent-config', untrusted: false, text: parts.system }, count),
+    toStat({ name: 'injection-guard', source: 'engine', untrusted: false, text: INJECTION_GUARD }, count),
+    ...userSections.map((s) => toStat(s, count)),
+  ];
+  const totals = {
+    chars: messages.reduce((n, m) => n + m.content.length, 0),
+    tokens: messages.reduce((n, m) => n + count(m.content), 0),
+  };
+
+  return { messages, assembly, sections, totals };
+}
+
+/**
+ * Section metadata only (no messages) — for callers that want to log a prompt
+ * shape without keeping the assembled text around.
+ */
+export function describePromptSections(
+  parts: PromptParts,
+  countTokens?: TokenCounter,
+): { sections: PromptSectionStat[]; tokenCounter: 'injected' | 'approx' } {
+  return {
+    sections: assemblePrompt(parts, countTokens).sections,
+    tokenCounter: countTokens ? 'injected' : 'approx',
+  };
 }

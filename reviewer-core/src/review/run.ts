@@ -7,7 +7,12 @@ import type {
   UnifiedDiff,
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt, type PromptIntent } from '../prompt.js';
+import {
+  assemblePrompt,
+  type PromptIntent,
+  type PromptSectionStat,
+  type TokenCounter,
+} from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reconcileVerdict, reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 
@@ -102,6 +107,31 @@ export interface ReviewInput {
    * type, e.g. the server's RunCancelledError); the engine stays agnostic.
    */
   checkCancelled?: () => void;
+  /**
+   * Correlation id echoed in every `onPromptAssembled` record (the server
+   * passes the run id) so prompt logs join up with the run's other log lines.
+   */
+  correlationId?: string;
+  /** Token counter for the prompt log; omitted → ceil(chars / 4). */
+  countTokens?: TokenCounter;
+  /**
+   * Called once per LLM call with the prompt's section METADATA (never its
+   * content) — the server writes it to its structured log. A throwing sink is
+   * swallowed: logging must never fail a review.
+   */
+  onPromptAssembled?: (record: PromptLogRecord) => void;
+}
+
+/** One prompt sent to the model, described without its content. Safe to log. */
+export interface PromptLogRecord {
+  correlationId?: string;
+  model: string;
+  mode: ReviewMode;
+  /** 1-based chunk position; `label` is the file path in map-reduce. */
+  chunk: { index: number; count: number; label: string };
+  sections: PromptSectionStat[];
+  totals: { chars: number; tokens: number };
+  tokenCounter: 'injected' | 'approx';
 }
 
 export interface ReviewOutcome {
@@ -172,7 +202,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   let costUsd: number | null = 0;
   const raws: string[] = [];
 
-  for (const chunk of chunks) {
+  for (const [i, chunk] of chunks.entries()) {
     // Cancellation checkpoint — stop before the next (expensive) LLM call.
     input.checkCancelled?.();
     // 'map:' prefix only for the map-reduce path (one call per file). In
@@ -182,8 +212,23 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       mode === 'map-reduce' ? `map: reviewing ${chunk.label}` : `Reviewing ${chunk.label} in one pass`,
       { file: chunk.label },
     );
-    const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
+    const a = assemblePrompt({ ...promptParts, diff: chunk.diffText }, input.countTokens);
     if (mode === 'single-pass') assembly = a.assembly;
+    if (input.onPromptAssembled) {
+      try {
+        input.onPromptAssembled({
+          ...(input.correlationId ? { correlationId: input.correlationId } : {}),
+          model: input.model,
+          mode,
+          chunk: { index: i + 1, count: chunks.length, label: chunk.label },
+          sections: a.sections,
+          totals: a.totals,
+          tokenCounter: input.countTokens ? 'injected' : 'approx',
+        });
+      } catch {
+        // Logging must never fail a review.
+      }
+    }
     const res = await input.llm.completeStructured<Review>({
       model: input.model,
       schema: ReviewSchema,
