@@ -104,6 +104,17 @@
   а саморобні скрипти шкодили: python-скрипт сабагента впав на кодуванні й обнулив `server/src/modules/skills/service.ts`,
   інший записав cp1252-байт `0x97` (тире) у `skills-import.it.test.ts`, після чого Edit відмовляється відкривати файл. Правити
   лише Edit/Write; після чужих правок перевіряти `new TextDecoder('utf-8', { fatal: true })` по змінених файлах.
+  Update 2026-12-10: підтверджено й для багаторядкових вставок: Edit із LF-`old_string`/`new_string` у 9 CRLF-файлах
+  (`reviewer-core/src`, `server/src`, `.env.example`, README) лишив їх суцільно CRLF — `grep -vc $'\r$'` = 0 у кожному.
+
+- **Перевірка проміжних комітів у `git worktree` з `node_modules`-junction: typecheck працює, lint і TS2742 — ні** · 2026-12-10 · confirmed
+  Щоб перевірити кожен коміт серії, не чіпаючи робоче дерево: `git worktree add --detach <tmp>` і junction'и
+  `<tmp>/<pkg>/node_modules` → справжні. `cmd //c mklink /J` з Git Bash падає («Invalid switch» — MSYS псує `/J`),
+  працює PowerShell `New-Item -ItemType Junction`. Через junction модулі резолвляться поза проєктом, тож маємо хибні помилки:
+  клієнтський `tsc` дає 2× TS2742 у `skills/*/styles.ts` (так само на базовому коміті), а ESLint `import-x/no-restricted-paths`
+  вважає забороненими навіть `react`/`drizzle-orm` (194 і 80 помилок). Typecheck сервера/ядра й тести достовірні; lint
+  перевіряти лише в основному дереві. Прибирання: спершу зняти junction (`[IO.Directory]::Delete(link, $false)`), потім
+  `git worktree remove --force` — інакше видалення може піти в справжні `node_modules`. Доказ: розбиття intent layer на коміти.
 
 - **Edit/Write перетворюють `\uXXXX` у тексті правки на сам символ** · 2026-12-08 · confirmed
   Регекс невидимих символів, написаний через Edit як `[​-‏…]`, у файлі опинився з реальними zero-width/bidi

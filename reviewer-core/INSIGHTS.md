@@ -19,6 +19,12 @@ _Конвенції й архітектурні рішення, яких нем�
 ## Tool & Library Notes
 _Квірки залежностей, інструментів, версій, ОС._
 
+- **Strict `json_schema` з `minLength`/`maxLength`/`maxItems` проходить через OpenRouter на `deepseek/deepseek-v4-flash`** · 2026-12-10 · confirmed
+  `toJsonSchema` (zodResponseFormat) переносить обмеження Zod (`.min/.max` рядків, `.max` масивів) у схему, яку шлемо зі
+  `strict: true`; були сумніви, чи провайдер це прийме. Прийняв: 4 живі виклики `deriveIntent` (схема `IntentDraft`) без
+  жодного повтору, 1,7–2,7 с, ~600 токенів входу. Для інших моделей не перевірено — якщо модель відхиляє схему,
+  спершу дивитися на ці ключові слова. Перевірка схеми: `pnpm exec tsx -e` у `server/` з `toJsonSchema(IntentDraft, 'PrIntent')`.
+
 ## Recurring Errors & Fixes
 _Повторювані помилки + фікс._
 
