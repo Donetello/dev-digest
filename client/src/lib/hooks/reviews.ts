@@ -74,6 +74,8 @@ export function useRefreshPrRuns(prId: string | null | undefined) {
     qc.invalidateQueries({ queryKey: queryKeys.prActiveRuns(prId) });
     qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
     qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+    // A review run derives (or reuses) the PR intent as its first step.
+    qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
   };
   return { refreshActiveRuns, refreshAfterRun };
 }

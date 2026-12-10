@@ -99,6 +99,15 @@ describe("A5 Run Trace drawer (smoke)", () => {
     expect(screen.getByText("PR description (dynamic)")).toBeInTheDocument();
   });
 
+  it("shows the PR intent block only when the prompt assembly carries one", () => {
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+    expect(screen.queryByText("PR intent (dynamic)")).not.toBeInTheDocument();
+    cleanup();
+    traceData = { ...TRACE, prompt_assembly: { ...TRACE.prompt_assembly, intent: "## PR intent\nAdd a limiter." } };
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+    expect(screen.getByText("PR intent (dynamic)")).toBeInTheDocument();
+  });
+
   it("a live run opens on the log tab and offers Stop run, which cancels the run", () => {
     liveRunning = true;
     renderWithIntl(

@@ -2,23 +2,33 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { EmptyState, SectionLabel } from "@devdigest/ui";
+import { Card, EmptyState, SectionLabel } from "@devdigest/ui";
 import { s } from "./styles";
 
 interface OverviewTabProps {
   prBody: string | null | undefined;
+  /** The Intent card; passed in as a slot so this tab stays free of data fetching. */
+  intent?: React.ReactNode;
 }
 
-/** Overview tab: the PR description, or an empty state when the PR has none. */
-export function OverviewTab({ prBody }: OverviewTabProps) {
+/**
+ * Overview tab: a grid of cards, as in the design — the PR intent on the left, the PR description
+ * (or an empty state when the PR has none) on the right. On a narrow screen the cards stack.
+ */
+export function OverviewTab({ prBody, intent }: OverviewTabProps) {
   const t = useTranslations("prReview");
-  if (!prBody?.trim()) {
-    return <EmptyState icon="FileText" title={t("overview.noDescription")} body={t("overview.noDescriptionHint")} />;
-  }
+  const hasBody = !!prBody?.trim();
   return (
-    <section>
-      <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>
-      <div style={s.descriptionBox}>{prBody}</div>
-    </section>
+    <div data-testid="overview-grid" style={s.grid}>
+      {intent}
+      {hasBody ? (
+        <Card style={s.card}>
+          <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>
+          <div style={s.description}>{prBody}</div>
+        </Card>
+      ) : (
+        <EmptyState icon="FileText" title={t("overview.noDescription")} body={t("overview.noDescriptionHint")} />
+      )}
+    </div>
   );
 }

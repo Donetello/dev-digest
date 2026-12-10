@@ -136,6 +136,39 @@
     "noDescription": "No description",
     "noDescriptionHint": "The author didn't add a description to this pull request."
   },
+  "intent": {
+    "title": "Intent",
+    "confidence": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Weak hint"
+    },
+    "outdated": "Outdated — PR head changed",
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "noneListed": "Nothing listed",
+    "sources": "Sources",
+    "notFoundCount": "{count} not found",
+    "sourceKind": {
+      "description": "PR description",
+      "issue": "Issue",
+      "doc": "Document",
+      "commits": "Commits",
+      "branch": "Branch",
+      "files": "Files"
+    },
+    "sourceStatus": {
+      "read": "read",
+      "not_found": "not found",
+      "skipped_external": "mentioned, not read"
+    },
+    "derivedBy": "{model} · {when}",
+    "recompute": "Recompute",
+    "deriving": "Deriving…",
+    "emptyText": "Intent is derived when a review runs",
+    "deriveNow": "Derive now",
+    "loadError": "Couldn't load the intent for this pull request."
+  },
   "diff": {
     "postError": "Couldn't post the comment to GitHub.",
     "hideComments": "Hide comments ({count})",

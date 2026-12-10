@@ -19,6 +19,7 @@ import { githubPrUrl } from "@/lib/github-urls";
 import { PrContextProvider } from "../../pr-context";
 import { PrDetailHeader } from "../PrDetailHeader";
 import { OverviewTab } from "../OverviewTab";
+import { IntentCard } from "../IntentCard";
 import { FindingsTab } from "../FindingsTab";
 import { DiffTab } from "../DiffTab";
 import { RunTraceDrawer } from "../RunTraceDrawer";
@@ -132,7 +133,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
         />
 
         <div style={s.content}>
-          {tab === "overview" && <OverviewTab prBody={pr.body} />}
+          {tab === "overview" && <OverviewTab prBody={pr.body} intent={<IntentCard prId={prId} />} />}
 
           {tab === TAB_RUNS && (
             <FindingsTab
