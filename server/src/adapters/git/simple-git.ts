@@ -8,8 +8,9 @@ import type {
   BlameLine,
   GitCommit,
 } from '@devdigest/shared';
+import { normalizeRepoPath } from '@devdigest/reviewer-core';
 import { parseUnifiedDiff } from '../../platform/diff-parser.js';
-import type { AbortableCloneOptions, AbortableGitClient } from '../../platform/ports.js';
+import type { AbortableCloneOptions, AbortableGitClient, GitRefReader } from '../../platform/ports.js';
 
 /**
  * Depth fetched by `sync()`. Deeper than the shallow clone (CLONE_DEPTH=1) so the
@@ -95,6 +96,18 @@ function gitAt(baseDir: string, signal?: AbortSignal): SimpleGit {
   });
 }
 
+/** A commit id as the PR's head SHA: hex only. Branch names, `HEAD~1` and `--options` never match. */
+const COMMIT_ID = /^[0-9a-f]{7,40}$/i;
+
+/**
+ * `git ls-tree -l` line: `<mode> <type> <object> <size>\t<path>`. The size is
+ * right-aligned with spaces (and is `-` for trees); the path follows one tab.
+ */
+const LS_TREE_LINE = /^(\d{6}) (\w+) ([0-9a-f]{40,64}) +(\S+)\t(.+)$/;
+
+/** Regular-file modes. `120000` (symlink), `160000` (submodule) and `040000` (tree) are refused. */
+const REGULAR_FILE_MODES = new Set(['100644', '100755']);
+
 function isPlainSegment(s: string): boolean {
   return (
     s.length > 0 && s !== '.' && s !== '..' && !s.includes('/') && !s.includes('\\') && !s.includes('\0')
@@ -113,7 +126,7 @@ function isPlainSegment(s: string): boolean {
  *    the remote URL, so it never lands in the clone's `.git/config`, and it is
  *    scoped to github.com so a redirect cannot carry it to another host.
  */
-export class SimpleGitClient implements AbortableGitClient {
+export class SimpleGitClient implements AbortableGitClient, GitRefReader {
   private readonly root: string;
 
   constructor(
@@ -286,6 +299,41 @@ export class SimpleGitClient implements AbortableGitClient {
       throw new Error(`Path escapes the repository checkout: ${path}`);
     }
     return readFile(target, 'utf8');
+  }
+
+  /**
+   * One regular file as committed at `ref`, read from the object database — the
+   * working tree (and any symlink in it) is never consulted. `ref` and `path`
+   * come from an untrusted PR description, so both are validated first, the
+   * arguments go as an array (no shell) and `--` ends the option list. Every
+   * refusal and every git error is `null`.
+   */
+  async readFileAtRef(
+    repo: RepoRef,
+    ref: string,
+    path: string,
+    opts: { maxBytes: number },
+  ): Promise<string | null> {
+    if (!COMMIT_ID.test(ref)) return null;
+    // `normalizeRepoPath` rejects absolute, `..`, leading `-`, control characters
+    // and non-document extensions; a canonical path is the only one accepted, and
+    // `:` is excluded so a path can never be read as pathspec magic.
+    if (normalizeRepoPath(path) !== path || path.includes(':')) return null;
+    try {
+      const g = this.git(repo);
+      const listing = await g.raw(['ls-tree', '-l', ref, '--', path]);
+      const lines = listing.split('\n').filter((l) => l.trim().length > 0);
+      if (lines.length !== 1) return null;
+      const m = LS_TREE_LINE.exec(lines[0]!.replace(/\r$/, ''));
+      if (!m) return null;
+      const [, mode, type, oid, size, entryPath] = m;
+      if (type !== 'blob' || !REGULAR_FILE_MODES.has(mode!) || entryPath !== path) return null;
+      const bytes = Number(size);
+      if (!Number.isFinite(bytes) || bytes > opts.maxBytes) return null;
+      return await g.raw(['cat-file', 'blob', oid!]);
+    } catch {
+      return null;
+    }
   }
 }
 

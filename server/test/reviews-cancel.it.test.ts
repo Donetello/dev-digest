@@ -5,7 +5,7 @@ import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
-import { MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
+import { MockEmbedder, MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 
 const hasDocker = await dockerAvailable();
@@ -84,7 +84,14 @@ d('review run cancellation (Testcontainers pg)', () => {
     const app = await buildApp({
       config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
       db: pg.handle.db,
-      overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), llm: { openai: llm } },
+      overrides: {
+        // No keys, no real GitHub: the intent step runs before the agent (and fails fast without a key).
+        secrets: new MockSecretsProvider(),
+        github: new MockGitHubClient(),
+        embedder: new MockEmbedder(),
+        git: new MockGitClient({ diff: DIFF }),
+        llm: { openai: llm },
+      },
     });
     const db = pg.handle.db;
     const [repo] = await db

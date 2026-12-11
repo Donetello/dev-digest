@@ -57,11 +57,24 @@
   },
   "smartDiff": {
     "coreLabel": "Core",
+    "testsLabel": "Tests",
     "wiringLabel": "Wiring",
+    "docsLabel": "Docs",
     "boilerplateLabel": "Boilerplate",
+    "coreDescription": "Source code that carries the change",
+    "testsDescription": "Tests and test fixtures",
+    "wiringDescription": "Config, barrels and CI glue",
+    "docsDescription": "Documentation",
+    "boilerplateDescription": "Lock files, build output and generated code",
+    "smartOrder": "Smart order",
+    "originalOrder": "Original order",
+    "orderLabel": "File order",
+    "reviewNotRun": "Review not run yet — finding counts appear after Run review.",
+    "filesWithFindings": "{count, plural, one {# file with findings} other {# files with findings}}",
+    "unavailable": "Smart order is unavailable — showing the original order.",
     "largeTitle": "This PR is large ({lines} changed lines)",
     "largeBody": "Consider splitting it into smaller, focused PRs for easier review:",
-    "filesCount": "{count} files",
+    "filesCount": "{count, plural, one {# file} other {# files}}",
     "findingLines": "{count} finding-lines",
     "groupedByRole": "Smart Diff · grouped by role"
   },
@@ -135,6 +148,39 @@
     "description": "Description",
     "noDescription": "No description",
     "noDescriptionHint": "The author didn't add a description to this pull request."
+  },
+  "intent": {
+    "title": "Intent",
+    "confidence": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Weak hint"
+    },
+    "outdated": "Outdated — PR head changed",
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "noneListed": "Nothing listed",
+    "sources": "Sources",
+    "notFoundCount": "{count} not found",
+    "sourceKind": {
+      "description": "PR description",
+      "issue": "Issue",
+      "doc": "Document",
+      "commits": "Commits",
+      "branch": "Branch",
+      "files": "Files"
+    },
+    "sourceStatus": {
+      "read": "read",
+      "not_found": "not found",
+      "skipped_external": "mentioned, not read"
+    },
+    "derivedBy": "{model} · {when}",
+    "recompute": "Recompute",
+    "deriving": "Deriving…",
+    "emptyText": "Intent is derived when a review runs",
+    "deriveNow": "Derive now",
+    "loadError": "Couldn't load the intent for this pull request."
   },
   "diff": {
     "postError": "Couldn't post the comment to GitHub.",

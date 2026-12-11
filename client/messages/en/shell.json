@@ -45,6 +45,7 @@
     "viewOnGitHub": "View on GitHub",
     "postedToGitHub": "Posts to GitHub immediately",
     "outdatedTitle": "{count} comment(s) on older revisions",
+    "findingsOutsideDiff": "{count, plural, one {# finding outside the diff} other {# findings outside the diff}}",
     "addComment": "Add a comment on this line"
   }
 }

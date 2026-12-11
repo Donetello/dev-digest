@@ -6,6 +6,7 @@ import type { PrFile } from "@/lib/types";
 import shellMessages from "../../../../messages/en/shell.json";
 import { FileCard } from "./FileCard";
 import type { DiffFinding } from "../helpers";
+import type { DiffFindingApi } from "../findings";
 
 afterEach(cleanup);
 
@@ -18,6 +19,7 @@ const BIG: PrFile = {
 };
 
 const FINDING: DiffFinding = {
+  id: "f1",
   path: "src/big.ts",
   startLine: 1,
   endLine: 1,
@@ -28,12 +30,17 @@ const FINDING: DiffFinding = {
   title: "Hardcoded secret",
 };
 
-const renderCard = (findings?: DiffFinding[]) =>
+const renderCard = (findings?: DiffFinding[], findingCards?: DiffFindingApi) =>
   render(
     <NextIntlClientProvider locale="en" messages={{ shell: shellMessages }}>
-      <FileCard file={BIG} findings={findings} />
+      <FileCard file={BIG} findings={findings} findingCards={findingCards} />
     </NextIntlClientProvider>,
   );
+
+const cards = (showCards: boolean): DiffFindingApi => ({
+  showCards,
+  renderCard: (id) => <div>card {id}</div>,
+});
 
 describe("FileCard — findings", () => {
   it("a large file without findings starts collapsed", () => {
@@ -48,5 +55,34 @@ describe("FileCard — findings", () => {
     expect(screen.getByText("const key = 'sk_live';")).toBeInTheDocument();
     expect(screen.getAllByText("blocker")).toHaveLength(1);
     expect(screen.getAllByTitle("Hardcoded secret")).toHaveLength(2); // file dot + line bar
+  });
+});
+
+describe("FileCard — finding cards", () => {
+  it("puts the card right under its start line and the stray one in the 'outside the diff' block", () => {
+    renderCard([FINDING, { ...FINDING, id: "f2", startLine: 99, title: "Far away" }], cards(true));
+    const line = screen.getByText("const key = 'sk_live';");
+    const card = screen.getByText("card f1");
+    // the card follows the line's row, ahead of the next line
+    expect(line.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(screen.getByText("export default key;")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("1 finding outside the diff")).toBeInTheDocument();
+    const off = screen.getByText("card f2");
+    expect(screen.getByText("1 finding outside the diff").parentElement).toContainElement(off);
+    expect(screen.getAllByText(/^card /)).toHaveLength(2);
+  });
+
+  it("showCards: false hides the cards and the block, but the dot and the label stay", () => {
+    renderCard([FINDING, { ...FINDING, id: "f2", startLine: 99 }], cards(false));
+    expect(screen.queryByText(/^card /)).not.toBeInTheDocument();
+    expect(screen.queryByText(/outside the diff/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("file-finding-dot")).toBeInTheDocument();
+    expect(screen.getByText("blocker")).toBeInTheDocument();
+  });
+
+  it("without the slot nothing extra is rendered", () => {
+    renderCard([FINDING]);
+    expect(screen.queryByText(/^card /)).not.toBeInTheDocument();
+    expect(screen.queryByText(/outside the diff/)).not.toBeInTheDocument();
   });
 });

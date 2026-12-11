@@ -11,12 +11,15 @@ import { findingsByLine, findingsForFile, parsePatch, type DiffFinding, type Lin
 import {
   buildThreads,
   keysForLine,
+  lineKey,
   partitionThreads,
   type CommentThread,
   type DiffCommentApi,
 } from "../comments";
+import { partitionFindings, type DiffFindingApi } from "../findings";
 import { s, chevronFor } from "../styles";
 import { CodeLine } from "../CodeLine";
+import { FindingCards } from "../FindingCards";
 import { OutdatedComments } from "../OutdatedComments";
 
 /** Threads anchored to a given parsed line (RIGHT=new, LEFT=old). */
@@ -30,15 +33,25 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
+/** Finding cards anchored to a parsed line (new side only: added/context lines). */
+function cardsForLine(ln: Line, byKey: Map<string, DiffFinding[]>): DiffFinding[] {
+  if (byKey.size === 0 || (ln.kind !== "add" && ln.kind !== "ctx")) return [];
+  const key = lineKey("RIGHT", ln.newNo);
+  return (key && byKey.get(key)) || [];
+}
+
 export function FileCard({
   file,
   commenting,
   findings,
+  findingCards,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   /** Review findings of the PR (any file); this card keeps its own. */
   findings?: DiffFinding[];
+  /** Slot for finding cards under their line / in the "outside the diff" block. */
+  findingCards?: DiffFindingApi;
 }) {
   const t = useTranslations("shell");
   const fileFindings = React.useMemo(() => findingsForFile(findings, file.path), [findings, file.path]);
@@ -54,16 +67,28 @@ export function FileCard({
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
   const lineFindings = React.useMemo(() => findingsByLine(lines, fileFindings), [lines, fileFindings]);
 
+  // Line keys this patch renders: anchors for both comment threads and finding cards.
+  const renderedKeys = React.useMemo(() => {
+    const keys = new Set<string>();
+    for (const ln of lines) for (const k of keysForLine(ln)) keys.add(k);
+    return keys;
+  }, [lines]);
+
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
   const comments = commenting?.comments;
   const { matched, outdated } = React.useMemo(() => {
     if (!comments) return { matched: new Map<string, CommentThread[]>(), outdated: [] };
     const fileThreads = buildThreads(comments.filter((c) => c.path === file.path));
-    const renderedKeys = new Set<string>();
-    for (const ln of lines) for (const k of keysForLine(ln)) renderedKeys.add(k);
     return partitionThreads(fileThreads, renderedKeys);
-  }, [comments, file.path, lines]);
+  }, [comments, file.path, renderedKeys]);
+
+  // Finding cards: under their start line, or in the "outside the diff" block.
+  const { byKey: cardsByKey, offDiff } = React.useMemo(
+    () => partitionFindings(fileFindings, renderedKeys),
+    [fileFindings, renderedKeys],
+  );
+  const showCards = !!findingCards?.showCards;
 
   const commentCount = commenting
     ? commenting.comments.filter((c) => c.path === file.path).length
@@ -111,8 +136,19 @@ export function FileCard({
                 finding={lineFindings[i]}
                 findingLabel={lineFindings[i] !== lineFindings[i - 1]}
                 commenting={commenting}
-              />
+              >
+                {showCards && findingCards && (
+                  <FindingCards findings={cardsForLine(ln, cardsByKey)} api={findingCards} />
+                )}
+              </CodeLine>
             ))
+          )}
+          {showCards && findingCards && (
+            <FindingCards
+              findings={offDiff}
+              api={findingCards}
+              title={t("diffViewer.findingsOutsideDiff", { count: offDiff.length })}
+            />
           )}
           {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
         </div>

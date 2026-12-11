@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { and, eq } from 'drizzle-orm';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
@@ -55,6 +56,37 @@ d('Settings: feature models + secrets status (Testcontainers pg)', () => {
       provider: 'openai',
       model: 'gpt-4.1',
     });
+
+    await app.close();
+  });
+
+  it('container.featureModels: the workspace override for review_intent, undefined when unset or invalid', async () => {
+    const app = await buildApp({ config: config(), db: pg.handle.db, overrides: {} });
+    const read = () => app.container.featureModels.featureModelOverride(workspaceId, 'review_intent');
+    // Overwrite the stored value as it could be left by an older build or a hand edit.
+    const writeRaw = (value: unknown) =>
+      pg.handle.db
+        .update(t.settings)
+        .set({ value })
+        .where(and(eq(t.settings.workspaceId, workspaceId), eq(t.settings.key, 'feature_models')));
+
+    // The 'onboarding' test above may have stored a choice for another feature:
+    // it must not leak into review_intent.
+    expect(await read()).toBeUndefined();
+
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/settings',
+      payload: { feature_models: { review_intent: { provider: 'openai', model: 'gpt-x' } } },
+    });
+    expect(put.statusCode).toBe(200);
+    expect(await read()).toEqual({ provider: 'openai', model: 'gpt-x' });
+
+    await writeRaw({ review_intent: { provider: 'nope', model: '' } });
+    expect(await read()).toBeUndefined();
+
+    await writeRaw('not an object');
+    expect(await read()).toBeUndefined();
 
     await app.close();
   });

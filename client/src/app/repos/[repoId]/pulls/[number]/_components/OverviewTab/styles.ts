@@ -1,14 +1,19 @@
 import type { CSSProperties } from "react";
 
 export const s = {
-  descriptionBox: {
-    border: "1px solid var(--border)",
-    borderRadius: 8,
-    background: "var(--bg-elevated)",
-    padding: 18,
-    fontSize: 14,
+  /* Two cards side by side (design: `1fr 1fr`, gap 16); one column when there is no room for two. */
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
+    gap: 16,
+    alignItems: "stretch",
+  } satisfies CSSProperties,
+  card: { height: "100%" } satisfies CSSProperties,
+  description: {
+    fontSize: 13.5,
     color: "var(--text-secondary)",
     whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
     lineHeight: 1.55,
   } satisfies CSSProperties,
 } as const;

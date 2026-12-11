@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { diffTotals, findingForLine, findingsByLine, findingsForFile, parsePatch, type DiffFinding } from "./helpers";
 
 const f = (o: Partial<DiffFinding>): DiffFinding => ({
+  id: "f1",
   path: "src/a.ts",
   startLine: 2,
   endLine: 3,

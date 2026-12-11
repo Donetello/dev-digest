@@ -120,6 +120,13 @@
       "when": 1796708629823,
       "tag": "0016_curious_silverclaw",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796889053881,
+      "tag": "0017_boring_cable",
+      "breakpoints": true
     }
   ]
 }

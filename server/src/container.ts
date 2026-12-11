@@ -39,7 +39,25 @@ import { RepoIntelService } from './modules/repo-intel/service.js';
 import { DepCruiseGraph } from './adapters/depgraph/index.js';
 import { TiktokenTokenizer } from './adapters/tokenizer/index.js';
 import { astGrepCodeParser } from './adapters/astgrep/index.js';
-import type { AbortableGitClient, CodeParser, DepGraph, Tokenizer, UrlFetcher } from './platform/ports.js';
+import { SettingsRepository } from './modules/settings/repository.js';
+import { IntentRepository } from './modules/reviews/repository/intent.repo.js';
+import { SmartDiffRepository } from './modules/reviews/repository/smart-diff.repo.js';
+import type { IntentRepo, SmartDiffRepo } from './modules/reviews/ports.js';
+import type {
+  AbortableGitClient,
+  ClosingIssueReader,
+  CodeParser,
+  DepGraph,
+  FeatureModelSettings,
+  GitRefReader,
+  Tokenizer,
+  UrlFetcher,
+} from './platform/ports.js';
+
+/** Used when a test injects a `GitClient` mock but no ref reader: no document is ever found, no disk is read. */
+const NO_REF_READER: GitRefReader = { readFileAtRef: async () => null };
+/** Used when a test injects a `GitHubClient` mock but no closing-issue reader: GitHub reports none. */
+const NO_CLOSING_ISSUES: ClosingIssueReader = { closingIssueRefs: async () => [] };
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -70,6 +88,16 @@ export interface ContainerOverrides {
   urlFetcher?: UrlFetcher;
   /** Conventions persistence — tests inject an in-memory port. */
   conventions?: ConventionsRepo;
+  /** Reads a file at a commit (intent layer documents) — tests inject an in-memory reader. */
+  gitRefReader?: GitRefReader;
+  /** GitHub's closing-issue links for a PR (intent layer) — tests inject a fixed answer. */
+  closingIssues?: ClosingIssueReader;
+  /** Per-workspace feature model overrides — tests inject an in-memory port. */
+  featureModels?: FeatureModelSettings;
+  /** Intent layer persistence — tests inject an in-memory port. */
+  intents?: IntentRepo;
+  /** Smart Diff persistence — tests inject an in-memory port. */
+  smartDiff?: SmartDiffRepo;
 }
 
 export class Container {
@@ -80,8 +108,11 @@ export class Container {
   readonly jobs: JobRunner;
   readonly runBus: RunBus;
 
-  private _git?: AbortableGitClient;
-  private _github?: GitHubClient;
+  private _git?: SimpleGitClient;
+  private _github?: OctokitGitHubClient;
+  private _featureModels?: FeatureModelSettings;
+  private _intents?: IntentRepo;
+  private _smartDiff?: SmartDiffRepo;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
   private llmCache = new Map<string, LLMProvider>();
@@ -109,10 +140,40 @@ export class Container {
 
   get git(): AbortableGitClient {
     if (this.overrides.git) return this.overrides.git;
+    return this.simpleGit;
+  }
+
+  /** The one real git adapter: it is both the `GitClient` and the `GitRefReader`. */
+  private get simpleGit(): SimpleGitClient {
     this._git ??= new SimpleGitClient(this.config.cloneDir, {
       getToken: () => this.secrets.get('GITHUB_TOKEN'),
     });
     return this._git;
+  }
+
+  /** File-at-commit reads for the intent layer. */
+  get gitRefReader(): GitRefReader {
+    if (this.overrides.gitRefReader) return this.overrides.gitRefReader;
+    if (this.overrides.git) return NO_REF_READER;
+    return this.simpleGit;
+  }
+
+  /** Persistence of the intent layer (`pr_intent` and the PR facts it reads). */
+  get intents(): IntentRepo {
+    if (this.overrides.intents) return this.overrides.intents;
+    return (this._intents ??= new IntentRepository(this.db));
+  }
+
+  /** Read side of Smart Diff (`pr_files`, reviews and findings of a PR). */
+  get smartDiff(): SmartDiffRepo {
+    if (this.overrides.smartDiff) return this.overrides.smartDiff;
+    return (this._smartDiff ??= new SmartDiffRepository(this.db));
+  }
+
+  /** Per-workspace feature model overrides, read from the settings table. */
+  get featureModels(): FeatureModelSettings {
+    if (this.overrides.featureModels) return this.overrides.featureModels;
+    return (this._featureModels ??= new SettingsRepository(this.db));
   }
 
   get agentsRepo(): AgentsRepository {
@@ -191,6 +252,22 @@ export class Container {
 
   async github(): Promise<GitHubClient> {
     if (this.overrides.github) return this.overrides.github;
+    return this.octokitClient();
+  }
+
+  /**
+   * GitHub's closing-issue links for a PR (intent layer). Backed by the same
+   * Octokit client as `github()`; a test that injects a `GitHubClient` mock gets a
+   * reader that reports none, so no real Octokit is ever created for it. Throws
+   * `ConfigError` when no token is configured.
+   */
+  async closingIssues(): Promise<ClosingIssueReader> {
+    if (this.overrides.closingIssues) return this.overrides.closingIssues;
+    if (this.overrides.github) return NO_CLOSING_ISSUES;
+    return this.octokitClient();
+  }
+
+  private async octokitClient(): Promise<OctokitGitHubClient> {
     if (this._github) return this._github;
     const token = await this.secrets.get('GITHUB_TOKEN');
     if (!token) throw new ConfigError('GITHUB_TOKEN is not configured');

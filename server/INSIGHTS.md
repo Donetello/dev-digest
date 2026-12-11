@@ -53,6 +53,13 @@ _Конвенції й архітектурні рішення, яких нем�
   файл-сервер — нормальний спосіб тримати свої скіли. Якщо API колись слухатиме мережу, сюди треба додати SSRF-фільтр.
   Доказ: `test/skills-url-import.test.ts`, `test/url-fetcher.test.ts`, `test/skills-import.it.test.ts`.
 
+- **Доменне кільце для `check-layers` — це `domain.ts` або `domain/**`, а не `constants.ts`** · 2026-12-10 · confirmed
+  Правила чистоти (`domain-is-pure`, `domain-no-frameworks` у `depcruise.onion.cjs`) застосовуються лише до
+  `^src/modules/[^/]+/domain(\.ts$|/)`. Дані, від яких залежить чиста доменна функція, поклавши в `constants.ts`,
+  випадають з-під перевірки (будь-який імпорт туди дійде до домену непоміченим). Класти їх у `modules/<m>/domain/<name>.ts`
+  — `domain.ts` і папка `domain/` уживаються разом. Доказ: правила Smart Diff → `reviews/domain/smart-diff-rules.ts`
+  (знахідка F1 architecture-reviewer), `check-layers` 0 нових.
+
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
   `test/indexer-pipeline.test.ts` (6) і `test/git-adapter-safety.test.ts` (2): очікують `/tmp/…` і `\n`, а отримують `D:\tmp\…` і `\r\n`
@@ -66,6 +73,9 @@ _Конвенції й архітектурні рішення, яких нем�
   Update 2026-12-08 (фікс зависання resync): ті самі 8 падінь; 463 тести, 54 файли (+`dev-script-stdin.test.ts`).
   Update 2026-12-08 (фікс ребер depgraph): ті самі 8 падінь; 465 тестів, 55 файлів (+`depgraph-paths.test.ts`), без skip.
   Update 2026-12-08 (імпорт скіла за URL): ті самі 8 падінь; 495 тестів, 57 файлів, без skip.
+  Update 2026-12-10 (логування складання промпта): лише hermetic (`--exclude '**/*.it.test.ts'`) — ті самі 8 падінь,
+  «8 failed | 436 passed» (444, 43 файли); `vitest run reviews --no-file-parallelism` — 6 файлів / 50 тестів, 0 skipped.
+  Update 2026-12-10 (Smart Diff): hermetic — ті самі 8 падінь, «8 failed | 488 passed» (496, 45 файлів).
 
 - **Повний `vitest run` може показати інтеграційні файли як skipped («Docker not available») при живому Docker** · 2026-12-07 · suspected
   Один повний прогін пропустив 12 `*.it.test.ts`; окремо ті самі файли пройшли. Гіпотеза: 5-секундна перевірка `docker info`
@@ -75,6 +85,11 @@ _Конвенції й архітектурні рішення, яких нем�
   живому Docker; окремий прогін `pnpm vitest run $(ls test/*.it.test.ts)` — 17 файлів / 98 тестів зелені. Після повного
   прогону завжди перезапускати `*.it` окремо, якщо skipped > 1.
   Update 2026-12-08: знову 14 skipped файлів у повному прогоні; окремо 18 файлів / 108 тестів зелені.
+  Update 2026-12-10 (Intent Layer): окремий прогін теж не гарантія — `pnpm exec vitest run .it.test` дав «2 passed | 17 skipped»
+  (паралельно стартував ще один `docker run`). Надійно: `pnpm exec vitest run .it.test --no-file-parallelism` —
+  19 файлів / 119 тестів, 0 skipped, ~2 хв.
+  Update 2026-12-10 (Smart Diff): підтверджено — `pnpm exec vitest run .it.test --no-file-parallelism` дав 20 файлів /
+  122 тести, 0 skipped, 217 с (паралельно жив dev-API на :3001 і dev-Postgres — не заважали).
 
 - **SDK зовнішніх сервісів мають власні повтори, які множаться з нашим `withRetry`** · 2026-12-07 · confirmed
   Один збійний виклик давав 7 запитів до GitHub (плагін retry в пакеті `octokit`) і 12 до OpenAI/Anthropic (`maxRetries` SDK),
@@ -91,6 +106,16 @@ _Конвенції й архітектурні рішення, яких нем�
   `pnpm db:migrate`, `pnpm db:seed`, `API_PORT=3111 WEB_PORT=3110 pnpm exec tsx src/server.ts` і в `client`
   `NEXT_PUBLIC_API_BASE=http://localhost:3111 pnpm exec next dev -p 3110`. Dev-стек на 3000/3001/5432 не зачіпається.
   Наприкінці: зупинити процеси за портами й `docker rm -f` тимчасового контейнера.
+  Update 2026-12-10 (Intent Layer): якщо dev-стек не запущено, окремі порти не потрібні — досить `DATABASE_URL` у середовищі
+  процесу (`dotenv` не перезаписує вже задану змінну, тож `.env` з :5432 не заважає). Перевірка, що API справді на
+  тимчасовій базі: `select count(*) from pg_stat_activity` у тимчасовому контейнері. Seed PR `acme/payments-api#482`
+  годиться для `POST /pulls/:id/intent` зі справжньою моделлю (~$0.0001 за виклик), але не для читання документів (клону немає).
+
+- **Octokit: `POST /graphql` іде через throttling як «запис» — повтори GraphQL-читань тривають секундами** · 2026-12-10 · suspected
+  Тест із 500-ю відповіддю на GraphQL-запит (`closingIssuesReferences`) тривав ~4 с проти ~0,5 с для REST у
+  `test/external-calls.test.ts`, хоча `withRetry` налаштовано на швидкий backoff. Імовірна причина: плагін throttling
+  рахує будь-який POST записом і розносить їх приблизно на 1 с. Перший запит іде одразу. Тестам GraphQL-адаптера ставити
+  довший тайм-аут (у `test/github-closing-issues.test.ts` — 20 с). Не перевірено читанням коду плагіна.
 
 ## Recurring Errors & Fixes
 _Повторювані помилки + фікс._
@@ -110,6 +135,9 @@ _Що лишилось нез'ясованим (з датою й наступн�
   1 падіння на 5 повних прогонів `pnpm exec vitest run`; окремо файл пройшов 3 з 3, наступні два повні прогони чисті.
   Текст помилки не збережено. Гіпотеза (не перевірена): `waitForPrRuns` має тайм-аут 10 с, а паралельно стартують
   кілька Testcontainers. Наступний крок: при повторі зберегти вивід і подивитися, чи це тайм-аут очікування запуску.
+  Update 2026-12-10 (Intent Layer): друга гіпотеза (на цьому тесті не доведена). У новому `reviews-intent.it.test.ts`
+  читання `/runs/:id/trace` одразу після `waitForPrRuns` один раз дало 404: рядок запуску стає `done` у транзакції рев'ю,
+  а траса зберігається після неї. Там це закрито опитуванням (`traceOf`); якщо цей тест упаде знову — перевірити, чи не 404 траси.
 
 - **API (`pnpm dev` під preview) повністю зависає на `POST /repos/:id/resync`, хоча той самий індексатор окремо працює** · 2026-12-08 · confirmed, виправлено
   Симптом: після `resync` процес не відповідає на жоден запит, CPU стоїть (~4 с), дочірніх процесів немає; у БД з'явилися

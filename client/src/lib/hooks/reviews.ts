@@ -74,6 +74,10 @@ export function useRefreshPrRuns(prId: string | null | undefined) {
     qc.invalidateQueries({ queryKey: queryKeys.prActiveRuns(prId) });
     qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
     qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+    // A review run derives (or reuses) the PR intent as its first step.
+    qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
+    // Smart Diff counters and dots come from the newest reviews.
+    qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
   };
   return { refreshActiveRuns, refreshAfterRun };
 }
@@ -88,6 +92,7 @@ export function useDeleteRun(prId: string | null | undefined) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
       qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+      qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
     },
   });
 }
@@ -104,7 +109,10 @@ export function useDeleteReview(prId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (reviewId: string) => api.del<{ ok: boolean }>(`/reviews/${reviewId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+      qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
+    },
   });
 }
 
@@ -177,7 +185,10 @@ export function useFindingAction() {
         reply ? { reply } : undefined,
       ),
     onSuccess: (_d, { prId }) => {
-      if (prId) qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+      if (prId) {
+        qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+        qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
+      }
     },
   });
 }

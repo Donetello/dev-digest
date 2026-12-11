@@ -12,8 +12,10 @@ import type {
   CommitFilesPayload,
   IssueMeta,
 } from '@devdigest/shared';
+import { extractClosingIssueRefs } from '@devdigest/reviewer-core';
 import { withRetry, TimeoutError, type RetryOptions } from '../../platform/resilience.js';
 import { AppError, ExternalServiceError } from '../../platform/errors.js';
+import type { ClosingIssueReader } from '../../platform/ports.js';
 
 /** Deadline for one HTTP request to GitHub. */
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -49,6 +51,35 @@ export interface OctokitClientOptions {
 interface Page<T> {
   data: T[];
   headers: { link?: string };
+}
+
+/** Issues GitHub itself links to a PR as closed by it (a closing keyword, or the sidebar link). */
+const CLOSING_ISSUES_QUERY = `
+  query ($owner: String!, $name: String!, $number: Int!, $first: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        closingIssuesReferences(first: $first) {
+          nodes {
+            number
+            repository { name owner { login } }
+          }
+        }
+      }
+    }
+  }
+`;
+
+/** How many closing references are requested; the intent step uses the first same-repo one. */
+const CLOSING_ISSUES_PAGE = 5;
+
+interface ClosingIssuesResponse {
+  repository: {
+    pullRequest: {
+      closingIssuesReferences: {
+        nodes: ({ number: number; repository: { name: string; owner: { login: string } } } | null)[] | null;
+      } | null;
+    } | null;
+  } | null;
 }
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
@@ -92,7 +123,7 @@ function warnTruncated(info: TruncationInfo): void {
  * - lists are paginated up to `maxListItems`, and a short list is reported;
  * - failures surface as ExternalServiceError (status + GitHub's message, no token).
  */
-export class OctokitGitHubClient implements GitHubClient {
+export class OctokitGitHubClient implements GitHubClient, ClosingIssueReader {
   private octokit: Octokit;
   private token: string;
   private timeoutMs: number;
@@ -307,15 +338,41 @@ export class OctokitGitHubClient implements GitHubClient {
     };
   }
 
-  /** linked issue via regex on PR body (#123 / closes #123). */
+  /**
+   * Linked issue = the first issue of THIS repo the PR body closes through a
+   * closing keyword (`Closes #123`). A bare `#123` is only a mention, not a ticket.
+   */
   private async resolveLinkedIssue(repo: RepoRef, body: string): Promise<IssueMeta | undefined> {
-    const m = body.match(/(?:closes|fixes|resolves)?\s*#(\d+)/i);
-    if (!m?.[1]) return undefined;
+    const first = extractClosingIssueRefs(body, repo)[0];
+    if (first === undefined) return undefined;
     try {
-      return await this.getIssue(repo, Number(m[1]));
+      return await this.getIssue(repo, first);
     } catch {
       return undefined;
     }
+  }
+
+  /** The issues GitHub links as closed by this PR, in GitHub's order (one retry layer, one deadline). */
+  async closingIssueRefs(
+    repo: RepoRef,
+    prNumber: number,
+  ): Promise<{ owner: string; name: string; number: number }[]> {
+    const data = await this.read('list closing issues', (signal) =>
+      this.octokit.graphql<ClosingIssuesResponse>(CLOSING_ISSUES_QUERY, {
+        owner: repo.owner,
+        name: repo.name,
+        number: prNumber,
+        first: CLOSING_ISSUES_PAGE,
+        request: { signal },
+      }),
+    );
+    const nodes = data.repository?.pullRequest?.closingIssuesReferences?.nodes ?? [];
+    const out: { owner: string; name: string; number: number }[] = [];
+    for (const node of nodes) {
+      if (!node || !node.repository) continue;
+      out.push({ owner: node.repository.owner.login, name: node.repository.name, number: node.number });
+    }
+    return out;
   }
 
   /** Shape an Octokit review-comment payload into our DTO. */

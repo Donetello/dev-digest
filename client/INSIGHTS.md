@@ -26,6 +26,12 @@ _Підходи й рішення, що спрацювали й неочевид
   (`pre.scrollLeft = ta.scrollLeft`). Доказ: редактор body у `skills/_components/ConfigTab` (заголовки markdown синім),
   у браузері рамки й метрики обох елементів однакові.
 
+- **Липкий заголовок під шапкою, що монтується пізніше: callback ref у state, а не `useRef`** · 2026-12-10 · confirmed
+  Заголовки груп Smart Diff мають липнути під шапкою PR, а її висота змінна. Шапка рендериться лише після завантаження PR,
+  тож `useRef` + effect з `[ref]` бачить `null` і висота лишається 0. Працює: `ref={setHeaderEl}` (`useState`),
+  `useElementHeight(el)` з `ResizeObserver` → CSS-змінна `--pr-header-h` на контенті, `top: var(--pr-header-h, 0px)`.
+  jsdom цього не перевіряє — лише браузер. Доказ: `PrDetailView/useElementHeight.ts`, `DiffTab/_components/SmartDiffGroups/styles.ts`.
+
 ## What Doesn't Work
 _Глухі кути й антипатерни: що пробували, чому не вийшло. Найцінніша секція._
 
@@ -61,6 +67,8 @@ _Конвенції й архітектурні рішення, яких нем�
   переводити в CRLF.
   Update 2026-12-08: спільний компонент з `components/` може читати чужий простір назв (`SkillTypeBadge` → `skills`), тож
   тест вкладки агента дає провайдеру і `agents`, і `skills` — інакше `MISSING_MESSAGE: Could not resolve 'skills'`.
+  Update 2026-12-10: «JSON у LF» — лише в репозиторії; у робочому дереві `messages/*.json` у CRLF (autocrlf,
+  `git ls-files --eol` → `i/lf w/crlf`). Edit зберігає CRLF, тож нічого не робити; див. запис про CRLF у ../INSIGHTS.md.
 
 - **Лічильники severity рахують «після Hide low confidence, до фільтра severity»** · 2026-11-23 · confirmed
   Рахунок мусить збігатися зі списком, а список = `visibleFindings(findings, hideLow, severity)`; dismissed-знахідки в ньому

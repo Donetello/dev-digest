@@ -1,5 +1,8 @@
 import type { CSSProperties } from "react";
 
+/** Inline style that also sets CSS custom properties (`--name`). */
+export type WithCssVars = CSSProperties & Record<`--${string}`, string>;
+
 export const s = {
   loading: {
     padding: "28px 32px",

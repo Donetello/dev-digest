@@ -19,5 +19,6 @@ export const PROMPT_COLORS = {
   specs: "var(--text-secondary)",
   callers: "var(--warn)",
   prDescription: "var(--info)",
+  intent: "var(--accent)",
   user: "var(--ok)",
 } as const;

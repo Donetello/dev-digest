@@ -1,11 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import type { RunEvent } from '@devdigest/shared';
+import { PrIntentRecord, SmartDiffResponse, type RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { ReviewService } from './service.js';
-import { RunReviewBody } from './schemas.js';
+import { IntentService } from './intent-service.js';
+import { SmartDiffService } from './smart-diff-service.js';
+import { RunReviewBody, toPrIntentDto, toSmartDiffDto } from './schemas.js';
 import { getRunStatus } from './repository/run-status.repo.js';
 
 /**
@@ -14,6 +16,9 @@ import { getRunStatus } from './repository/run-status.repo.js';
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
+ *   GET    /pulls/:id/intent                           → the stored PR intent (PrIntentRecord) or null; never computes
+ *   POST   /pulls/:id/intent                           → derive it now, bypassing the cache (409 no key, 502 failed)
+ *   GET    /pulls/:id/smart-diff                       → the PR's files grouped by role + finding lines; no model
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
@@ -21,6 +26,8 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
   const service = new ReviewService(container);
+  const intents = new IntentService(container, app.log);
+  const smartDiffs = new SmartDiffService(container);
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
@@ -161,6 +168,43 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     const { workspaceId } = await getContext(container, req);
     return service.reviewsForPull(workspaceId, req.params.id);
   });
+
+  // ---- PR intent -----------------------------------------------------------
+  // GET only reads what a review (or an earlier POST) stored: opening a PR page
+  // never starts a model call. POST derives it now, past the cache; each call is
+  // one model request, hence the tight per-route limit.
+  app.get(
+    '/pulls/:id/intent',
+    { schema: { params: IdParams, response: { 200: PrIntentRecord.nullable() } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      const found = await intents.get(workspaceId, req.params.id);
+      return found ? toPrIntentDto(found) : null;
+    },
+  );
+
+  app.post(
+    '/pulls/:id/intent',
+    {
+      schema: { params: IdParams, response: { 200: PrIntentRecord } },
+      config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+    },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return toPrIntentDto(await intents.recompute(workspaceId, req.params.id));
+    },
+  );
+
+  // ---- Smart Diff ----------------------------------------------------------
+  // Deterministic grouping of the PR's files by role; reads only, never a model call.
+  app.get(
+    '/pulls/:id/smart-diff',
+    { schema: { params: IdParams, response: { 200: SmartDiffResponse } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return toSmartDiffDto(await smartDiffs.get(workspaceId, req.params.id));
+    },
+  );
 
   // ---- Delete a whole review run (one agent's pass) + its findings --------
   app.delete('/reviews/:id', { schema: { params: IdParams } }, async (req) => {

@@ -45,7 +45,9 @@ export function findingsByRun(reviews: ReviewRecord[]): Map<string, FindingRecor
 }
 
 /** Findings of each agent's newest review (reviews come newest-first). Older reviews may target an
- *  earlier head commit, so their line numbers would mark the wrong lines of the current diff. */
+ *  earlier head commit, so their line numbers would mark the wrong lines of the current diff.
+ *  The server's Smart Diff applies the same rule (`latestFindingRefs` in server/src/modules/reviews/domain.ts),
+ *  so the group counters agree with the marked lines; change both together. */
 export function latestFindingsPerAgent(reviews: ReviewRecord[]): FindingRecord[] {
   const seen = new Set<string>();
   const out: FindingRecord[] = [];

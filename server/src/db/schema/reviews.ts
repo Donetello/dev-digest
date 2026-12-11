@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { IntentSource } from '@devdigest/shared';
 import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision, index } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces } from './core';
@@ -59,6 +60,19 @@ export const prIntent = pgTable('pr_intent', {
   intent: text('intent').notNull(),
   inScope: jsonb('in_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   outOfScope: jsonb('out_of_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  // Plain text, not a pg enum: the set of levels may evolve (postgresql-table-design).
+  confidence: text('confidence').notNull().default('low'),
+  sources: jsonb('sources').$type<IntentSource[]>().notNull().default(sql`'[]'::jsonb`),
+  // Nullable: rows from before the intent layer have no provenance (plan A9).
+  provider: text('provider'),
+  model: text('model'),
+  headSha: text('head_sha'),
+  inputHash: text('input_hash'),
+  tokensIn: integer('tokens_in').notNull().default(0),
+  tokensOut: integer('tokens_out').notNull().default(0),
+  costUsd: doublePrecision('cost_usd'),
+  // Not the `now()` helper: that one is `created_at`.
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const prBrief = pgTable('pr_brief', {

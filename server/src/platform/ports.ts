@@ -5,7 +5,13 @@
  * tests swap them through `ContainerOverrides`. Modules import these types,
  * never the adapter files.
  */
-import type { CloneOptions, GitClient, RepoRef } from '@devdigest/shared';
+import type {
+  CloneOptions,
+  FeatureModelChoice,
+  FeatureModelId,
+  GitClient,
+  RepoRef,
+} from '@devdigest/shared';
 import type { ExtractedReference, ExtractedSymbol } from './code-extract.js';
 
 // ---------- CodeParser (AST-accurate TS/JS extraction) ----------
@@ -104,4 +110,33 @@ export interface AbortableCloneOptions extends CloneOptions {
  */
 export interface AbortableGitClient extends GitClient {
   clone(repo: RepoRef, url: string, opts?: AbortableCloneOptions): Promise<{ path: string }>;
+}
+
+// ---------- Intent layer ports (adapters implement them; modules code against them) ----------
+
+/**
+ * Reads one file as it is committed at a commit of the repo's clone — never the
+ * working tree. Kept apart from `GitClient` (vendored shared contract).
+ */
+export interface GitRefReader {
+  /**
+   * Content of `path` at commit `ref` in the repo's clone, or null (bad ref/path,
+   * missing, not a regular file, too big, any git error). Never throws.
+   */
+  readFileAtRef(repo: RepoRef, ref: string, path: string, opts: { maxBytes: number }): Promise<string | null>;
+}
+
+/** GitHub's own record of which issues a pull request closes. */
+export interface ClosingIssueReader {
+  /**
+   * Issues GitHub links as closed by this PR (GraphQL closingIssuesReferences),
+   * in GitHub's order. Throws on GitHub failure.
+   */
+  closingIssueRefs(repo: RepoRef, prNumber: number): Promise<{ owner: string; name: string; number: number }[]>;
+}
+
+/** The per-workspace model override of a system LLM feature (Settings → feature models). */
+export interface FeatureModelSettings {
+  /** The workspace's override for `id`, or undefined when unset / invalid. */
+  featureModelOverride(workspaceId: string, id: FeatureModelId): Promise<FeatureModelChoice | undefined>;
 }

@@ -26,6 +26,17 @@
   `[engineering-insights]` від `UserPromptSubmit`-hook у контексті сесії не з'явився. Що робити: читати
   `.claude/skills/engineering-insights/SKILL.md` напряму й виконувати кроки вручну; перевірити, що hooks справді
   завантажені (папка довірена). Доказ: помилка виклику Skill у сесії 2026-11-23.
+  Update 2026-12-10: в основній сесії вже не відтворюється. Сесія стартувала в батьківській теці; після роботи з файлами
+  в `dev-digest/` проєктні скіли з'явилися в переліку доступних («from dev-digest/.claude/skills»), і
+  `Skill("engineering-insights")` завантажив скіл. Для субагентів не перевірено: усі сім агентів і далі читають скіли
+  файлами (`Skill` у `disallowedTools`).
+
+- **Denylist імен команд у hook-guard пропускає скрипт за шляхом** · 2026-12-10 · confirmed
+  `planner-write-guard.mjs` порівнював лише ім'я команди зі списком заборонених, тож `./scripts/e2e.sh` (і будь-який
+  виконуваний файл за шляхом чи з невідомим іменем) проходив із кодом 0, хоча planner має лише дивитися. Що робити: у
+  guard'ах — allowlist дозволених команд, решта блокується. Виправлено того ж дня; так само зроблено `agent-guard.mjs`.
+  Доказ: `printf '%s' '{"tool_name":"Bash","tool_input":{"command":"./scripts/e2e.sh"}}' | node
+  .claude/hooks/planner-write-guard.mjs` давав `exit=0`, тепер `exit=2`; `planner-write-guard.test.mjs` (188 кейсів).
 
 ## Codebase Patterns
 
@@ -93,6 +104,20 @@
   а саморобні скрипти шкодили: python-скрипт сабагента впав на кодуванні й обнулив `server/src/modules/skills/service.ts`,
   інший записав cp1252-байт `0x97` (тире) у `skills-import.it.test.ts`, після чого Edit відмовляється відкривати файл. Правити
   лише Edit/Write; після чужих правок перевіряти `new TextDecoder('utf-8', { fatal: true })` по змінених файлах.
+  Update 2026-12-10: підтверджено й для багаторядкових вставок: Edit із LF-`old_string`/`new_string` у 9 CRLF-файлах
+  (`reviewer-core/src`, `server/src`, `.env.example`, README) лишив їх суцільно CRLF — `grep -vc $'\r$'` = 0 у кожному.
+  Update 2026-12-10: причина — autocrlf, а не самі файли: `git ls-files --eol client/messages/en/shell.json` → `i/lf
+  w/crlf attr/text=auto`. У репозиторії LF, у робочому дереві CRLF; так само й `messages/*.json` (а не LF, як пише
+  client/INSIGHTS). Новий файл від Write (LF) git при коміті нормалізує — конвертувати руками не треба.
+
+- **Перевірка проміжних комітів у `git worktree` з `node_modules`-junction: typecheck працює, lint і TS2742 — ні** · 2026-12-10 · confirmed
+  Щоб перевірити кожен коміт серії, не чіпаючи робоче дерево: `git worktree add --detach <tmp>` і junction'и
+  `<tmp>/<pkg>/node_modules` → справжні. `cmd //c mklink /J` з Git Bash падає («Invalid switch» — MSYS псує `/J`),
+  працює PowerShell `New-Item -ItemType Junction`. Через junction модулі резолвляться поза проєктом, тож маємо хибні помилки:
+  клієнтський `tsc` дає 2× TS2742 у `skills/*/styles.ts` (так само на базовому коміті), а ESLint `import-x/no-restricted-paths`
+  вважає забороненими навіть `react`/`drizzle-orm` (194 і 80 помилок). Typecheck сервера/ядра й тести достовірні; lint
+  перевіряти лише в основному дереві. Прибирання: спершу зняти junction (`[IO.Directory]::Delete(link, $false)`), потім
+  `git worktree remove --force` — інакше видалення може піти в справжні `node_modules`. Доказ: розбиття intent layer на коміти.
 
 - **Edit/Write перетворюють `\uXXXX` у тексті правки на сам символ** · 2026-12-08 · confirmed
   Регекс невидимих символів, написаний через Edit як `[​-‏…]`, у файлі опинився з реальними zero-width/bidi
@@ -101,6 +126,31 @@
   `grep`-ом рядок після запису. Доказ: `HIDDEN_CHARACTERS` у `server/src/modules/skills/domain.ts` (M3).
   Сам приклад у дужках вище зіпсувався так само: там стоять реальні символи U+200B, U+200F, U+2026, а не escape-текст.
   Виправлення: невидимі там U+200B і U+200F (у регексі) та U+FEFF (у згадці `old_string`); «…» — звичайна U+2026.
+
+- **Новий агент із `.claude/agents/` недоступний у сесії, в якій його створено** · 2026-12-10 · confirmed
+  Виклик `Agent(subagent_type: "researcher")` одразу після створення файлу → `Agent type 'researcher' not found`:
+  перелік агентів читається на старті сесії. Що робити: перезапустити сесію. Обхід без перезапуску — `general-purpose`
+  з дорученням прочитати файл агента й діяти за ним, але тоді `tools`/`disallowedTools` і `hooks` з frontmatter не
+  діють (обмеження тримаються лише на тексті). Доказ: помилка виклику в сесії 2026-12-10 (гілка `Module-L03`).
+  Update 2026-12-10: друга причина тієї самої помилки — сесію відкрито в батьківській теці (`AIAgenticCourse`), а не в
+  `dev-digest`: тоді недоступні й давно закомічені агенти (`Agent type 'researcher' not found`), і перехід робочої
+  теки в `dev-digest` посеред сесії цього не лікує. Офіційна документація (code.claude.com/docs/en/sub-agents.md)
+  каже, що новий файл агента підхоплюється за секунди без перезапуску, — тут це не підтвердилося й окремо не
+  перевірялося. Обхід через `general-purpose` справді не тримає меж: «planner» тричі скористався `Edit`, якого
+  справжній planner не має. Відкривати сесію в `dev-digest`; після обходу звіряти `git status`.
+
+- **Guard, що звіряє шляхи регексами, на Windows обходиться написанням шляху** · 2026-12-10 · confirmed
+  `client/src/Vendor/…` (інший регістр), `docs/skills./x.md` (крапка чи пробіл у кінці сегмента), 8.3-ім'я
+  (`AGENT-~1`) і NTFS-потік (`a.tsx:b.test.tsx`) — це ті самі файли, але чутливе до регістру deny-правило їх не
+  впізнає. `git ls-files --error-unmatch server/test/helpers/PG.ts` теж дає 1 при `core.ignorecase=true`, тож перевірка
+  «файл відстежується» хибно каже «ні». Що робити: deny-правила нечутливі до регістру, такі написання відсікати, для
+  git — pathspec `:(icase,literal)<шлях>`. Доказ: `.claude/hooks/agent-guard.mjs`, кейси в `agent-guard.test.mjs`.
+
+- **Переглянути демо-відео (mp4) без плеєра: кадри ffmpeg у контакт-листи; `drawtext` тут не працює** · 2026-12-10 · confirmed
+  ffmpeg/ffprobe стоять через winget. `-vf "fps=1/10,scale=640:-1"` → кадр кожні 10 с, потім `-framerate 1 -i f_%03d.png
+  -vf tile=3x3` → аркуші 1920 px, які читаються як зображення; деталі — окремий кадр `-ss <t>` з `crop`. Підпис часу
+  через `drawtext` падає з «Fontconfig error: Cannot load default config file» (нема fontconfig) — час рахувати з
+  номера кадру. Звук так не перевірити: розпізнавання мови на машині немає. Доказ: звірка прикладу демо hw-3.
 
 ## Recurring Errors & Fixes
 
@@ -127,6 +177,14 @@
 Шлях пройшов через два глухі кути: pnpm 12 і тихий `db:migrate` на Windows (обидва — вище). Не перевірено: чи нова сесія
 справді підтягує `CLAUDE.md` і викликає skill.
 
+### 2026-12-10
+Набір субагентів розширено з трьох до семи (`plan-verifier`, `architecture-reviewer`, `test-writer`, `doc-writer`) за
+планом `specs/agents-set/plan.md`; обмеження чотирьох нових тримає один параметризований `agent-guard.mjs` (allowlist
+Bash, політика шляхів на агента, 185 кейсів `node --test`). Проєктні агенти в сесії були недоступні (її відкрито в
+батьківській теці), тож дослідження, план і реалізацію виконував `general-purpose` за текстом відповідних агентів.
+Не перевірено: чи нові агенти завантажуються і чи їхні frontmatter-hooks спрацьовують у живій сесії (чек-лист — Task 7
+плану).
+
 ## Open Questions
 
 - **Уніфікувати `vendor/shared` між client і server?** · 2026-11-22 · open
@@ -141,3 +199,14 @@
   Update 2026-12-07: reduce-логіку перевірено — це НЕ пояснення. `scoreFromFindings([])` дає 100, тож «0 знахідок і score 0»
   поточний код видати не може (хіба запис зроблено до детермінованого score). Додано `reconcileVerdict` (verdict узгоджується
   зі знахідками після grounding), але саме цей випадок лишається відкритим: дивитися `raw_output` того запуску.
+- **`agent-guard.mjs` не знає поточної теки: `cd e2e && npm test` проходить** · 2026-12-10 · open
+  Allowlist дозволяє `npm test` для `test-writer` і `plan-verifier` за текстом команди, а в `e2e/` це `tsx run.ts` —
+  браузерний прогін проти запущеного стека (перевірено: обидві політики дають `exit=0`). Зараз стримує лише текст
+  агентів. Наступний крок: вирішити, чи блокувати `cd` в `e2e` для цих політик або звіряти `cwd` із входу hook'а.
+  Update 2026-12-10: закрито того ж дня. Guard бере стартову теку з `cwd` входу hook'а, простежує `cd` у тексті
+  команди й пускає тести лише з `client` / `server` / `reviewer-core` (lint і typecheck — ще з `e2e`); де теку з
+  тексту не видно (`cd $X`, після `||`, у конвеєрі, `&`, here-document, `$(...)`) — блокує. Та сама вада стосувалася
+  `server/clones/<repo>` (чужі репозиторії): `npm test`, `pnpm lint` і однойменний `scripts/check-shared-sync.mjs`
+  звідти теж проходили — закрито разом. Лишилося: `planner-write-guard.mjs` досі звіряє шлях до двох check-скриптів
+  суфіксом (`node server/clones/acme/scripts/check-shared-sync.mjs` → `exit=0`). Доказ: `agent-guard.test.mjs`,
+  розділ «where a script runs» (267 кейсів, 0 падінь; до правки 47 із них падали).
