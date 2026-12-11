@@ -185,6 +185,10 @@
   `Page.captureScreenshot`. `agent-browser` з e2e глобально не встановлено. Відео: ffmpeg concat-демуксер (`file`/
   `duration` на кадр) + склеєні кліпи озвучки; останній кадр concat подовжує відео, тож обрізати `-t <довжина аудіо>`.
   Доказ: `specs/smart-diff/smart-diff-demo.mp4`.
+  Update 2026-12-11: підтверджено на демо Blast Radius (`deviceScaleFactor: 2` → 2880×1800, наближення — `crop` у ffmpeg).
+  Пастка: сторінка PR гортається у внутрішньому контейнері, не у `window` (`window.scrollBy` нічого не робить), а ~230 px
+  зверху — липка шапка з вкладками: прокручувати найближчого предка з `overflow-y: auto` на `top − 260`. Доказ:
+  `specs/blast-radius/demo-script.md` (нотатки до запису).
 
 ## Recurring Errors & Fixes
 
