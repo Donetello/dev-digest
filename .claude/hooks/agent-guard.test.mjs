@@ -69,6 +69,13 @@ fileCases('test-writer', [
   ['Write', 'server/test/helpers/zz-new-helper.ts', 0],
   ['Write', 'reviewer-core/test/run.test.ts', 0],
   ['Write', 'reviewer-core/src/prompt.ts', 2],
+  ['Write', 'mcp/test/tools.test.ts', 0],
+  ['Write', 'mcp/test/helpers/zz-new-helper.ts', 0],
+  ['Write', 'mcp/test/nested/x.test.ts', 2],
+  ['Write', 'mcp/src/index.ts', 2],
+  ['Write', 'mcp/package.json', 2],
+  ['Write', 'mcp/vitest.config.ts', 2],
+  ['Write', 'MCP/test/tools.test.ts', 2],
   ['Write', 'e2e/specs/08-x.flow.json', 2],
   ['Write', '../outside.test.ts', 2],
   // beyond the plan's list: the same rules by other spellings
@@ -292,6 +299,9 @@ const TEST_RUN_FOLDERS = [
   ['cd e2e && echo $(npm test)', 2],
   ['cd client; pnpm test', 0],
   ['cd ./reviewer-core/ && npm test', 0],
+  ['cd mcp && npm test', 0],
+  ['cd mcp/test && npm test', 2],
+  ['cd mcp/node_modules/zod && npm test', 2],
   ['(cd server && pnpm test)', 0],
   ['git status --short && cd server && pnpm test', 0],
   ['cd server && pnpm test && cd ../client && pnpm test', 0],
@@ -347,6 +357,8 @@ bashCases('architecture-reviewer', [
   ['cd server/clones/acme && pnpm exec eslint .', 2],
   ['cd server/clones/acme && npm run typecheck', 2],
   ['cd e2e && npm run typecheck', 0], // tsc --noEmit: e2e has no lint and its tests stay closed
+  ['cd mcp && npm run typecheck', 0],
+  ['cd mcp && npm test', 2], // this agent runs no tests
   ['cd server/clones/acme && node scripts/check-shared-sync.mjs', 2],
   ['node server/clones/acme/scripts/check-shared-sync.mjs', 2],
   ['cd client && node ../scripts/check-shared-sync.mjs', 0],

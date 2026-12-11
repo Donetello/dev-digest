@@ -45,6 +45,9 @@
   `contracts/{eval-ci,knowledge,productionize,trace}.ts`. Зміну контракту робити в обох копіях і перевіряти сумісність.
   Update 2026-11-22: спосіб, що спрацював для `cost_usd` (`trace`, `review-api`, `platform`): один скрипт із однаковими
   заміною й перевіркою «рівно один збіг» для `server/…` і `client/…`, потім порівняння `git diff` обох копій (були ідентичні).
+  Update 2026-12-11 (Blast Radius): той самий прийом для `BlastRadiusResponse` у `contracts/review-api.ts` — `diff` копій
+  порожній, `check-shared-sync` in sync. Правило «vendor/shared do-not-touch» не забороняє зміну в обох копіях; планер
+  спершу тримав DTO в модулі сервера, а клієнт копіював тип руками — architecture-reviewer це зловив (F1).
 - **Чотири незалежні пакети без workspace** · 2026-11-22 · confirmed
   Кожен має свій lockfile; `server`/`client` — pnpm, `reviewer-core`/`e2e` — **npm**. Спільний код — через tsconfig path
   alias (`@devdigest/reviewer-core` → `../reviewer-core/src`), а не опубліковані модулі.
@@ -54,6 +57,17 @@
   `approve`/100 «diff is empty» і не бачать hardcoded Stripe-ключ зі сід-рев'ю (CRITICAL 0.98 `src/config.ts:12`), тож цей PR
   не міряє якість агентів. Для порівняння до/після використовуй реальний PR (`Donetello/pomrok`, є клон і diff).
   Доказ: `GET /runs/:id/trace`, `GET /pulls/:id/reviews`.
+  Update 2026-12-11: уточнено для `Donetello/pomrok#3`: у клоні немає гілки `codex/pomrok-web`, `git diff` падає, і
+  сервер бере збережені патчі PR («Using the persisted PR file patches…») — diff непорожній (9 файлів), рев'ю валідне.
+  Ще: у trace `verdict=approve, score=0`, а API/MCP віддає `score: 100` (прогін `fb966538…`) — різна семантика, не баг?
+
+- **Новий пакет у корені невидимий для субагентів, поки його не внесено в allowlist'и hooks** · 2026-12-11 · confirmed
+  `RUN_FOLDERS` у `.claude/hooks/agent-guard.mjs` (~287) дозволяє `tests` лише в `client`/`server`/`reviewer-core`, `lint`
+  ще й в `e2e`; `routing.json` (`typescript-expert`) охоплює лише ці чотири. Тож для `mcp/` (M4) plan-verifier і test-writer не
+  запустять тести, а рев'ю типів не спрацює. Що робити: разом із новим пакетом додати його в обидва списки (+ кейси в
+  `agent-guard.test.mjs`, шлях у `test-writer.allow`). Доказ: Open questions у `specs/mcp-server/plan.md`.
+  Update 2026-12-11: для `mcp/` розв'язано (Task 1 плану): `mcp` у `RUN_FOLDERS` (tests, lint), у `test-writer` allow/createOnly
+  і в `routing.json`; `node --test .claude/hooks/agent-guard.test.mjs` — 282 pass, 0 fail. Рецепт лишається для наступного пакета.
 
 ## Tool & Library Notes
 

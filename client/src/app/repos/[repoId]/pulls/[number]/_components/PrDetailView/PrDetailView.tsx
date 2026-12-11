@@ -20,6 +20,7 @@ import { PrContextProvider } from "../../pr-context";
 import { PrDetailHeader } from "../PrDetailHeader";
 import { OverviewTab } from "../OverviewTab";
 import { IntentCard } from "../IntentCard";
+import { BlastRadiusCard } from "../BlastRadiusCard";
 import { FindingsTab } from "../FindingsTab";
 import { DiffTab } from "../DiffTab";
 import { RunTraceDrawer } from "../RunTraceDrawer";
@@ -140,7 +141,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
         />
 
         <div style={contentStyle}>
-          {tab === "overview" && <OverviewTab prBody={pr.body} intent={<IntentCard prId={prId} />} />}
+          {tab === "overview" && <OverviewTab prBody={pr.body} intent={<IntentCard prId={prId} />} blast={<BlastRadiusCard prId={prId} repoId={repoId} />} />}
 
           {tab === TAB_RUNS && (
             <FindingsTab

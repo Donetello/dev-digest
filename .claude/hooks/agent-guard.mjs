@@ -53,17 +53,20 @@ const POLICIES = {
         /^client\/src\/.+\.test\.tsx?$/, // beside the component / helper / hook
         /^server\/test\/[^/]+\.test\.ts$/, // flat: unit *.test.ts and integration *.it.test.ts
         /^reviewer-core\/test\/[^/]+\.test\.ts$/,
+        /^mcp\/test\/[^/]+\.test\.ts$/,
       ],
       createOnly: [
         /^client\/src\/test\/[^/]+\.tsx?$/, // shared fixtures and helpers: other tests depend on the tracked ones
         /^server\/test\/helpers\/[^/]+\.ts$/,
         /^reviewer-core\/test\/helpers\/[^/]+\.ts$/,
+        /^mcp\/test\/helpers\/[^/]+\.ts$/,
       ],
     },
     bash: new Set(['checks', 'lint', 'tests', 'docker-info']),
     may:
       'Test-writer пише лише тестові файли: client/src/**/*.test.ts(x) (не vendor), server/test/*.test.ts, ' +
-      'reviewer-core/test/*.test.ts і нові файли у client/src/test, server/test/helpers, reviewer-core/test/helpers; ' +
+      'reviewer-core/test/*.test.ts, mcp/test/*.test.ts і нові файли у client/src/test, server/test/helpers, ' +
+      'reviewer-core/test/helpers, mcp/test/helpers; ' +
       'у Bash - перегляд, тести, typecheck і lint пакета (cd <pkg> && <cmd>), check-layers / check-shared-sync, docker info.',
   },
   'doc-writer': {
@@ -284,9 +287,10 @@ const READONLY_SCRIPTS = ['scripts/check-shared-sync.mjs', '.claude/skills/onion
 let here = null;
 // Folders, relative to the repository root, where a package-manager script run is allowed. Exact names: a folder
 // inside a package may have a package.json of its own (server/clones/<repo>), and e2e's `npm test` is the browser run.
+// mcp: `npm test` = hermetic vitest (pretest builds dist/), `npm run typecheck`.
 const RUN_FOLDERS = {
-  tests: ['client', 'server', 'reviewer-core'],
-  lint: ['client', 'server', 'reviewer-core', 'e2e'], // e2e has only `npm run typecheck` (tsc --noEmit)
+  tests: ['client', 'server', 'reviewer-core', 'mcp'],
+  lint: ['client', 'server', 'reviewer-core', 'e2e', 'mcp'], // e2e has only `npm run typecheck` (tsc --noEmit)
 };
 // Git Bash writes a drive as "/d/..."; node on Windows would read that as a folder "d" on the current drive.
 const fromShellPath = (p) => (process.platform === 'win32' ? p.replace(/^\/([A-Za-z])\//, '$1:/') : p);
