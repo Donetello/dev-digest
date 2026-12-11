@@ -9,13 +9,15 @@ interface OverviewTabProps {
   prBody: string | null | undefined;
   /** The Intent card; passed in as a slot so this tab stays free of data fetching. */
   intent?: React.ReactNode;
+  /** The Blast radius card; a slot too, shown on its own full-width row after the description. */
+  blast?: React.ReactNode;
 }
 
 /**
  * Overview tab: a grid of cards, as in the design — the PR intent on the left, the PR description
  * (or an empty state when the PR has none) on the right. On a narrow screen the cards stack.
  */
-export function OverviewTab({ prBody, intent }: OverviewTabProps) {
+export function OverviewTab({ prBody, intent, blast }: OverviewTabProps) {
   const t = useTranslations("prReview");
   const hasBody = !!prBody?.trim();
   return (
@@ -28,6 +30,11 @@ export function OverviewTab({ prBody, intent }: OverviewTabProps) {
         </Card>
       ) : (
         <EmptyState icon="FileText" title={t("overview.noDescription")} body={t("overview.noDescriptionHint")} />
+      )}
+      {blast && (
+        <div data-testid="overview-blast" style={s.fullRow}>
+          {blast}
+        </div>
       )}
     </div>
   );

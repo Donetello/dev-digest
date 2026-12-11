@@ -60,6 +60,26 @@ _Конвенції й архітектурні рішення, яких нем�
   — `domain.ts` і папка `domain/` уживаються разом. Доказ: правила Smart Diff → `reviews/domain/smart-diff-rules.ts`
   (знахідка F1 architecture-reviewer), `check-layers` 0 нових.
 
+- **`pr_files` пише лише `GET /pulls/:id` — рев'ю PR, який не відкривали в UI, може піти з порожнім diff** · 2026-12-11 · suspected
+  Файли PR зберігає `PullsService.getDetail` (`replaceDetail`), а `diff-loader` у рев'ю з них відновлює diff, коли
+  git-шлях не дав результату; `fetchPullHead` ніде, крім адаптерів, не викликається. Тож клієнт без UI (MCP, скрипт)
+  перед `POST /pulls/:id/review` має викликати `GET /pulls/:id`. Перевірено читанням коду, живцем не відтворено.
+  Доказ: `pulls/service.ts:108-124`, `reviews/diff-loader.ts:9,37`; припущення A7 у `specs/mcp-server/plan.md`.
+  Update 2026-12-11 (Blast Radius): у dev-БД 5 PR `Donetello/pomrok` (#5–#10) мають 0 рядків `pr_files` — їх не відкривали
+  в UI. `GET /pulls/:id/blast` для такого PR не кличе фасад і віддає `reason: 'no_pr_files'`, а MCP — крок «відкрий PR у UI».
+
+- **Blast із індексу: викликач без рядка `file_rank` мовчки зникає** · 2026-12-11 · confirmed
+  `RepoIntelRepository.getResolvedCallers` робить inner join на `file_rank`, тож посіяний в it-тесті індекс без rank для
+  файла-викликача дає 0 викликачів без жодної помилки. Порядок сівби: `upsertIndexState` → `insertSymbols` →
+  `insertReferences` → `replaceEdges` → `resolveReferences({ reset: false })` → `replaceFileRank` → `replaceFileFacts`.
+  Доказ: `test/blast.it.test.ts` (хелпер сівби).
+
+- **`file_facts` бере ендпоінти й з тестових файлів, тож blast приписує символу «ендпоінт» тесту** · 2026-12-11 · confirmed
+  На `Donetello/pomrok#12` майже кожен символ має `POST /practice`: викликач — `server/game.test.ts`, де supertest робить
+  `post('/practice')`, а `extractEndpoints` бачить це як маршрут. Справжній `server/api.ts` (3 маршрути) у викликачах не з'являється,
+  бо змінені символи він не імпортує. Не виправлено (індексатор поза межами фічі); кандидат: пропускати `*.test.*`/`*.spec.*`
+  у `file_facts` або позначати їх. Доказ: `curl /pulls/f5b4b90f-…/blast`, `select … from file_facts`.
+
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
   `test/indexer-pipeline.test.ts` (6) і `test/git-adapter-safety.test.ts` (2): очікують `/tmp/…` і `\n`, а отримують `D:\tmp\…` і `\r\n`
@@ -76,6 +96,8 @@ _Конвенції й архітектурні рішення, яких нем�
   Update 2026-12-10 (логування складання промпта): лише hermetic (`--exclude '**/*.it.test.ts'`) — ті самі 8 падінь,
   «8 failed | 436 passed» (444, 43 файли); `vitest run reviews --no-file-parallelism` — 6 файлів / 50 тестів, 0 skipped.
   Update 2026-12-10 (Smart Diff): hermetic — ті самі 8 падінь, «8 failed | 488 passed» (496, 45 файлів).
+  Update 2026-12-11 (M4, `GET /runs/:id/result`): hermetic — ті самі 8 падінь (`indexer-pipeline` ×6, `git-adapter-safety`
+  ×2), «8 failed | 499 passed» (46 файлів); `run-result.it.test.ts` — 7 passed, 0 skipped.
 
 - **Повний `vitest run` може показати інтеграційні файли як skipped («Docker not available») при живому Docker** · 2026-12-07 · suspected
   Один повний прогін пропустив 12 `*.it.test.ts`; окремо ті самі файли пройшли. Гіпотеза: 5-секундна перевірка `docker info`

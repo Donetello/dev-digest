@@ -4,6 +4,8 @@ import type {
   NewStoredIntent,
   PullForIntent,
   ReviewFindingRefs,
+  RunRecord,
+  RunReviewRecord,
   SmartDiffSourceFile,
   StoredIntent,
 } from './domain.js';
@@ -33,6 +35,19 @@ export interface SmartDiffRepo {
 /** Everything the Smart Diff use case needs. The container satisfies it structurally. */
 export interface SmartDiffDeps {
   smartDiff: SmartDiffRepo;
+}
+
+/** Persistence the run-result use case needs. Speaks domain types only. */
+export interface RunResultRepo {
+  /** The run with its agent name, PR number and repo full name; undefined when not in this workspace. */
+  getRun(workspaceId: string, runId: string): Promise<RunRecord | undefined>;
+  /** Reviews with reviews.run_id = runId in this workspace, each with its findings ordered by file, start line. */
+  listReviews(workspaceId: string, runId: string): Promise<RunReviewRecord[]>;
+}
+
+/** Everything the run-result use case needs. The container satisfies it structurally. */
+export interface RunResultDeps {
+  runResults: RunResultRepo;
 }
 
 /** Where the use case reports progress; the run logger satisfies it as is. */

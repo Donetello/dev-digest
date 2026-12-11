@@ -90,6 +90,66 @@ export function contentFromAddedPatch(patch: string | null): string | null {
   return out.join('\n');
 }
 
+// ---- Run result -----------------------------------------------------------
+
+export type RunStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'unknown';
+
+/** agent_runs.status is free text: the four known values pass, null and anything else become 'unknown'. */
+export function toRunStatus(raw: string | null): RunStatus {
+  return raw === 'running' || raw === 'done' || raw === 'failed' || raw === 'cancelled' ? raw : 'unknown';
+}
+
+/** One agent run with its agent name, PR number and repo; PR/agent fields are null when those rows are gone. */
+export interface RunRecord {
+  id: string;
+  prId: string | null;
+  prNumber: number | null;
+  repoFullName: string | null;
+  agentId: string | null;
+  agentName: string | null;
+  status: string | null;
+  error: string | null;
+  ranAt: Date;
+  durationMs: number | null;
+}
+
+export interface RunReviewFinding {
+  id: string;
+  severity: string;
+  category: string;
+  title: string;
+  file: string;
+  startLine: number;
+  endLine: number;
+  rationale: string;
+  suggestion: string | null;
+  confidence: number;
+  dismissed: boolean;
+}
+
+export interface RunReviewRecord {
+  id: string;
+  verdict: string | null;
+  summary: string | null;
+  score: number | null;
+  createdAt: Date;
+  findings: RunReviewFinding[];
+}
+
+export interface RunResult {
+  run: Omit<RunRecord, 'status'> & { status: RunStatus };
+  review: RunReviewRecord | null;
+}
+
+/** Normalises the status and keeps the newest review (by createdAt), or null. */
+export function buildRunResult(run: RunRecord, reviews: RunReviewRecord[]): RunResult {
+  let newest: RunReviewRecord | null = null;
+  for (const r of reviews) {
+    if (newest === null || r.createdAt.getTime() > newest.createdAt.getTime()) newest = r;
+  }
+  return { run: { ...run, status: toRunStatus(run.status) }, review: newest };
+}
+
 // ---- Smart Diff -----------------------------------------------------------
 
 /**

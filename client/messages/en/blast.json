@@ -1,16 +1,38 @@
 {
+  "title": "Blast radius",
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "symbols": "{count, plural, one {# symbol} other {# symbols}}",
+    "callers": "{count, plural, one {# caller} other {# callers}}",
+    "endpoints": "{count, plural, one {# endpoint} other {# endpoints}}",
+    "crons": "{count, plural, one {# cron} other {# crons}}"
   },
   "view": {
     "tree": "tree",
     "graph": "graph"
   },
-  "callerCount": "{count} callers",
-  "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
+  "noDownstream": "{count, plural, one {# changed symbol, no downstream callers found.} other {# changed symbols, no downstream callers found.}}",
+  "noSymbols": "No symbols are declared in the changed files, so there is no blast radius to show.",
+  "loadError": "Couldn't load the blast radius.",
+  "endpointsLabel": "Affected endpoints",
+  "cronsLabel": "Affected cron jobs",
+  "expand": "Show callers of {symbol}",
+  "collapse": "Hide callers of {symbol}",
+  "openOnGithub": "Open {file}:{line} on GitHub",
+  "degraded": {
+    "badge": "Incomplete"
+  },
+  "reason": {
+    "flag_off": "Repository intelligence is turned off, so this is a best-effort text search.",
+    "index_failed": "The last index build failed, so this is a best-effort text search.",
+    "index_partial": "The index is partial: some files were not indexed, so callers may be missing.",
+    "repo_too_large": "The repository is too large to index fully, so callers may be missing.",
+    "no_data": "This repository has no usable index yet, so this is a best-effort text search.",
+    "no_pr_files": "This PR's changed files aren't stored yet — reload the page."
+  },
+  "resync": "Resync index",
+  "resyncing": "Resyncing…",
+  "resyncTimeout": "The resync is taking longer than expected. Try again in a moment.",
   "graph": {
     "empty": "No downstream callers to graph.",
     "ariaLabel": "Blast radius graph"
