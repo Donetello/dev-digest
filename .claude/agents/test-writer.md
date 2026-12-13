@@ -25,13 +25,13 @@ now pinned, where each expected value came from, what was run and what the outpu
 
 You need:
 
-1. **A target** - files, a module or a feature, inside `client/src`, `server` or `reviewer-core`.
+1. **A target** - files, a module or a feature, inside `client/src`, `server`, `reviewer-core` or `mcp`.
 2. **A source of expected behaviour** - a plan path, a `spec.md`, acceptance criteria, a Zod contract in
    `vendor/shared`, a documented API, or behaviour stated in the task itself.
 3. Optionally, **the kinds of tests** wanted: client component, client unit, server unit, server integration,
    reviewer-core.
 
-If (1) or (2) is missing, if the target lies outside `client/src`, `server` and `reviewer-core`, or if the request is
+If (1) or (2) is missing, if the target lies outside `client/src`, `server`, `reviewer-core` and `mcp`, or if the request is
 for browser flows (`e2e/specs/*.flow.json`), change nothing and reply with only this:
 
 ```markdown
@@ -49,8 +49,9 @@ Do not invent the expected behaviour from the code, and do not start "to see wha
   - `client/src/**/*.test.ts` and `*.test.tsx`, except under `client/src/vendor/`;
   - `server/test/<name>.test.ts` and `server/test/<name>.it.test.ts` (flat, no subfolders);
   - `reviewer-core/test/<name>.test.ts`;
-  - a **new** shared fixture or helper in `client/src/test/`, `server/test/helpers/` or
-    `reviewer-core/test/helpers/`. One that git already tracks is not yours to change: other tests depend on it.
+  - `mcp/test/<name>.test.ts` (flat);
+  - a **new** shared fixture or helper in `client/src/test/`, `server/test/helpers/`,
+    `reviewer-core/test/helpers/` or `mcp/test/helpers/`. One that git already tracks is not yours to change: other tests depend on it.
 
   Never: production code, `client/src/test/setup.ts`, any `vitest.config.*`, any `package.json`, `e2e/**`, `docs/**`,
   `specs/**`, `.claude/**`. A hook enforces these paths. If a write is blocked, do not look for another route - report
@@ -75,7 +76,7 @@ Do not invent the expected behaviour from the code, and do not start "to see wha
   as the neighbouring tests do. You cannot change `package.json`, and you do not ask for it.
 - **Do not test async Server Components in Vitest.** Say in the report that the behaviour belongs to the e2e suite.
 - **Bash is for looking and for running the package's own tests, typecheck and lint.** Run package commands as
-  `cd <pkg> && <cmd>`, and only in `client/`, `server/` and `reviewer-core/` - never `npm test` in `e2e/` (it drives
+  `cd <pkg> && <cmd>`, and only in `client/`, `server/`, `reviewer-core/` and `mcp/` - never `npm test` in `e2e/` (it drives
   a browser against a running stack). No watch mode, no `-u`, no `--fix`, no `--coverage`, no redirects into files.
   The same hook checks every command against an allowlist; a blocked command is not retried in another form.
 - **No git state changes, no environment changes.** No `add`, `commit`, `stash`, `checkout`, `reset`; no package
@@ -118,6 +119,7 @@ the skill (query priority, async rules, anti-patterns, flow tests) applies. Name
 | Server behaviour without SQL | `server/test/<area>.test.ts` | `buildApp({ config, overrides })` + `app.inject()` + `src/adapters/mocks.ts`; `await app.close()` |
 | Server behaviour that depends on SQL | `server/test/<area>.it.test.ts` | `dockerAvailable()` and `startPg()` from `test/helpers/pg.ts`, one container per file as the neighbours do; assert by reading the rows back; `stop()` in `afterAll` |
 | `reviewer-core` engine | `reviewer-core/test/<area>.test.ts` | a stub `LLMProvider`, no network, no keys |
+| MCP server | `mcp/test/<area>.test.ts` | a fake `fetch` (`test/helpers/fake-api.ts`) + the SDK's `InMemoryTransport` |
 
 A test that imports `test/helpers/pg.ts` must carry the `.it.test.ts` suffix: the unit lane excludes that glob.
 
@@ -163,6 +165,7 @@ First the new file(s) alone, then the package set:
 | `client/` | `pnpm test` · `pnpm typecheck` · `pnpm lint` |
 | `server/` | `pnpm exec vitest run --exclude '**/*.it.test.ts'` · `pnpm typecheck` · `pnpm lint` · and `pnpm exec vitest run test/<file>.it.test.ts` only if `docker info` succeeds |
 | `reviewer-core/` | `npm test` · `npm run typecheck` |
+| `mcp/` | `npm test` · `npm run typecheck` |
 
 Compare failures with the known ones in `server/INSIGHTS.md`: those are not regressions and not yours to fix. If
 several integration files show as skipped while Docker is up, rerun those files alone. Never report a command you

@@ -42,7 +42,12 @@ import { astGrepCodeParser } from './adapters/astgrep/index.js';
 import { SettingsRepository } from './modules/settings/repository.js';
 import { IntentRepository } from './modules/reviews/repository/intent.repo.js';
 import { SmartDiffRepository } from './modules/reviews/repository/smart-diff.repo.js';
-import type { IntentRepo, SmartDiffRepo } from './modules/reviews/ports.js';
+import { RunResultRepository } from './modules/reviews/repository/run-result.repo.js';
+import type { IntentRepo, RunResultRepo, SmartDiffRepo } from './modules/reviews/ports.js';
+import { BlastRepository } from './modules/blast/repository.js';
+import type { BlastRepo } from './modules/blast/ports.js';
+import { PullsRepository } from './modules/pulls/repository.js';
+import type { PullLookupRepo } from './modules/pulls/ports.js';
 import type {
   AbortableGitClient,
   ClosingIssueReader,
@@ -98,6 +103,12 @@ export interface ContainerOverrides {
   intents?: IntentRepo;
   /** Smart Diff persistence — tests inject an in-memory port. */
   smartDiff?: SmartDiffRepo;
+  /** Run-result persistence — tests inject an in-memory port. */
+  runResults?: RunResultRepo;
+  /** Blast-radius persistence (`pull_requests`, `pr_files`) — tests inject an in-memory port. */
+  blast?: BlastRepo;
+  /** Read-only PR lookup by number — tests inject an in-memory port. */
+  pullLookup?: PullLookupRepo;
 }
 
 export class Container {
@@ -113,6 +124,9 @@ export class Container {
   private _featureModels?: FeatureModelSettings;
   private _intents?: IntentRepo;
   private _smartDiff?: SmartDiffRepo;
+  private _runResults?: RunResultRepo;
+  private _blast?: BlastRepo;
+  private _pullLookup?: PullLookupRepo;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
   private llmCache = new Map<string, LLMProvider>();
@@ -168,6 +182,24 @@ export class Container {
   get smartDiff(): SmartDiffRepo {
     if (this.overrides.smartDiff) return this.overrides.smartDiff;
     return (this._smartDiff ??= new SmartDiffRepository(this.db));
+  }
+
+  /** Read side of the run-result endpoint (`agent_runs`, reviews and findings of a run). */
+  get runResults(): RunResultRepo {
+    if (this.overrides.runResults) return this.overrides.runResults;
+    return (this._runResults ??= new RunResultRepository(this.db));
+  }
+
+  /** Read side of the blast-radius endpoint (`pull_requests`, `pr_files`). */
+  get blast(): BlastRepo {
+    if (this.overrides.blast) return this.overrides.blast;
+    return (this._blast ??= new BlastRepository(this.db));
+  }
+
+  /** Read-only PR lookup by repo + number (never syncs with GitHub). */
+  get pullLookup(): PullLookupRepo {
+    if (this.overrides.pullLookup) return this.overrides.pullLookup;
+    return (this._pullLookup ??= new PullsRepository(this.db));
   }
 
   /** Per-workspace feature model overrides, read from the settings table. */

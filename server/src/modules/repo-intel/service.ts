@@ -34,6 +34,7 @@ import type {
   BlastCallerRow,
   BlastChangedSymbol,
   BlastResult,
+  DegradedReason,
   FileRankRow,
   IndexResult,
   IndexState,
@@ -49,7 +50,8 @@ import {
   INDEXER_VERSION,
   MAX_CALLERS_PER_SYMBOL,
 } from './constants.js';
-import { runFullIndex, type IndexPayload } from './pipeline/full.js';
+import { capCallersPerSymbol } from './domain.js';
+import { runFullIndex,type IndexPayload } from './pipeline/full.js';
 import { runIncremental } from './pipeline/incremental.js';
 
 /**
@@ -222,9 +224,13 @@ export class RepoIntelService implements RepoIntel {
   async getBlastRadius(repoId: string, changedFiles: string[]): Promise<BlastResult> {
     // T3: serve from the persistent index when it's built. Falls through to the
     // ripgrep best-effort below when the flag is off / index is absent.
+    let fallbackReason: DegradedReason = this.container.config.repoIntelEnabled ? 'no_data' : 'flag_off';
     if (this.container.config.repoIntelEnabled && changedFiles.length > 0) {
-      const persistent = await this.tryPersistentBlast(repoId, changedFiles);
-      if (persistent) return persistent;
+      const state = await this.repo.tryGetIndexState(repoId);
+      if (state && (state.status === 'full' || state.status === 'partial')) {
+        return this.tryPersistentBlast(repoId, changedFiles, state.status === 'partial');
+      }
+      if (state?.status === 'failed') fallbackReason = 'index_failed';
     }
 
     const empty: BlastResult = {
@@ -232,7 +238,7 @@ export class RepoIntelService implements RepoIntel {
       callers: [],
       impactedEndpoints: [],
       degraded: true,
-      reason: 'no_data',
+      reason: fallbackReason,
     };
 
     const repo = await this.repo.getRepoBasics(repoId);
@@ -260,7 +266,6 @@ export class RepoIntelService implements RepoIntel {
     }
 
     const callerRows: BlastCallerRow[] = [];
-    const endpoints = new Set<string>();
     const callerSeen = new Set<string>();
 
     for (const sym of changedSymbols) {
@@ -270,7 +275,6 @@ export class RepoIntelService implements RepoIntel {
       } catch {
         continue;
       }
-      const callerFiles = new Set<string>();
       for (const r of refs) {
         if (r.fromPath === sym.file) continue; // skip the decl's own file
         const callerName = enclosingSymbolName(allSymbols, r.fromPath, r.line);
@@ -284,24 +288,27 @@ export class RepoIntelService implements RepoIntel {
           line: r.line,
           rank: 0, // ripgrep/degraded path has no persistent rank
         });
-        callerFiles.add(r.fromPath);
       }
+    }
 
-      // Detect HTTP routes reachable from any caller file (best-effort, just
-      // like the legacy blast service).
-      for (const file of callerFiles) {
-        const content = await readClone(repo.clonePath, file);
-        if (!content) continue;
-        for (const e of extractEndpoints(content)) endpoints.add(e);
-      }
+    // Per-symbol cap first, so an endpoint is never attributed to a dropped caller.
+    const callers = capCallersPerSymbol(callerRows, MAX_CALLERS_PER_SYMBOL);
+
+    // Detect HTTP routes reachable from any kept caller file (best-effort, just
+    // like the legacy blast service).
+    const endpoints = new Set<string>();
+    for (const file of new Set(callers.map((c) => c.file))) {
+      const content = await readClone(repo.clonePath, file);
+      if (!content) continue;
+      for (const e of extractEndpoints(content)) endpoints.add(e);
     }
 
     return {
       changedSymbols,
-      callers: callerRows,
+      callers,
       impactedEndpoints: [...endpoints],
       degraded: true,
-      reason: 'no_data',
+      reason: fallbackReason,
     };
   }
 
@@ -317,9 +324,12 @@ export class RepoIntelService implements RepoIntel {
   private async tryPersistentBlast(
     repoId: string,
     changedFiles: string[],
-  ): Promise<BlastResult | null> {
-    const state = await this.repo.tryGetIndexState(repoId);
-    if (!state || (state.status !== 'full' && state.status !== 'partial')) return null;
+    partial: boolean,
+  ): Promise<BlastResult> {
+    // A partial index still answers, but the result is tagged so consumers can say so.
+    const tag: Pick<BlastResult, 'degraded' | 'reason'> = partial
+      ? { degraded: true, reason: 'index_partial' }
+      : { degraded: false };
 
     // Changed symbols = declared in a changed file. Skip the qualified
     // `Class.method` dual-emit (the bare form already covers the name).
@@ -337,7 +347,7 @@ export class RepoIntelService implements RepoIntel {
       nameSet.add(s.name);
     }
     if (nameSet.size === 0) {
-      return { changedSymbols, callers: [], impactedEndpoints: [], degraded: false };
+      return { changedSymbols, callers: [], impactedEndpoints: [], ...tag };
     }
 
     // Resolved cross-file callers.
@@ -372,10 +382,12 @@ export class RepoIntelService implements RepoIntel {
       });
     }
     callers.sort((a, b) => b.rank - a.rank);
+    const keptCallers = capCallersPerSymbol(callers, MAX_CALLERS_PER_SYMBOL);
 
     // Precomputed facts per caller file (endpoints + crons), so consumers can
     // attribute them to the changed symbol whose callers live in that file.
-    const facts = await this.repo.getFileFacts(repoId, callerFiles);
+    // Only files of callers that survived the per-symbol cap.
+    const facts = await this.repo.getFileFacts(repoId, [...new Set(keptCallers.map((c) => c.file))]);
     const endpoints = new Set<string>();
     const factsByFile: Record<string, { endpoints: string[]; crons: string[] }> = {};
     for (const f of facts) {
@@ -385,10 +397,10 @@ export class RepoIntelService implements RepoIntel {
 
     return {
       changedSymbols,
-      callers: callers.slice(0, MAX_CALLERS_PER_SYMBOL),
+      callers: keptCallers,
       impactedEndpoints: [...endpoints],
       factsByFile,
-      degraded: false,
+      ...tag,
     };
   }
 

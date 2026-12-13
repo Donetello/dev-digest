@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PrDetail, PrMeta } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
+import type { PullLookupRepo } from './ports.js';
 
 /**
  * pulls data-access layer: every query the PR list, PR detail and the manual
@@ -26,8 +27,23 @@ export interface LatestReview {
 
 const toDate = (iso: string | null | undefined): Date | null => (iso ? new Date(iso) : null);
 
-export class PullsRepository {
+export class PullsRepository implements PullLookupRepo {
   constructor(private db: Db) {}
+
+  /** Read-only lookup of a stored PR by number; scoped by workspace and repo. */
+  async findPullIdByNumber(workspaceId: string, repoId: string, number: number): Promise<string | undefined> {
+    const [row] = await this.db
+      .select({ id: t.pullRequests.id })
+      .from(t.pullRequests)
+      .where(
+        and(
+          eq(t.pullRequests.workspaceId, workspaceId),
+          eq(t.pullRequests.repoId, repoId),
+          eq(t.pullRequests.number, number),
+        ),
+      );
+    return row?.id;
+  }
 
   async getRepo(workspaceId: string, repoId: string): Promise<RepoRow | undefined> {
     const [row] = await this.db

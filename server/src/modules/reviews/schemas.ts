@@ -1,6 +1,81 @@
 import { z } from 'zod';
 import { RunRequest, type PrIntentRecord, type SmartDiffResponse } from '@devdigest/shared';
-import type { SmartDiffView, StoredIntent } from './domain.js';
+import type { RunResult, SmartDiffView, StoredIntent } from './domain.js';
+
+/**
+ * `GET /runs/:id/result` response. Server-side DTO (vendor/shared is do-not-touch).
+ * `severity`, `category` and `verdict` are plain strings: they are free text in the DB.
+ */
+export const RunResultResponse = z.object({
+  run_id: z.string().uuid(),
+  status: z.enum(['running', 'done', 'failed', 'cancelled', 'unknown']),
+  error: z.string().nullable(),
+  pr_id: z.string().nullable(),
+  pr_number: z.number().int().nullable(),
+  repo_full_name: z.string().nullable(),
+  agent_id: z.string().nullable(),
+  agent_name: z.string().nullable(),
+  ran_at: z.string(),
+  duration_ms: z.number().int().nullable(),
+  review: z
+    .object({
+      id: z.string(),
+      verdict: z.string().nullable(),
+      summary: z.string().nullable(),
+      score: z.number().int().nullable(),
+      findings: z.array(
+        z.object({
+          id: z.string(),
+          severity: z.string(),
+          category: z.string(),
+          title: z.string(),
+          file: z.string(),
+          start_line: z.number().int(),
+          end_line: z.number().int(),
+          rationale: z.string(),
+          suggestion: z.string().nullable(),
+          confidence: z.number(),
+          dismissed: z.boolean(),
+        }),
+      ),
+    })
+    .nullable(),
+});
+export type RunResultResponse = z.infer<typeof RunResultResponse>;
+
+export function toRunResultDto({ run, review }: RunResult): RunResultResponse {
+  return {
+    run_id: run.id,
+    status: run.status,
+    error: run.error,
+    pr_id: run.prId,
+    pr_number: run.prNumber,
+    repo_full_name: run.repoFullName,
+    agent_id: run.agentId,
+    agent_name: run.agentName,
+    ran_at: run.ranAt.toISOString(),
+    duration_ms: run.durationMs,
+    review: review && {
+      id: review.id,
+      verdict: review.verdict,
+      summary: review.summary,
+      score: review.score,
+      findings: review.findings.map((f) => ({
+        id: f.id,
+        severity: f.severity,
+        category: f.category,
+        title: f.title,
+        file: f.file,
+        start_line: f.startLine,
+        end_line: f.endLine,
+        rationale: f.rationale,
+        suggestion: f.suggestion,
+        confidence: f.confidence,
+        dismissed: f.dismissed,
+      })),
+    },
+  };
+}
 
 /**
  * Body of `POST /pulls/:id/review`, derived from the shared `RunRequest`.

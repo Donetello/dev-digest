@@ -132,6 +132,14 @@ cd ../client && pnpm install && pnpm dev               # web on :3000
 (unit/integration split: `pnpm exec vitest run --exclude '**/*.it.test.ts'` / `pnpm exec vitest run .it.test`)
 `client/`: `dev` · `build` · `start` · `test` · `typecheck`
 
+## MCP server (Claude Code / Cursor / Codex)
+
+`mcp/` — локальний stdio MCP-сервер `devdigest`: п'ять інструментів (`list_agents`, `run_agent_on_pr`, `get_findings`,
+`get_conventions`, `get_blast_radius` — заглушка) для coding-агентів. Це тонкий клієнт REST API на `:3001`.
+Запускається **лише окремою командою** (`scripts/dev.sh` його не стартує, кореневого `.mcp.json` немає):
+`cd mcp && npm ci && npm run build`, далі `claude --mcp-config mcp/devdigest.mcp.json` (з кореня) або
+`cd mcp && npm run inspect`. Налаштування, таймаути клієнтів і вартість контексту — у [`mcp/README.md`](mcp/README.md).
+
 ## Testing & CI
 
 One test suite per package, each gated by its own GitHub Actions workflow with a
@@ -143,6 +151,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | server unit (hermetic) | `server-unit.yml` | no |
 | server integration (real Postgres) | `server-integration.yml` | yes |
 | reviewer-core (engine) | `reviewer-core.yml` | no |
+| mcp (MCP server) | `mcp.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers

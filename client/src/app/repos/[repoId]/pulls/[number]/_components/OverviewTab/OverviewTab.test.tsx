@@ -40,6 +40,25 @@ describe("OverviewTab", () => {
     expect(grid).toContainElement(screen.getByText("Description"));
   });
 
+  it("renders the blast slot after the description, on its own full-width row", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={{ prReview }}>
+        <OverviewTab prBody="Adds a token-bucket limiter." intent={<div>intent slot</div>} blast={<div>blast slot</div>} />
+      </NextIntlClientProvider>,
+    );
+    const wrapper = screen.getByTestId("overview-blast");
+    expect(screen.getByTestId("overview-grid")).toContainElement(wrapper);
+    expect(wrapper).toContainElement(screen.getByText("blast slot"));
+    expect(wrapper).toHaveStyle({ gridColumn: "1 / -1" });
+    const description = screen.getByText("Adds a token-bucket limiter.");
+    expect(description.compareDocumentPosition(wrapper) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("renders no blast row without the slot", () => {
+    renderTab("Adds a token-bucket limiter.", <div>intent slot</div>);
+    expect(screen.queryByTestId("overview-blast")).not.toBeInTheDocument();
+  });
+
   it("renders the intent slot even when the PR has no description", () => {
     renderTab("", <div>intent slot</div>);
     expect(screen.getByText("intent slot")).toBeInTheDocument();

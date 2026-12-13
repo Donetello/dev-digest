@@ -130,7 +130,7 @@
       "scope": "full-stack",
       "match": [
         {
-          "paths": ["{server,client,reviewer-core,e2e}/**/*.{ts,tsx}"],
+          "paths": ["{server,client,reviewer-core,e2e,mcp}/**/*.{ts,tsx}"],
           "addedLines": "^\\s*(export\\s+)?(declare\\s+)?(type|interface|enum|namespace)\\s+\\w|\\b(satisfies|infer|keyof|asserts)\\b|\\bas\\s+(any|unknown)\\b|:\\s*any\\b|<\\w+\\s+extends\\s|@ts-(ignore|expect-error|nocheck)"
         },
         { "paths": ["**/tsconfig*.json"] }

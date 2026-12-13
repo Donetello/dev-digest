@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Finding, Verdict } from './findings.js';
-import { Intent, SmartDiff } from './brief.js';
+import { BlastRadius, Intent, SmartDiff } from './brief.js';
 
 /**
  * A2 — Review-Core API surface contracts. These extend the core
@@ -76,3 +76,31 @@ export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 /** Smart-diff response for a PR (the SmartDiff). */
 export const SmartDiffResponse = SmartDiff;
 export type SmartDiffResponse = z.infer<typeof SmartDiffResponse>;
+
+/** Why a blast-radius map may be incomplete: the repo-intel degradation reasons, plus the PR having no stored files. */
+export const BlastReason = z.enum([
+  'flag_off',
+  'index_failed',
+  'index_partial',
+  'repo_too_large',
+  'no_data',
+  'no_pr_files',
+]);
+export type BlastReason = z.infer<typeof BlastReason>;
+
+/**
+ * Blast-radius response for a PR (GET /pulls/:id/blast): the BlastRadius plus whether the stored index was
+ * usable, the counts for the summary row, and the SHA the index was built at (for file:line links).
+ */
+export const BlastRadiusResponse = BlastRadius.extend({
+  degraded: z.boolean(),
+  reason: BlastReason.nullable(),
+  stats: z.object({
+    symbols: z.number().int().nonnegative(),
+    callers: z.number().int().nonnegative(),
+    endpoints: z.number().int().nonnegative(),
+    crons: z.number().int().nonnegative(),
+  }),
+  indexed_sha: z.string().nullable(),
+});
+export type BlastRadiusResponse = z.infer<typeof BlastRadiusResponse>;

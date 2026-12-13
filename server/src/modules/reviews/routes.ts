@@ -7,7 +7,8 @@ import { NotFoundError } from '../../platform/errors.js';
 import { ReviewService } from './service.js';
 import { IntentService } from './intent-service.js';
 import { SmartDiffService } from './smart-diff-service.js';
-import { RunReviewBody, toPrIntentDto, toSmartDiffDto } from './schemas.js';
+import { RunResultService } from './run-result-service.js';
+import { RunResultResponse, RunReviewBody, toPrIntentDto, toRunResultDto, toSmartDiffDto } from './schemas.js';
 import { getRunStatus } from './repository/run-status.repo.js';
 
 /**
@@ -15,6 +16,7 @@ import { getRunStatus } from './repository/run-status.repo.js';
  *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
+ *   GET    /runs/:id/result                            → run status + its review and findings (polled by the MCP server)
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
  *   GET    /pulls/:id/intent                           → the stored PR intent (PrIntentRecord) or null; never computes
  *   POST   /pulls/:id/intent                           → derive it now, bypassing the cache (409 no key, 502 failed)
@@ -28,6 +30,7 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
   const service = new ReviewService(container);
   const intents = new IntentService(container, app.log);
   const smartDiffs = new SmartDiffService(container);
+  const runResults = new RunResultService(container);
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
@@ -203,6 +206,17 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(container, req);
       return toSmartDiffDto(await smartDiffs.get(workspaceId, req.params.id));
+    },
+  );
+
+  // ---- Run result ------------------------------------------------------------
+  // Status of one run with its review and findings; reads only.
+  app.get(
+    '/runs/:id/result',
+    { schema: { params: IdParams, response: { 200: RunResultResponse } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return toRunResultDto(await runResults.get(workspaceId, req.params.id));
     },
   );
 

@@ -83,6 +83,10 @@ _Конвенції й архітектурні рішення, яких нем�
   і `SEVERITY_ORDER` містять `INFO`. Рядки за severity будуй по трьох рівнях контракту (`SEVERITY_LEVELS`), інакше типи
   `Record<Severity, …>` не зійдуться, а `INFO` ніколи не матиме знахідок.
 
+- **`--info`/`--info-bg` у `@devdigest/ui` сірі, а не сині** · 2026-12-11 · confirmed
+  Чипи ендпоінтів Blast Radius за планом мали бути `var(--info)` і вийшли сірими. Синій (як у дизайні) — `--accent-text`/
+  `--accent-bg`; жовтий — `--warn`/`--warn-bg`. Доказ: `src/vendor/ui/styles.css:14-32`, `BlastSymbolGroup.tsx`, браузер.
+
 - **Глобальний `MutationCache.onError` тостить кожну помилку мутації, навіть показану в полі** · 2026-12-08 · confirmed
   Модалка «Import from URL» показувала причину під полем, а знизу ще з'являвся тост «Import failed». Мутація, що сама
   показує помилку на місці, ставить `meta: { ...INLINE_ERROR_META }` (`lib/mutation-errors.ts`), і `providers.tsx` тоді
