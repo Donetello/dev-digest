@@ -1,7 +1,8 @@
 // PreToolUse hook for the `planner` subagent (wired in the frontmatter of .claude/agents/planner.md, matcher
 // "Write|Edit|NotebookEdit|Bash"). The planner may create exactly one kind of file - a plan - and may use the shell
 // only to look around. Blocks (exit 2) everything else:
-//   Write / Edit : allowed only for specs/<feature>/.../plan*.md inside this repository.
+//   Write / Edit : allowed only for specs/<feature>/.../plan*.md inside this repository - in the root specs/ or in the
+//                  one of a module (server, client, reviewer-core, mcp; not e2e, whose specs/ holds executable flows).
 //   Bash         : allowlist. A command passes only if its name is a known view-only command (VIEW_COMMANDS, read-only
 //                  git, tool versions, the two read-only check scripts) and its arguments cannot turn it into a
 //                  writer or a launcher. Anything else is blocked, including every program called by path
@@ -16,12 +17,12 @@ import { dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PLAN_FILE = /^specs\/(?:[^/]+\/)+plan[^/]*\.md$/;
+const PLAN_FILE = /^(?:(?:server|client|reviewer-core|mcp)\/)?specs\/(?:[^/]+\/)+plan[^/]*\.md$/;
 
 function deny(msg) {
   process.stderr.write(
     `[planner guard] Заблоковано: ${msg}\n` +
-      'Planner лише читає репозиторій і пише один файл плану: specs/<feature>/plan*.md. ' +
+      'Planner лише читає репозиторій і пише один файл плану: [<модуль>/]specs/<feature>/plan*.md. ' +
       'Для читання використовуй Read / Grep / Glob, у Bash - тільки команди перегляду (git log/show/diff/blame/status, ls, wc, find, cat/head/tail/grep), ' +
       'версії інструментів і перевірки check-shared-sync / check-layers. ' +
       'Не обходь блок іншою командою: якщо без цієї дії план неможливий, напиши про це у відкритих питаннях.\n',
@@ -34,7 +35,7 @@ function checkFile(filePath) {
   const abs = resolve(ROOT, String(filePath || ''));
   const rel = relative(ROOT, abs).replace(/\\/g, '/');
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) deny(`запис поза репозиторієм: «${filePath}».`);
-  if (!PLAN_FILE.test(rel)) deny(`запис у «${rel}». Дозволено лише specs/<feature>/plan*.md.`);
+  if (!PLAN_FILE.test(rel)) deny(`запис у «${rel}». Дозволено лише [<модуль>/]specs/<feature>/plan*.md.`);
 }
 
 // ---------- Bash ----------

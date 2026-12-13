@@ -245,6 +245,12 @@ test('bash blocked: a command the check cannot parse fails closed', () => {
 test('Write specs/x/plan.md is allowed', () => expectAllowed(file('Write', 'specs/x/plan.md'), 'plan'));
 test('Write specs/x/plan-v2.md is allowed', () => expectAllowed(file('Write', 'specs/x/plan-v2.md'), 'plan suffix'));
 test('Write of a plan by absolute path is allowed', () => expectAllowed(file('Write', join(ROOT, 'specs', 'x', 'plan.md')), 'absolute'));
+for (const pkg of ['server', 'client', 'reviewer-core', 'mcp']) {
+  test(`Write ${pkg}/specs/x/plan.md is allowed`, () => expectAllowed(file('Write', `${pkg}/specs/x/plan.md`), pkg));
+}
+for (const path of ['e2e/specs/x/plan.md', 'server/src/specs/x/plan.md', 'server/clones/acme/specs/x/plan.md', 'server/specs/plan.md', 'server/specs/x/spec.md']) {
+  test(`Write ${path} is blocked`, () => expectBlocked(file('Write', path), path));
+}
 test('Edit specs/x/plan.md is allowed', () => expectAllowed(file('Edit', 'specs/x/plan.md'), 'edit plan'));
 test('Write server/src/app.ts is blocked', () => expectBlocked(file('Write', 'server/src/app.ts'), 'code'));
 test('Write specs/x/spec.md is blocked', () => expectBlocked(file('Write', 'specs/x/spec.md'), 'spec'));

@@ -93,7 +93,7 @@ One row for each of:
 | every bullet of **Global Constraints** | `G<n>` |
 | every row of **Verification** | `V<n>` |
 | every bullet of **Out of scope** | `O<n>` |
-| every acceptance criterion of the spec | `S<n>` |
+| every acceptance criterion and non-functional requirement of the spec | `S<n>` (name its `AC-N` / `NFR-N` when the spec has them) |
 
 Split compound items into atomic ones (a step that says "create A, wire B and run C" is three rows). Keep the
 requirement text verbatim, with the line it comes from. Building the list first keeps you from only checking what
