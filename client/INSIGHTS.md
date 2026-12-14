@@ -100,6 +100,8 @@ _Конвенції й архітектурні рішення, яких нем�
   `--text-secondary`. Доказ: обчислено зі `src/vendor/ui/styles.css`; повна таблиця — `.claude/skills/ux-states-a11y/SKILL.md`.
   Update 2026-12-14: `--crit` на `--crit-bg` (червоний бейдж) у світлій темі теж не проходить: 4,27:1. Працює
   `color-mix(in srgb, var(--crit) 70%, var(--text-primary))` — 6,45:1 і більше в обох темах (`OVER_CAP_TEXT` у `ContextTab.tsx`).
+  Update 2026-12-14 (Onboarding Tour): крапка `--warn` у бейджі на `--bg-hover` у світлій темі — 2,85:1 (для графіки треба 3);
+  на `--bg-surface` — 3,05. `--text-secondary` і `--accent-text` пройшли на всій сторінці (мінімум 5,88:1, заміряно в браузері).
 
 - **Глобальний `MutationCache.onError` тостить кожну помилку мутації, навіть показану в полі** · 2026-12-08 · confirmed
   Модалка «Import from URL» показувала причину під полем, а знизу ще з'являвся тост «Import failed». Мутація, що сама
@@ -114,6 +116,12 @@ _Квірки залежностей, інструментів, версій, О
   `# Title` виглядає як звичайний текст, у `- item` немає маркерів: Tailwind preflight скидає `h1–h3`/`ul`, а для `.dd-md`
   стилів немає. Стилізувати через власний клас-обгортку в `app/globals.css` (зразок — `.skill-preview`), не через `.dd-md`,
   щоб не змінити інші екрани. vitest це не ловить (`css: false`), лише браузер. Доказ: вкладка Preview у Skills Lab.
+
+- **mermaid малює діаграму величезною й порожньою, коли в ОС увімкнено «зменшити рух»** · 2026-12-14 · confirmed
+  viewBox 2202 x 5226 замість 290 x 288, коробки розміром із крихту. Кит у `prefers-reduced-motion` ставить
+  `transition-duration: 0.01ms` на `*`, а `transition-property` типово `all`, тож зміна ширини `foreignObject` стає переходом і
+  mermaid міряє старі 2000 x 2000. Виправлено правилом `transition: none` для `#dd-mermaid-*` і тимчасового `#ddd-mermaid-*` в
+  `app/globals.css`. Те саме чекає будь-яку бібліотеку, що міряє одразу після зміни розміру. Тести (jsdom) цього не бачать.
 
 - **Один відсутній імпорт кладе весь `next dev`, а не лише свій маршрут** · 2026-12-08 · confirmed
   `index.ts`-заглушка, що реекспортує неіснуючий файл (`AgentEditor/_components/SkillsTab`), дає 500 на `/`, `/skills` і
