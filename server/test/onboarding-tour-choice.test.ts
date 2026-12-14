@@ -537,3 +537,173 @@ describe('filesToSearch (F-12, kind 2)', () => {
     expect(files).toEqual(['a.py', 'b.py']);
   });
 });
+
+/** Rules F-7 to F-12 that the tests above leave open: limits, order inside a step, ties, kinds. */
+describe('spec gaps: F-7 and F-9 / F-10 limits', () => {
+  const ctx = (paths: string[], pkg: unknown) => ({
+    paths,
+    mainLanguage: JS_TS,
+    packageJson: JSON.stringify(pkg),
+    importedBy: new Set<string>(),
+  });
+
+  it('AC-33: an index with ranks but no import link is basis none', () => {
+    expect(basisOf(JS_TS, graph({ ranks: ranks({ 'a.ts': 0.5, 'b.ts': 0.5 }) }))).toBe('none');
+  });
+
+  it('F-7 step 1: fewest folders first, then the order main, module, bin, start, dev', () => {
+    const paths = ['package.json', 'esm.js', 'src/deep/app.ts', 'a/z.ts', 'a/y.ts', 'a/x.ts'];
+    expect(entryPoints(ctx(paths, { main: 'src/deep/app.ts', module: 'esm.js' }), 5)).toEqual(['esm.js', 'src/deep/app.ts']);
+    expect(entryPoints(ctx(paths, { main: 'a/z.ts', module: 'a/y.ts', bin: 'a/x.ts' }), 3)).toEqual(['a/z.ts', 'a/y.ts', 'a/x.ts']);
+  });
+
+  it('F-7 step 2, the same depth: the order of the names server, main, app, index, cli', () => {
+    const paths = ['cli.ts', 'index.ts', 'app.ts', 'main.ts', 'server.ts'];
+    expect(entryPoints({ paths, mainLanguage: JS_TS, packageJson: undefined, importedBy: new Set() }, 5)).toEqual([
+      'server.ts',
+      'main.ts',
+      'app.ts',
+      'index.ts',
+      'cli.ts',
+    ]);
+  });
+
+  it('F-7 other languages: the order of the names at the same depth, per language', () => {
+    const base = { packageJson: undefined, importedBy: null };
+    const of = (mainLanguage: string, paths: string[]) => entryPoints({ ...base, mainLanguage, paths }, 5);
+    expect(of('Python', ['wsgi.py', 'manage.py', 'app.py', 'main.py', '__main__.py'])).toEqual(['__main__.py', 'main.py', 'app.py', 'manage.py', 'wsgi.py']);
+    expect(of('Ruby', ['main.rb', 'app.rb'])).toEqual(['app.rb', 'main.rb']);
+    expect(of('C#', ['src/Program.cs'])).toEqual(['src/Program.cs']);
+    expect(of('Kotlin', ['Application.kt', 'Main.kt'])).toEqual(['Main.kt', 'Application.kt']);
+    expect(of('Swift', ['main.swift'])).toEqual(['main.swift']);
+    expect(of('C/C++', ['main.cpp', 'main.cc', 'main.c'])).toEqual(['main.c', 'main.cc', 'main.cpp']);
+    expect(of('Go', ['cmd/x/main.go', 'main.go'])).toEqual(['main.go', 'cmd/x/main.go']);
+  });
+
+  it('F-7 names files without a language extension as entry points: config.ru (Ruby), artisan (PHP)', () => {
+    const base = { packageJson: undefined, importedBy: null };
+    expect(entryPoints({ ...base, mainLanguage: 'Ruby', paths: ['main.rb', 'app.rb', 'config.ru'] }, 5)).toEqual(['config.ru', 'app.rb', 'main.rb']);
+    expect(entryPoints({ ...base, mainLanguage: 'PHP', paths: ['artisan', 'index.php'] }, 5)).toEqual(['index.php', 'artisan']);
+  });
+
+  it('F-9 / F-10: at most 2 entry points in the import-graph rule, the rest is not "Entry point"', () => {
+    const paths = ['server.ts', 'main.ts', 'app.ts', 'cli.ts', 'lib.ts'];
+    const f = facts({
+      paths,
+      graph: graph({
+        ranks: ranks({ 'server.ts': 0.1, 'main.ts': 0.1, 'app.ts': 0.1, 'cli.ts': 0.1, 'lib.ts': 0.1 }),
+        edges: [edge('server.ts', 'lib.ts')],
+      }),
+    });
+    expect(f.criticalPaths.filter((c) => c.why === 'Entry point').map((c) => c.path)).toEqual(['server.ts', 'main.ts']);
+    expect(f.readingPath.filter((c) => c.why === 'Entry point').map((c) => c.path)).toEqual(['server.ts', 'main.ts']);
+    expect(f.readingPath.slice(0, 2).map((c) => c.path)).toEqual(['server.ts', 'main.ts']);
+  });
+
+  it('F-9: an entry point with routes is listed once as "Entry point"; then the 2 files with most routes; then by score', () => {
+    const paths = ['server.ts', 'r1.ts', 'r2.ts', 'r3.ts', 'u.ts'];
+    const f = facts({
+      paths,
+      graph: graph({
+        ranks: ranks({ 'server.ts': 0.1, 'r1.ts': 0.1, 'r2.ts': 0.1, 'r3.ts': 0.1, 'u.ts': 0.9 }),
+        edges: [edge('server.ts', 'u.ts')],
+        routes: new Map([['server.ts', 4], ['r1.ts', 1], ['r2.ts', 2], ['r3.ts', 3]]),
+      }),
+    });
+    expect(f.criticalPaths).toEqual([
+      { path: 'server.ts', why: 'Entry point' },
+      { path: 'r3.ts', why: 'Declares 3 routes' },
+      { path: 'r2.ts', why: 'Declares 2 routes' },
+      { path: 'u.ts', why: 'Imported by 1 file' },
+      { path: 'r1.ts', why: 'Declares 1 route' },
+    ]);
+  });
+
+  it('F-10 simple rule: the root README, the manifest, then at most 2 entry points', () => {
+    const f = facts({ paths: ['README.md', 'pyproject.toml', 'main.py', 'app.py', 'manage.py'], basis: 'file_names' });
+    expect(f.readingPath.map((r) => r.path)).toEqual(['README.md', 'pyproject.toml', 'main.py', 'app.py']);
+    expect(f.criticalPaths.map((r) => r.path)).toEqual(['main.py', 'app.py', 'manage.py']);
+  });
+
+  it('F-9 simple rule: up to 5 entry points', () => {
+    const paths = ['__main__.py', 'main.py', 'app.py', 'manage.py', 'wsgi.py', 'sub/main.py'];
+    expect(facts({ paths, basis: 'file_names' }).criticalPaths.map((c) => c.path)).toEqual(['__main__.py', 'main.py', 'app.py', 'manage.py', 'wsgi.py']);
+  });
+});
+
+describe('spec gaps: F-11 diagram', () => {
+  const mk = (n: number) => Array.from({ length: n }, (_, i) => `d${i}/x.ts`);
+
+  it('at most 8 boxes for areas', () => {
+    const d = buildDiagram({ paths: mk(10), mainLanguage: JS_TS, edges: [], services: [] });
+    expect(d.nodes.filter((n) => n.kind === 'area')).toHaveLength(8);
+  });
+
+  it('an import inside one area is no arrow; an arrow to an area that has no box is left out', () => {
+    const paths = [...mk(9), 'd0/y.ts'];
+    const d = buildDiagram({
+      paths,
+      mainLanguage: JS_TS,
+      edges: [edge('d0/x.ts', 'd0/y.ts'), edge('d0/x.ts', 'd8/x.ts')],
+      services: [],
+    });
+    // d8 is the ninth area and has the fewest files here, so it is not drawn
+    expect(d.nodes.map((n) => n.label)).not.toContain('d8');
+    expect(d.edges).toEqual([]);
+  });
+
+  it('the 16 arrows with the most imports are kept; the pair with one import is dropped', () => {
+    const areas = ['d0', 'd1', 'd2', 'd3', 'd4'];
+    const paths = areas.flatMap((a) => [`${a}/x.ts`, `${a}/y.ts`]);
+    const pairs = areas.flatMap((from) => areas.filter((to) => to !== from).map((to) => [from, to] as const));
+    // the first pair has one import, 19 others have two; 20 pairs, 16 arrows
+    const edges = pairs.flatMap(([from, to], i) =>
+      i === 0 ? [edge(`${from}/x.ts`, `${to}/x.ts`)] : [edge(`${from}/x.ts`, `${to}/x.ts`), edge(`${from}/y.ts`, `${to}/y.ts`)],
+    );
+    const d = buildDiagram({ paths, mainLanguage: JS_TS, edges, services: [] });
+    const id = (label: string) => d.nodes.find((n) => n.label === label)!.id;
+    expect(d.edges).toHaveLength(16);
+    expect(d.edges).not.toContainEqual({ from: id('d0'), to: id('d1') });
+  });
+
+  it('a service box has an arrow only by depends_on and the services do not mix with areas', () => {
+    const s = (name: string, dependsOn: string[] = []) => ({ name, hasImage: true, hasBuild: false, dependsOn });
+    const d = buildDiagram({ paths: ['a/x.ts', 'b/y.ts'], mainLanguage: JS_TS, edges: [], services: [s('web', ['db']), s('db')] });
+    expect(d.nodes.map((n) => [n.label, n.kind])).toEqual([['a', 'area'], ['b', 'area'], ['web', 'service'], ['db', 'service']]);
+    expect(d.edges).toHaveLength(1);
+  });
+});
+
+describe('spec gaps: F-12 first tasks', () => {
+  const g = (paths: string[], declaring: string[] = []) =>
+    graph({ ranks: new Map(paths.map((p, i) => [p, 1 - i / 100])), edges: [edge(paths[0]!, paths[1]!)], declaring: new Set(declaring) });
+
+  it('a FIXME is "Resolve the FIXME in ..." with path:line data', () => {
+    const f = facts({ paths: ['README.md', 'src/a.ts', 'src/b.ts'], graph: g(['src/a.ts', 'src/b.ts']), texts: new Map([['src/b.ts', 'x\n\n// FIXME: bad\n']]) });
+    expect(f.firstTasks).toEqual([{ title: 'Resolve the FIXME in b.ts', path: 'src/b.ts', line: 3, comment: '// FIXME: bad' }]);
+  });
+
+  it('kind 3 gives one task in the first round: a missing README wins over a missing example environment file', () => {
+    const f = facts({ paths: ['src/a.ts', 'src/b.ts'], graph: g(['src/a.ts', 'src/b.ts']), rootFiles: new Map([['.gitignore', '.env\n']]) });
+    expect(f.firstTasks).toEqual([{ title: 'Write a README', path: 'README.md', line: null, comment: null }]);
+  });
+
+  it('the missing example environment file is the task when README exists; its scope is .env.example', () => {
+    const f = facts({ paths: ['README.md', 'src/a.ts', 'src/b.ts'], graph: g(['src/a.ts', 'src/b.ts']), rootFiles: new Map([['.gitignore', '.env.local\n']]) });
+    expect(f.firstTasks).toEqual([{ title: 'Describe the environment variables', path: '.env.example', line: null, comment: null }]);
+  });
+
+  it('any README* at the root is a README: README.rst gives no "Write a README"', () => {
+    const f = facts({ paths: ['README.rst', 'a.py'], basis: 'file_names' });
+    expect(f.firstTasks.map((t) => t.title)).not.toContain('Write a README');
+  });
+
+  it('a TODO search takes at most one task per file and never a supporting file', () => {
+    const f = facts({
+      paths: ['README.md', 'src/a.ts', 'src/b.ts', 'test/t.ts'],
+      graph: g(['src/a.ts', 'src/b.ts']),
+      texts: new Map([['src/a.ts', '// TODO one\n// TODO two\n'], ['test/t.ts', '// TODO test\n']]),
+    });
+    expect(f.firstTasks).toEqual([{ title: 'Resolve the TODO in a.ts', path: 'src/a.ts', line: 1, comment: '// TODO one' }]);
+  });
+});

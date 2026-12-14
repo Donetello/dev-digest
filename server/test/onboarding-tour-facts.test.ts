@@ -228,6 +228,32 @@ describe('stackOf (F-5, A-5)', () => {
   });
 });
 
+describe('F-6 gaps', () => {
+  it('the start command of manage.py, main.go, src/main.rs is only for a root without package.json', () => {
+    const withPkg = runSteps(input(['package.json', 'manage.py', 'requirements.txt', 'a.py'], { files: { 'package.json': '{"scripts":{"build":"x"}}' } }));
+    expect(withPkg.map((s) => s.command)).not.toContain('python manage.py runserver');
+  });
+
+  it('a manage.py, main.go or src/main.rs below the root is no start command', () => {
+    expect(runSteps(input(['sub/manage.py', 'sub/main.go', 'sub/src/main.rs'])).map((s) => s.command)).toEqual([]);
+  });
+
+  it('the environment comment names only letters, digits and underscore and holds no value (AC-28)', () => {
+    const steps = runSteps(input(['.env.example'], { files: { '.env.example': 'API_KEY=abc123\nBAD NAME=1\nA.B=2\nOK_1=secret-value\n' } }));
+    expect(steps).toEqual([{ command: 'cp .env.example .env', comment: 'set API_KEY, OK_1' }]);
+  });
+
+  it('every command at most once and in the order install, environment, services, start', () => {
+    const steps = runSteps(
+      input(['package.json', 'package-lock.json', '.env.sample', 'compose.yaml', 'a.ts'], {
+        files: { 'package.json': '{"scripts":{"start":"x"}}', '.env.sample': 'A=1' },
+        services: [svc('db')],
+      }),
+    );
+    expect(steps.map((s) => s.command)).toEqual(['npm install', 'cp .env.sample .env', 'docker compose up -d db', 'npm run start']);
+  });
+});
+
 describe('rootFilesToRead', () => {
   it('names the root files the facts need, never one in a subfolder or an excluded folder', () => {
     const paths = ['package.json', 'sub/package.json', '.env.example', '.env', 'compose.yaml', 'README.rst', 'README.md', '.gitignore', 'a.ts'];

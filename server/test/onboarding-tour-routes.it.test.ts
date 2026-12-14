@@ -353,6 +353,33 @@ d('onboarding tour routes (Testcontainers pg)', () => {
     await app.close();
   });
 
+  it('opening, generating and reloading make no git network operation and no GitHub call (NFR-1)', async () => {
+    const app = await buildApp({
+      config: config(),
+      db: pg.handle.db,
+      overrides: {
+        secrets: new MockSecretsProvider({ OPENROUTER_API_KEY: 'sk-test' }),
+        github: throwing<GitHubClient>('github'),
+        git: throwing<RecordingGit>('git'),
+        embedder: new MockEmbedder(),
+        repoSnapshots: new GitRepoSnapshotReader(),
+        llmFetch,
+      },
+    });
+    const repo = await addRepo(pyClone);
+    fetches = 0;
+    behavior = async () => completion({ ...ANSWER, overview: 'A tool.' });
+    await stateOf(app, repo.id);
+    await post(app, repo.id);
+    const done = await untilIdle(app, repo.id);
+    await stateOf(app, repo.id);
+    // any call of the throwing git client would have ended the generation as an internal failure
+    expect(done.tour).toMatchObject({ kind: 'full' });
+    expect(done.last_failure).toBeNull();
+    expect(fetches).toBe(1);
+    await app.close();
+  });
+
   it('404 for an unknown repository, for GET and POST', async () => {
     const app = await makeApp(pyClone);
     const id = randomUUID();

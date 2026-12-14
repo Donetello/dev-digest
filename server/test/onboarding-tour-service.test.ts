@@ -406,4 +406,151 @@ describe('start and state (AC-15 to AC-17, AC-43)', () => {
     const restarted = harness({ repo: h.repo });
     expect((await restarted.service.state(WS, REPO)).generating).toBe(false);
   });
+
+  it('EC-9: no clone but a tour from before: the tour stays, the state is cloning, Regenerate is refused', async () => {
+    const h = harness();
+    await generate(h);
+    h.repo.clonePath = null;
+    h.repo.cloneJob = true;
+    const state = await h.service.state(WS, REPO);
+    expect(state.repo_state).toBe('cloning');
+    expect(state.tour?.kind).toBe('full');
+    await expect(h.service.start(WS, REPO)).rejects.toMatchObject({ statusCode: 409, code: 'repo_not_cloned' });
+  });
+});
+
+/** Spec gaps found by comparing the tests with the criteria. */
+const timeoutError = (): Error => Object.assign(new Error('deadline'), { name: 'TimeoutError' });
+
+describe('spec gaps: facts of the whole tree (AC-19, AC-20, AC-21)', () => {
+  it('AC-19: 5,001 source files in a/ with docker-compose.yml and package.json at the root: stack, services and commands are there', async () => {
+    const files: Record<string, string> = {
+      'package.json': '{"scripts":{"dev":"x"},"dependencies":{"fastify":"1"}}',
+      'docker-compose.yml': 'services:\n  redis:\n    image: redis:7\n',
+    };
+    const names = Array.from({ length: 5001 }, (_, i) => `a/f${i}.ts`);
+    for (const n of names) files[n] = 'export {};\n';
+    const h = harness({
+      files,
+      graph: {
+        ranks: names.slice(0, 5000).map((path) => ({ path, pagerank: 0.001 })),
+        edges: [{ from: 'a/f0.ts', to: 'a/f1.ts' }],
+        routes: [],
+        declaring: [],
+      },
+    });
+    await generate(h);
+    const tour = (await h.service.state(WS, REPO)).tour!;
+    expect(tour.run_steps.map((s) => s.command)).toEqual(['npm install', 'docker compose up -d redis', 'npm run dev']);
+    expect(tour.architecture.stack).toEqual(expect.arrayContaining(['Fastify', 'redis']));
+    expect(tour.architecture.nodes).toContainEqual(expect.objectContaining({ label: 'redis', kind: 'service' }));
+    expect([tour.files_indexed, tour.files_total, tour.tree_files]).toEqual([5000, 5001, 5003]);
+  });
+
+  it('AC-20: an index that still names a deleted file: the file is in no card and not in the request', async () => {
+    const h = harness({
+      files: { 'README.md': '# T\n', 'src/a.ts': 'export {};\n', 'src/b.ts': 'export {};\n', 'package.json': '{}' },
+      graph: {
+        ranks: [{ path: 'src/a.ts', pagerank: 0.1 }, { path: 'src/b.ts', pagerank: 0.2 }, { path: 'src/deleted.ts', pagerank: 0.9 }],
+        edges: [{ from: 'src/a.ts', to: 'src/b.ts' }, { from: 'src/deleted.ts', to: 'src/b.ts' }],
+        routes: [{ path: 'src/deleted.ts', count: 5 }],
+        declaring: ['src/deleted.ts'],
+      },
+    });
+    await generate(h);
+    expect(JSON.stringify((await h.service.state(WS, REPO)).tour)).not.toContain('deleted');
+    expect(JSON.stringify(h.calls[0]!.messages)).not.toContain('deleted');
+  });
+});
+
+describe('spec gaps: what is in the request (AC-35, NFR-2, EC-3, EC-4)', () => {
+  it('AC-35: only the TODO lines of the chosen tasks go to the model, no other line of a source file', async () => {
+    const files: Record<string, string> = { 'README.md': '# T\n', 'pyproject.toml': '[project]\n' };
+    for (const n of ['a', 'b', 'c', 'd']) files[`${n}.py`] = `CODE_LINE_${n} = 1\n# TODO: TODO_${n}\n`;
+    const h = harness({ files });
+    await generate(h);
+    const sent = JSON.stringify(h.calls[0]!.messages);
+    expect(sent).toContain('TODO_a');
+    expect(sent).toContain('TODO_c');
+    expect(sent).not.toContain('TODO_d');
+    expect(sent).not.toContain('CODE_LINE_');
+  });
+
+  it('NFR-2, AC-35: a README of 250,000 characters gives the first 8,000 and the whole request stays within 48,000', async () => {
+    const h = harness({ files: { ...PY_FILES, 'README.md': 'R'.repeat(250_000) } });
+    await generate(h);
+    const messages = h.calls[0]!.messages as { content: string }[];
+    const user = messages.map((m) => m.content).join('\n');
+    expect(user).toContain('R'.repeat(8000));
+    expect(user).not.toContain('R'.repeat(8001));
+    expect(messages.reduce((n, m) => n + m.content.length, 0)).toBeLessThanOrEqual(48_000);
+  });
+
+  it('EC-3: only documents, no known source file: no main language, one model request', async () => {
+    const h = harness({ files: { 'README.md': '# Notes\n', 'notes.txt': 'x\n' } });
+    await generate(h);
+    expect(h.calls).toHaveLength(1);
+    expect((await h.service.state(WS, REPO)).tour).toMatchObject({ kind: 'full', main_language: null, basis: 'file_names' });
+  });
+
+  it('EC-4: no root README: the model gets only facts and the reading path starts with the manifest', async () => {
+    const { 'README.md': _readme, ...noReadme } = PY_FILES;
+    const h = harness({ files: noReadme });
+    await generate(h);
+    expect(JSON.stringify(h.calls[0]!.messages)).not.toContain('source=\\"readme\\"');
+    const tour = (await h.service.state(WS, REPO)).tour!;
+    expect(tour.reading_path[0]!.path).toBe('pyproject.toml');
+    expect(tour.readme_path).toBeNull();
+  });
+});
+
+describe('spec gaps: the log and last_generation (AC-42, AC-44, AC-45, AC-46, EC-22, EC-23, NFR-4)', () => {
+  it('EC-22: tokens reported, the price unknown: the cost is null in the log and on the page, never 0', async () => {
+    const h = harness({ complete: async () => ({ data: goodAnswer, tokensIn: 100, tokensOut: 50, costUsd: null }) });
+    await generate(h);
+    expect(h.logs[0]!.obj).toMatchObject({ tokensIn: 100, tokensOut: 50, costUsd: null });
+    expect((await h.service.state(WS, REPO)).last_generation).toEqual({ at: h.logs[0]!.obj.at, model_requests: 1, tokens_in: 100, tokens_out: 50, cost_usd: null });
+  });
+
+  it('AC-46, AC-45, EC-23: a full tour, then a timeout: last_generation is the failed one, equal to its log line; last_failure has reason and time; the tour is the old one', async () => {
+    const h = harness();
+    await generate(h);
+    const full = (await h.service.state(WS, REPO)).tour;
+    expect((await h.service.state(WS, REPO)).last_generation).toEqual({ at: h.logs[0]!.obj.at, model_requests: 1, tokens_in: 100, tokens_out: 50, cost_usd: 0.002 });
+    const failing = harness({ repo: h.repo, complete: async () => { throw timeoutError(); } });
+    await generate(failing);
+    const state = await failing.service.state(WS, REPO);
+    const line = failing.logs[0]!.obj;
+    expect(state.last_generation).toEqual({ at: line.at, model_requests: 1, tokens_in: null, tokens_out: null, cost_usd: null });
+    expect(state.last_failure).toEqual({ reason: 'timeout', at: line.at });
+    expect(state.tour).toEqual(full);
+  });
+
+  it('AC-42: an internal error before the request keeps a stored full tour unchanged', async () => {
+    const h = harness();
+    await generate(h);
+    const full = (await h.service.state(WS, REPO)).tour;
+    const broken = harness({ repo: h.repo, snaps: snapshots(PY_FILES, { listFiles: async () => { throw new Error('disk'); } }) });
+    await generate(broken);
+    const state = await broken.service.state(WS, REPO);
+    expect(state.tour).toEqual(full);
+    expect(state.last_failure).toMatchObject({ reason: 'internal' });
+    expect(broken.calls).toHaveLength(0);
+  });
+
+  it('NFR-4: a successful generation and an unusable answer leave no text of the repository or the model in the log', async () => {
+    const ok = harness();
+    await generate(ok);
+    const bad = harness({
+      complete: async () => {
+        throw markUnusableAnswer(new Error(PHRASES.error), { tokensIn: 10, tokensOut: 5, costUsd: 0.1 });
+      },
+    });
+    await generate(bad);
+    for (const h of [ok, bad]) {
+      const logged = JSON.stringify(h.logs);
+      for (const phrase of Object.values(PHRASES)) expect(logged).not.toContain(phrase);
+    }
+    expect(bad.logs[0]!.obj).toMatchObject({ reason: 'invalid_output', tokensIn: 10, tokensOut: 5, costUsd: 0.1 });
+  });
 });
