@@ -415,3 +415,288 @@ describe("the contents and the address (AC-8)", () => {
     expect(() => fireEvent.click(within(nav).getByRole("link", { name: "Critical paths" }))).not.toThrow();
   });
 });
+
+describe("the result arrives without a reload (AC-12, AC-18)", () => {
+  it("a first generation that ends while the page is open: the tour appears within 5 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let current: OnboardingTourState = noTour({ generating: true });
+    stub({ [GET]: () => current, [INDEX]: () => indexState() });
+    renderView();
+    expect(await screen.findByText("Generating the onboarding tour…")).toBeInTheDocument();
+    current = full();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(await screen.findByRole("heading", { name: "Critical paths" })).toBeInTheDocument();
+    expect(screen.queryByText("Generating the onboarding tour…")).toBeNull();
+  });
+
+  it("a regeneration that fails while the earlier tour is on the screen: the notice appears within 5 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let current: OnboardingTourState = full({ generating: true });
+    stub({ [GET]: () => current, [INDEX]: () => indexState() });
+    renderView();
+    expect(await screen.findByRole("button", { name: "Regenerating…" })).toBeInTheDocument();
+    current = full({ last_failure: { reason: "timeout", at: new Date().toISOString() } });
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(await screen.findByText(/The last regeneration failed just now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Regenerate" })).toBeInTheDocument();
+  });
+
+  it("Clone again: the page shows cloning, then the empty state within the poll after cloning ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let current: OnboardingTourState = noTour({ repo_state: "clone_failed" });
+    stub({
+      [GET]: () => current,
+      "POST /repos/r1/refresh": () => {
+        current = noTour({ repo_state: "cloning" });
+        return {};
+      },
+      [INDEX]: () => indexState(),
+    });
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Clone again" }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(await screen.findByText("The repository is still being cloned")).toBeInTheDocument();
+    current = noTour();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(await screen.findByRole("button", { name: "Generate onboarding tour" })).toBeInTheDocument();
+  });
+});
+
+describe("the notices, all rows, in the order of section 3 (AC-5)", () => {
+  it("clone, failure, skeleton, outdated and coverage stand in this order between the header and the cards", async () => {
+    stub({
+      [GET]: () =>
+        tourState({
+          repo_state: "clone_failed",
+          outdated: true,
+          last_failure: { reason: "model_error", at: new Date().toISOString() },
+          tour: skeletonTour("no_index"),
+        }),
+      [INDEX]: () => indexState(),
+    });
+    renderView();
+    const order = [
+      await screen.findByRole("heading", { level: 1 }),
+      screen.getByText("Cloning failed"),
+      screen.getByText(/The last regeneration failed just now: The model request failed\. You see the previous tour\./),
+      screen.getByText("Facts only"),
+      screen.getByText("The code changed since this tour was generated. Regenerate to update it."),
+      screen.getByText(/Based on 5,000 of 12,450 files\./),
+      screen.getByRole("heading", { name: "Architecture overview" }),
+    ];
+    expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[1]!.compareDocumentPosition(order[2]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[2]!.compareDocumentPosition(order[3]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[3]!.compareDocumentPosition(order[4]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[4]!.compareDocumentPosition(order[5]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[5]!.compareDocumentPosition(order[6]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Resync index" })).toBeInTheDocument();
+  });
+
+  it("the file-name basis, with its language, and the line about the files of the tree", async () => {
+    stub({
+      [GET]: () => tourState({ tour: exampleTour({ basis: "file_names", main_language: "Go", files_indexed: 12450, tree_files: 321 }) }),
+      [INDEX]: () => indexState(),
+    });
+    renderView();
+    expect(
+      await screen.findByText("The import graph is not available for Go. Critical paths and the reading path follow file names, not imports."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Generated from 321 files · last refreshed/)).toBeInTheDocument();
+    expect(screen.queryByText(/Based on/)).toBeNull();
+  });
+
+  it("an internal failure of a regeneration keeps the tour and says so (EC-14)", async () => {
+    stub({
+      [GET]: () => full({ last_failure: { reason: "internal", at: new Date().toISOString() } }),
+      [INDEX]: () => indexState(),
+    });
+    renderView();
+    expect(
+      await screen.findByText("The last regeneration failed just now: DevDigest could not collect the facts. You see the previous tour."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "First tasks" })).toBeInTheDocument();
+  });
+});
+
+describe("the usage line, the other rows on the page (AC-47, EC-22, EC-23)", () => {
+  it("price unknown, no usage reported, a free model: each text, from last_generation", async () => {
+    let current = full({ last_generation: { at: "2026-12-14T09:30:00.000Z", model_requests: 1, tokens_in: 4000, tokens_out: 310, cost_usd: null } });
+    stub({ [GET]: () => current, [INDEX]: () => indexState() });
+    renderView();
+    expect(await screen.findByText("Last generation: 1 model call · 4,310 tokens · cost unknown")).toBeInTheDocument();
+    current = full({ last_generation: { at: "2026-12-14T09:30:00.000Z", model_requests: 1, tokens_in: null, tokens_out: null, cost_usd: null } });
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ["onboarding-tour", "r1"] });
+    });
+    expect(await screen.findByText("Last generation: 1 model call · tokens unknown · cost unknown")).toBeInTheDocument();
+    current = full({ last_generation: { at: "2026-12-14T09:30:00.000Z", model_requests: 1, tokens_in: 4000, tokens_out: 310, cost_usd: 0 } });
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ["onboarding-tour", "r1"] });
+    });
+    expect(await screen.findByText("Last generation: 1 model call · 4,310 tokens · $0.0000")).toBeInTheDocument();
+  });
+
+  it("a failed regeneration with the earlier tour: the usage line is about the failed one, the notice explains", async () => {
+    stub({
+      [GET]: () =>
+        full({
+          last_failure: { reason: "timeout", at: new Date().toISOString() },
+          last_generation: { at: new Date().toISOString(), model_requests: 1, tokens_in: null, tokens_out: null, cost_usd: null },
+        }),
+      [INDEX]: () => indexState(),
+    });
+    renderView();
+    expect(await screen.findByText("Last generation: 1 model call · tokens unknown · cost unknown")).toBeInTheDocument();
+    expect(screen.getByText(/The last regeneration failed just now: The model did not answer in 90 seconds\./)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Critical paths" })).toBeInTheDocument();
+  });
+});
+
+describe("the buttons of the header, in detail (AC-8, AC-48, AC-50, NFR-6)", () => {
+  it("Share link copies the address of the page, whole", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    window.history.replaceState(null, "", "/repos/r1/onboarding-tour");
+    stub({ [GET]: () => full(), [INDEX]: () => indexState() });
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Share link" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/repos/r1/onboarding-tour`));
+  });
+
+  it("the note of Share link stands 4 seconds beside its button", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    stub({ [GET]: () => full(), [INDEX]: () => indexState() });
+    renderView();
+    const share = await screen.findByRole("button", { name: "Share link" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(share);
+    expect(await within(share.parentElement!).findByText("Link copied. It opens only on this computer.")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(3500));
+    expect(screen.getByText("Link copied. It opens only on this computer.")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    expect(screen.queryByText("Link copied. It opens only on this computer.")).toBeNull();
+  });
+
+  it("Could not copy. stands beside the pressed button only, for 4 seconds", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
+    stub({ [GET]: () => full(), [INDEX]: () => indexState() });
+    renderView();
+    const share = await screen.findByRole("button", { name: "Share link" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(share);
+    expect(await within(share.parentElement!).findByText("Could not copy.")).toBeInTheDocument();
+    expect(within(button("Copy as Markdown").parentElement!).queryByText("Could not copy.")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(4100));
+    expect(screen.queryByText("Could not copy.")).toBeNull();
+  });
+
+  it("Copy as Markdown without a clone copies the tour on the screen, with the notices that apply (EC-25)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    stub({ [GET]: () => full({ repo_state: "clone_failed", outdated: true }), [INDEX]: () => indexState() });
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy as Markdown" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const doc = writeText.mock.calls[0]?.[0] as string;
+    expect(
+      doc.startsWith(
+        "# Onboarding for `acme/payments-api`\n\nGenerated by DevDigest from commit 807353b on 2026-12-14.\n\n> The code changed since this tour was generated. Regenerate to update it.\n\n## Architecture overview\n",
+      ),
+    ).toBe(true);
+    expect(doc).not.toContain("Cloning failed");
+  });
+
+  it("Regenerate that cannot be pressed because there is no clone keeps the focus", async () => {
+    const calls = stub({ [GET]: () => full({ repo_state: "clone_failed" }), [POST]: () => ({}), [INDEX]: () => indexState() });
+    renderView();
+    const regenerate = await screen.findByRole("button", { name: "Regenerate" });
+    regenerate.focus();
+    fireEvent.click(regenerate);
+    expect(regenerate).toHaveFocus();
+    expect(regenerate).not.toBeDisabled();
+    expect(calls).not.toContain(POST);
+  });
+});
+
+describe("the part that is being read (section 1, contents)", () => {
+  it("follows the card that the browser reports as visible, bold and current for a screen reader", async () => {
+    const seen: { cb: (entries: unknown[]) => void }[] = [];
+    class FakeObserver {
+      constructor(cb: (entries: unknown[]) => void) {
+        seen.push({ cb });
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    stub({ [GET]: () => full(), [INDEX]: () => indexState() });
+    renderView();
+    const nav = await screen.findByRole("navigation", { name: "ON THIS PAGE" });
+    await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    const target = screen.getByRole("region", { name: "How to run locally" });
+    act(() => {
+      for (const o of seen) o.cb([{ target, isIntersecting: true }]);
+    });
+    const current = within(nav).getByRole("link", { name: "How to run locally" });
+    expect(current).toHaveAttribute("aria-current", "true");
+    expect(current.style.fontWeight).toBe("700");
+    expect(within(nav).getByRole("link", { name: "Architecture overview" })).not.toHaveAttribute("aria-current");
+  });
+});
+
+describe("announcements without moving the focus (NFR-7)", () => {
+  const inStatus = (text: string) => expect(screen.getByText(text).closest("[role='status']")).not.toBeNull();
+
+  it("the first generation runs: the text stands in a status region", async () => {
+    stub({ [GET]: () => noTour({ generating: true }), [INDEX]: () => indexState() });
+    renderView();
+    await screen.findByText("Generating the onboarding tour…");
+    inStatus("Generating the onboarding tour…");
+  });
+
+  it("a regeneration runs: Regenerating… stands in a status region", async () => {
+    stub({ [GET]: () => full({ generating: true }), [INDEX]: () => indexState() });
+    renderView();
+    await screen.findByRole("button", { name: "Regenerating…" });
+    inStatus("Regenerating…");
+  });
+
+  it("a resync starts and ends: Resyncing… and the end text stand in a status region", async () => {
+    let updated = "t1";
+    // The answer waits until "Resyncing…" was looked at: a fast answer would end the state too early.
+    let finishPost: () => void = () => undefined;
+    const posted = new Promise<void>((resolve) => (finishPost = resolve));
+    stub({
+      [GET]: () => full({ tour: skeletonTour("no_index", { files_indexed: 12450 }) }),
+      [INDEX]: () => indexState(updated),
+      "POST /repos/r1/resync": async () => {
+        await posted;
+        updated = "t2";
+        return { status: "ok" };
+      },
+    });
+    renderView();
+    const resync = await screen.findByRole("button", { name: "Resync index" });
+    await waitFor(() => expect(resync).not.toHaveAttribute("aria-disabled"));
+    fireEvent.click(resync);
+    await screen.findByRole("button", { name: "Resyncing…" });
+    inStatus("Resyncing…");
+    finishPost();
+    await screen.findByText("The index is updated. Regenerate the tour.", {}, { timeout: 5000 });
+    inStatus("The index is updated. Regenerate the tour.");
+  });
+
+  it("Markdown copied. and Link copied. stand in a status region", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    stub({ [GET]: () => full(), [INDEX]: () => indexState() });
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy as Markdown" }));
+    await screen.findByText("Markdown copied.");
+    inStatus("Markdown copied.");
+    fireEvent.click(button("Share link"));
+    await screen.findByText("Link copied. It opens only on this computer.");
+    inStatus("Link copied. It opens only on this computer.");
+  });
+});

@@ -188,6 +188,66 @@ function count(node: Node, type: string, into: Node[] = []): Node[] {
   return into;
 }
 
+describe("buildTourMarkdown, rules T, C and L written out (AC-49)", () => {
+  const withArch = (arch: Partial<OnboardingTour["architecture"]>, over: Partial<OnboardingTour> = {}) => {
+    const base = exampleTour();
+    return build(exampleTour({ architecture: { ...base.architecture, ...arch }, ...over }));
+  };
+
+  it("T: a paragraph of the overview starts with its own escapes; an empty line starts a paragraph, a line break does not", () => {
+    const md = withArch({ overview: "first\nline\n\n- second\n\n1. third\n\n= fourth" });
+    expect(md).toContain("first line\n\n\\- second\n\n1\\. third\n\n\\= fourth\n\nStack:");
+  });
+
+  it("T: inline code of the overview goes through rule C", () => {
+    const md = withArch({ overview: "see ``a`b`` and **x_y**" });
+    expect(md).toContain("see ``a`b`` and **x\\_y**\n");
+  });
+
+  it("T: a stack entry is escaped", () => {
+    expect(withArch({ stack: ["C#", "a_b", "x\ny"] })).toContain("\nStack: C\\#, a\\_b, x y\n");
+  });
+
+  it("T: a run without spaces that has :// is written by rule C, with what sticks to it", () => {
+    const md = build(exampleTour({ reading_path: [{ path: "a.ts", why: "see (https://x.example/a)." }] }));
+    expect(md).toContain("1. `a.ts` — see `(https://x.example/a).`\n");
+  });
+
+  it("C: a path with a backtick and a line break is one code span on one line", () => {
+    const md = build(exampleTour({ critical_paths: [{ path: "src/`a`\n# b.ts", why: "Why" }] }));
+    expect(md).toContain("\n- ``src/`a` # b.ts`` — Why\n");
+  });
+
+  it("L: letters, digits, space and . _ - / ( ) stay in a label, the rest becomes _", () => {
+    const md = withArch({
+      nodes: [
+        { id: "a", label: "src/a-b_c.d (x) 9", kind: "area" },
+        { id: "b", label: "a:b*c", kind: "service" },
+      ],
+      edges: [],
+    });
+    expect(md).toContain('  n1["src/a-b_c.d (x) 9"]\n  n2[("a_b_c")]\n```');
+  });
+
+  it("notices: the basis notice is in the document, after the outdated one", () => {
+    const md = buildTourMarkdown(
+      {
+        state: tourState({
+          outdated: true,
+          tour: skeletonTour("timeout", { basis: "file_names", main_language: "Go", files_indexed: 12450 }),
+        }),
+        repoFullName: "acme/payments-api",
+      },
+      t,
+    );
+    expect(md.split("\n").filter((l) => l.startsWith(">"))).toEqual([
+      "> **Facts only.** This tour has no explanations: The model did not answer in 90 seconds.",
+      "> The code changed since this tour was generated. Regenerate to update it.",
+      "> The import graph is not available for Go. Critical paths and the reading path follow file names, not imports.",
+    ]);
+  });
+});
+
 describe("buildTourMarkdown (AC-49), on the syntax tree", () => {
   const hostile = (over: Partial<OnboardingTour> = {}) =>
     exampleTour({

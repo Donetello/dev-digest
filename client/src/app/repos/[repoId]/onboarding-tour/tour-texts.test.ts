@@ -71,6 +71,32 @@ describe("tourNotices (AC-5)", () => {
     expect(n?.action).toBeUndefined();
   });
 
+  it("failure of a regeneration, every reason text of section 3, with the tour kept (EC-14)", () => {
+    const text = (reason: NonNullable<ReturnType<typeof tourState>["last_failure"]>["reason"]) =>
+      tourNotices(
+        tourState({ tour: exampleTour({ files_indexed: 12450 }), last_failure: { reason, at: "2026-12-14T12:25:00.000Z" } }),
+        t,
+        NOW,
+      )[0]?.text;
+    expect(text("no_index")).toBe(
+      "The last regeneration failed 5m ago: The code index is not ready, so the model was not called. Resync the index, then regenerate. You see the previous tour.",
+    );
+    expect(text("no_key")).toBe("The last regeneration failed 5m ago: There is no API key for the chosen model. You see the previous tour.");
+    expect(text("model_error")).toBe("The last regeneration failed 5m ago: The model request failed. You see the previous tour.");
+    expect(text("invalid_output")).toBe(
+      "The last regeneration failed 5m ago: The model gave an answer that could not be used. You see the previous tour.",
+    );
+    expect(text("internal")).toBe("The last regeneration failed 5m ago: DevDigest could not collect the facts. You see the previous tour.");
+  });
+
+  it("the age is written as 5m, 2h, 3d", () => {
+    const at = (iso: string) =>
+      tourNotices(tourState({ tour: null, last_failure: { reason: "internal", at: iso } }), t, NOW)[0]?.text;
+    expect(at("2026-12-11T12:30:00.000Z")).toContain("failed 3d ago:");
+    expect(at("2026-12-14T10:30:00.000Z")).toContain("failed 2h ago:");
+    expect(at("2026-12-14T12:25:00.000Z")).toContain("failed 5m ago:");
+  });
+
   it("failure of a generation, no tour (reason internal)", () => {
     const [n] = tourNotices(
       tourState({ tour: null, last_failure: { reason: "internal", at: "2026-12-14T12:29:50.000Z" } }),

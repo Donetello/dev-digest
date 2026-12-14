@@ -185,6 +185,107 @@ describe("the overview makes links only of files of the tour (AC-39)", () => {
   });
 });
 
+describe("section 2, lines the first pass left out", () => {
+  it("the overview has paragraphs; bold and inline code stay", () => {
+    const base = exampleTour();
+    show({ ...base, architecture: { ...base.architecture, overview: "First paragraph.\n\nSecond with **bold** and `src/api`." } });
+    const arch = within(card("Architecture overview"));
+    expect(arch.getByText("First paragraph.").tagName).toBe("P");
+    expect(arch.getByText(/Second with/).tagName).toBe("P");
+    expect(arch.getByText("bold").tagName).toBe("STRONG");
+    expect(arch.getByText("src/api").tagName).toBe("CODE");
+  });
+
+  it("an image and HTML of the model are plain text, not an image and not an element", () => {
+    const base = exampleTour();
+    show({
+      ...base,
+      architecture: {
+        ...base.architecture,
+        overview: "Look ![i](https://evil.example/a.png) <img src=x> `src/server.ts`",
+        linked_paths: ["src/server.ts"],
+      },
+    });
+    const arch = within(card("Architecture overview"));
+    expect(arch.queryByRole("img")).toBeNull();
+    expect(arch.getAllByRole("link")).toHaveLength(1);
+    expect(arch.getByText(/!\[i\]\(https:\/\/evil\.example\/a\.png\) <img src=x>/)).toBeInTheDocument();
+  });
+
+  it("the explanations of the reading path are plain text: no link, no image, no element", () => {
+    show(
+      exampleTour({
+        reading_path: [{ path: "src/server.ts", why: "Read `src/ghost.ts` and [x](https://evil.example) <b>b</b>" }],
+      }),
+    );
+    const reading = within(card("Guided reading path"));
+    expect(reading.getAllByRole("link")).toHaveLength(1);
+    expect(reading.getByText("Read `src/ghost.ts` and [x](https://evil.example) <b>b</b>")).toBeInTheDocument();
+  });
+
+  it("the diagram is drawn from the boxes and arrows of the tour: a folder box, a service box in another shape, an arrow", async () => {
+    mermaid.render.mockClear();
+    show(exampleTour());
+    await waitFor(() => expect(mermaid.render).toHaveBeenCalled());
+    const calls = mermaid.render.mock.calls as unknown as [string, string][];
+    expect(calls[0]?.[1]).toBe(['flowchart LR', '  n1["src/api"]', '  n2["src/lib"]', '  n3[("redis")]', "  n1 --> n2"].join("\n"));
+  });
+
+  it("Critical paths: the button reads Open and is a link to the file; a very long path is shown whole", () => {
+    const long = `${"packages/very-long-folder-name/".repeat(12)}index.ts`;
+    show(exampleTour({ critical_paths: [{ path: long, why: "Entry point" }] }));
+    const row = within(card("Critical paths"));
+    expect(row.getByRole("link", { name: long })).toHaveTextContent(long);
+    expect(row.getByRole("link", { name: `Open ${long}` })).toHaveTextContent(/^Open$/);
+  });
+
+  it("How to run locally: the rows are numbered and the comment follows '# '", () => {
+    show(exampleTour());
+    const rows = within(card("How to run locally")).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "1pnpm install",
+      "2cp .env.example .env # set API_KEY",
+      "3docker compose up -d redis",
+      "4pnpm dev",
+    ]);
+  });
+
+  it("every file link of the page opens a new tab without opener: reading path, tasks, README", () => {
+    show(exampleTour());
+    const reading = within(card("Guided reading path")).getByRole("link", { name: "src/lib/redis.ts" });
+    const task = within(card("First tasks")).getByRole("link", { name: "src/api/auth.ts:42" });
+    expect(reading).toHaveAttribute("target", "_blank");
+    expect(reading).toHaveAttribute("rel", "noopener noreferrer");
+    expect(task).toHaveAttribute("target", "_blank");
+    expect(task).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("the link to the README of a card without commands opens a new tab too", () => {
+    show(exampleTour({ run_steps: [], readme_path: "README.md" }));
+    const link = screen.getByRole("link", { name: "Open README.md" });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("targets are at least 24 x 24 px: the card header, Open and the copy button (NFR-6)", () => {
+    show(exampleTour());
+    const size = (el: HTMLElement) => [parseFloat(getComputedStyle(el).minWidth || "0"), parseFloat(getComputedStyle(el).minHeight)];
+    expect(size(screen.getByRole("button", { name: "Critical paths" })).at(1)).toBeGreaterThanOrEqual(24);
+    expect(size(screen.getByRole("link", { name: "Open src/server.ts" })).at(1)).toBeGreaterThanOrEqual(24);
+    expect(size(screen.getByRole("link", { name: "Open src/server.ts" })).at(0)).toBeGreaterThanOrEqual(24);
+    expect(size(screen.getByRole("button", { name: "Copy pnpm dev" })).at(0)).toBeGreaterThanOrEqual(24);
+    expect(size(screen.getByRole("button", { name: "Copy pnpm dev" })).at(1)).toBeGreaterThanOrEqual(24);
+  });
+
+  it("Copied is announced inside a status region (NFR-7)", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    show(exampleTour());
+    fireEvent.click(screen.getByRole("button", { name: "Copy pnpm dev" }));
+    const note = await screen.findByText("Copied");
+    expect(note).toHaveAttribute("role", "status");
+  });
+});
+
 describe("copy of a command (AC-7, AC-50)", () => {
   it("puts only the command on the clipboard, shows a check mark and says Copied", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);

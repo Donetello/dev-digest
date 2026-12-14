@@ -26,7 +26,10 @@ vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQue
 
 import { AppShell } from "./AppShell";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  nav.pathname = "/repos/r1/context";
+});
 
 function renderShell() {
   return render(
@@ -67,5 +70,29 @@ describe("AppShell sidebar", () => {
     };
     expect(marked("Project Context")).toBe(true);
     expect(marked("Pull Requests")).toBe(false);
+  });
+
+  it("marks Onboarding Tour as current on its page, and no other item (AC-1)", () => {
+    nav.pathname = "/repos/r1/onboarding-tour";
+    const view = renderShell();
+    const marked = (label: string) => {
+      const link = within(view.container).getByRole("link", { name: new RegExp(label) });
+      return link.firstElementChild?.getAttribute("style")?.includes("var(--bg-hover)") ?? false;
+    };
+    expect(marked("Onboarding Tour")).toBe(true);
+    expect(marked("Pull Requests")).toBe(false);
+    expect(marked("Project Context")).toBe(false);
+  });
+
+  it("does not mark Onboarding Tour while the setup wizard at /onboarding is open (AC-2)", () => {
+    nav.pathname = "/onboarding";
+    const view = renderShell();
+    const marked = (label: string) => {
+      const link = within(view.container).getByRole("link", { name: new RegExp(label) });
+      return link.firstElementChild?.getAttribute("style")?.includes("var(--bg-hover)") ?? false;
+    };
+    expect(marked("Onboarding Tour")).toBe(false);
+    expect(marked("Pull Requests")).toBe(false);
+    expect(marked("Project Context")).toBe(false);
   });
 });
