@@ -3,27 +3,42 @@
 Plan: [plan.md](plan.md) · spec: [spec.md](spec.md) (SPEC-02) · screen: [ui.md](ui.md) · 2026-12-14, branch `Module-L05`, range `3944b53..0252da0`.
 
 The matrix was made by the `plan-verifier` agent on `2b1a2a0`. The main session ran the full check and the browser demonstrations, closed two
-gaps the verifier named, and updated the rows AC-25, AC-31 and NFR-5 on `0252da0`.
+gaps the verifier named, and updated the rows AC-25, AC-31 and NFR-5 on `0252da0`. NFR-3 was closed by the final demonstration on `c303503`.
 
 ## Result
 
 | | Count |
 |---|---|
-| Met | 57 of 59 (all 50 AC, NFR-1, 2, 4 to 8) |
+| Met | 58 of 59 (all 50 AC, NFR-1 to 8) |
 | Not met | 0 |
-| Not verifiable here | 2: NFR-3, NFR-9 |
+| Not verifiable here | 1: NFR-9 |
 
 ## Open rows
 
 | Row | Why it is open | What closes it |
 |---|---|---|
-| NFR-3 (facts ready in 20 s, all in 120 s, for 5,000 to 15,000 files) | Needs a real repository of that size; left to the owner. Only the time limits have tests | One generation on such a repository: `durationMs` of the log line minus the time of the model |
 | NFR-9 (8 of 9 answers "yes") | The owner judges the three tours. They are stored: `expressjs/express`, `pallets/flask`, `Donetello/pomrok` | The owner's nine answers |
 
 To look at before NFR-9 is judged:
 - `express`: all seven explanations of the reading path only repeat the fact, for example "Imported by 3 files".
 - `express`: `lib/response.js` is said to declare 6 routes. They are calls such as `app.get('etag fn')`. The routes come from the existing
   index (F-9), which was not part of this work.
+
+## Final demonstration: `strapi/strapi`
+
+An unfamiliar repository of 7,819 files (6,307 code files of a known language), commit `194c0ec`, 2026-12-14. Started with the button on the page.
+
+- **Calls and cost:** one log line `onboarding tour: generated` with `modelRequests: 1`, 3,219 + 636 tokens, $0.00040419.
+- **Time (NFR-3):** `durationMs: 3398` with the model's time included, so the facts took less than 3.4 s. The index itself took 80 s before that.
+- **Honest status:** the page says "Based on 5,000 of 6,307 files".
+- **Checked against the source:** all nine paths exist, the five "Imported by N files" numbers match `file_edges`, the TODO is on line 728.
+
+Weak points seen, all from the index or the fixed rules, not from the model:
+- The diagram has eight areas and no arrows: imports by package name (`@strapi/...`) are not in the import graph (26 edges between packages).
+  For the same reason the reading path holds local helpers and not the core of Strapi.
+- `content-types/list.ts` and `controllers/list.ts` are said to declare a route. They are calls such as `app.get('content-types')`.
+- "How to run locally" holds only `yarn install`: `setup` and `watch` of this repository are not among the commands of F-6.
+- With `pnpm dev` the API restarted during the index and stopped it, twice. The index was made with the API started without `--watch`.
 
 ## Criteria with `Verify: test` whose test is narrower than the Verify line
 
@@ -51,7 +66,8 @@ Model `openrouter` / `deepseek/deepseek-v4-flash`; counted by the log line `onbo
 | `Donetello/pomrok` | full | 1 | 2,924 / 508 | 0.00053190 | 3.4 |
 | `expressjs/express` | full | 1 | 3,063 / 1,995 | 0.00049371 | 19.1 |
 | `pallets/flask` | full, by file names | 1 | 1,030 / 3,573 | 0.00057232 | 34.3 |
-| Total | | 3 | | 0.00159793 | |
+| `strapi/strapi` | full, 5,000 of 6,307 files | 1 | 3,219 / 636 | 0.00040419 | 3.4 |
+| Total | | 4 | | 0.00200212 | |
 
 ## Matrix: AC -> task -> test -> commit
 
@@ -112,7 +128,7 @@ K = C + `_components/TourCards/TourCards.test.tsx`, MD = C + `tour-markdown.test
 | AC-50 | test | 9, 10 | V: "a clipboard that refuses: Could not copy. beside the pressed button, no success text" (Copy as Markdown + Share link); K: "a clipboard that rejects says Could not copy., never Copied" (command copy) | 520e3a2 | Met | all three buttons. |
 | NFR-1 | test | 13 | S`routes.it`: "opening, generating and reloading make no git network operation and no GitHub call (NFR-1)"; "before a generation ... reading makes none" | 1977078, f5352d4 | Met | |
 | NFR-2 | test | 11 | S`prompt`: "stays within 48,000 characters for a 1 MB README and for paths of 4,000 characters (A-23)"; S`service`: "NFR-2, AC-35: a README of 250,000 characters gives the first 8,000 and the whole request stays within 48,000" | f5352d4, 1977078 | Met | |
-| NFR-3 | demonstration | 3, 12 | S`service`: "facts that hang end as internal after 30 s; no request even when they arrive later" (limit only) | f5352d4 | Not verifiable | Needs a repository of 5,000-15,000 files on the owner's machine; not done (left to the owner). Limits are tested, time itself is not. |
+| NFR-3 | demonstration | 3, 12 | S`service`: "facts that hang end as internal after 30 s; no request even when they arrive later" (limit only) | f5352d4 | Met | `strapi/strapi`, 7,819 files: the whole generation took 3.4 s by the log line, the facts less than that. See Final demonstration. |
 | NFR-4 | test | 12 | S`service`: "puts README, TODO line ... in the request but nothing of them ... in a log"; "NFR-4: a successful generation and an unusable answer leave no text of the repository or the model in the log" | f5352d4, 1977078 | Met | |
 | NFR-5 | analysis | 9, 10 | none (analysis) | 520e3a2, 22ba029 | Met | Measured in the browser by the main session. Text: lowest 6.47 (dark), 5.88 (light). Icons: 6.47 / 6.53. Diagram: boxes 10.61 / 3.76, arrows 11.38 / 12.63. Dot of the complexity badge: 7.23 / 2.85, raised to 3.05 in 22ba029. |
 | NFR-6 | demonstration + inspection | 9, 10 | K: "targets are at least 24 x 24 px: the card header, Open and the copy button (NFR-6)"; `TourCards.targets.test.tsx`: "file links in rows and tasks have a box of at least 24 px and still wrap"; V: "Regenerate that cannot be pressed because there is no clone keeps the focus"; names "Open src/server.ts", "Copy pnpm dev" | 520e3a2, 185daa2, 2b1a2a0 | Met | Demonstration by the main session: Tab walk, outlines, names, targets >= 24 px after 185daa2 except links inside the overview sentence (inline text). That exception is not in the spec. |

@@ -88,6 +88,14 @@ _Конвенції й архітектурні рішення, яких нем�
   (`pipeline/incremental.ts`, `newFilesIndexed`). (2) Понад 5 000 файлів індекс бере перші за алфавітом, а статус лишається
   `full`; слід є лише в `stats.bounded` (`pipeline/walk.ts`, `full.ts`). Що робити: покриття рахувати за рядками `file_rank`
   проти дерева файлів, а не за лічильником чи статусом. Доказ: F-4 і AC-21 у `specs/2026-12-14-onboarding-generator/spec.md`.
+  Update 2026-12-14: підтверджено наживо на `strapi/strapi`: статус `full`, у `file_rank` рівно 5 000 рядків, а файлів коду 6 307;
+  теки `packages/utils`, `packages/providers`, `templates/`, `tests-next/` до індексу не потрапили.
+
+- **У монорепо граф імпортів майже не бачить зв'язків між пакетами** · 2026-12-14 · confirmed
+  На `strapi/strapi` між різними пакетами є 26 рядків `file_edges`, хоча `from '@strapi/…'` пишуть 2 003 файли в `packages/`.
+  Імовірна причина: у клоні немає `node_modules`, тож імпорт за іменем workspace-пакета не розв'язується, а `adapters/depgraph`
+  мовчки пропускає `couldNotResolve`. Наслідок: схема туру без стрілок, у порядку читання локальні утиліти замість ядра; blast
+  теж не бачить викликачів з інших пакетів. Кандидат: зіставляти `name` із `package.json` пакетів з їхніми теками. Не виправлено.
 
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
@@ -167,6 +175,12 @@ _Конвенції й архітектурні рішення, яких нем�
   `refresh` при незмінному sha, хоча файли клону не оновлювались. Що робити: свіжість документів чи коду показувати за
   комітом клону, а для явної помилки синхронізації потрібен новий стан. Доказ: `repo-intel/service.ts` (`resyncRepo`,
   `registerIndexJobHandlers`), `pipeline/incremental.ts` (крок 2, `touchIndexState`); SPEC-01, Q-15 і EC-8.
+
+- **`pnpm dev` (`node --watch`) перезапускає API посеред індексації великого репо, і індекс не з'являється ніколи** · 2026-12-14 · confirmed (причина не з'ясована)
+  Симптом: `index-state` лишається `no_data`, у `jobs` — `Interrupted: the server stopped before this job finished`, у виводі —
+  `Restarting 'src/server.ts'`, хоча файли в `src/` не змінювалися. На `strapi/strapi` 2 з 2 спроб обірвалися через 41 і 66 с; без
+  watch той самий resync пройшов за 80 с. Обхід: з `server/` запустити `node --import tsx src/server.ts`, тоді Resync.
+  Наступний крок: дізнатися, який файл будить watcher (Node 24.14.1, Windows; `clones/` лежить усередині `server/`).
 
 ## Recurring Errors & Fixes
 _Повторювані помилки + фікс._
