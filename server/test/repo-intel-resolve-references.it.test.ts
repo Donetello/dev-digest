@@ -84,6 +84,46 @@ d('RepoIntelRepository.resolveReferences', () => {
     });
   });
 
+  it('adds the calls found through re-exports under the same rule: one exported declaration', async () => {
+    const repoId = await addRepo('calls');
+    await repo.insertSymbols([
+      symbol(repoId, 'src/a.ts', 'direct'),
+      symbol(repoId, 'src/a.ts', 'contested'),
+      symbol(repoId, 'lib/x.ts', 'direct'),
+      symbol(repoId, 'lib/x.ts', 'contested'),
+      symbol(repoId, 'lib/x.ts', 'found'),
+      symbol(repoId, 'lib/x.ts', 'hidden', false),
+      { ...symbol(repoId, 'lib/x.ts', 'method'), kind: 'method' },
+    ]);
+    const names = ['direct', 'contested', 'found', 'hidden', 'method'];
+    await repo.insertReferences([
+      ...names.map((n, i) => reference(repoId, n, i + 1)),
+      reference(repoId, 'found', 99), // the same name on a line the calls do not list
+    ]);
+    await repo.replaceEdges(repoId, [{ fromFile: 'src/app.ts', toFile: 'src/a.ts' }]);
+
+    await repo.resolveReferences(repoId, {
+      reset: false,
+      calls: names
+        .map((toSymbol, i) => ({ fromPath: 'src/app.ts', toSymbol, line: i + 1, declFile: 'lib/x.ts' }))
+        .filter((c) => c.toSymbol !== 'direct'),
+    });
+
+    const rows = await pg.handle.db
+      .select({ name: t.references.toSymbol, line: t.references.line, decl: t.references.declFile })
+      .from(t.references)
+      .where(eq(t.references.repoId, repoId))
+      .orderBy(t.references.line);
+    expect(rows.map((r) => [r.name, r.line, r.decl])).toEqual([
+      ['direct', 1, 'src/a.ts'],
+      ['contested', 2, null],
+      ['found', 3, 'lib/x.ts'],
+      ['hidden', 4, null],
+      ['method', 5, null],
+      ['found', 99, null],
+    ]);
+  });
+
   it('stays fast for 16,000 resolved references without table statistics', async () => {
     const repoId = await addRepo('large');
     const files = Array.from({ length: 2_000 }, (_, i) => i);

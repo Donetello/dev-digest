@@ -24,8 +24,12 @@ import { readContainedFile } from '../../platform/contained-read.js';
 import { MAX_SIGNATURE_CHARS, SUPPORTED_EXT } from '../../platform/source-scope.js';
 import type {
   CodeParser,
+  ModuleCall,
+  ModuleExport,
+  ModuleImport,
   ParsedImport,
   ParsedInvocationHead,
+  ParsedModule,
   ParsedReference,
   ParsedSymbol,
 } from '../../platform/ports.js';
@@ -64,6 +68,20 @@ export function langForFile(file: string): Lang | null {
 // ---------------------------------------------------------------------------
 // Helpers.
 // ---------------------------------------------------------------------------
+
+let lastTree: { lang: Lang; source: string; root: SgNode } | undefined;
+
+/**
+ * The syntax tree of `source`. The indexer asks for symbols, references and the
+ * module view of one file in a row, so the last tree is kept: building it is a
+ * third of that work. Trees are only ever read here.
+ */
+function treeOf(lang: Lang, source: string): SgNode {
+  if (lastTree?.lang !== lang || lastTree.source !== source) {
+    lastTree = { lang, source, root: parse(lang, source).root() };
+  }
+  return lastTree.root;
+}
 
 /** 0-based ast-grep line → 1-based file line (matches extract.ts). */
 function lineOf(n: SgNode): number {
@@ -160,7 +178,7 @@ export function parseSymbols(file: string, source: string): ParsedSymbol[] {
   const lang = langForFile(file);
   if (!lang) return [];
 
-  const root = parse(lang, source).root();
+  const root = treeOf(lang, source);
   const out: ParsedSymbol[] = [];
   const declLineByName = new Map<string, number>(); // for export-clause back-patching
 
@@ -172,14 +190,15 @@ export function parseSymbols(file: string, source: string): ParsedSymbol[] {
     handleDecl(node, exported, out, declLineByName);
   }
 
-  // Re-export pass: `export { foo, bar as baz }` upgrades previously-declared
-  // local names to exported. Aliases aren't separate symbols; the original
-  // decl carries the truth.
+  // A declaration can also be exported further down: `export { foo, bar as baz }`
+  // or `export default foo`. Neither is a separate symbol; the original decl
+  // carries the truth. With `from` the names belong to another file.
   for (const ex of root.findAll({ rule: { kind: 'export_statement' } })) {
-    const clause = childrenOfKind(ex, 'export_clause')[0];
-    if (!clause) continue;
-    for (const spec of childrenOfKind(clause, 'export_specifier')) {
-      const name = getField(spec, 'name')?.text();
+    if (getField(ex, 'source')) continue;
+    const names = childrenOfKind(ex, 'export_clause')
+      .flatMap((clause) => childrenOfKind(clause, 'export_specifier'))
+      .map((spec) => getField(spec, 'name')?.text());
+    for (const name of [...names, defaultExportName(ex)]) {
       if (!name) continue;
       // mark every prior symbol with this name as exported
       for (const s of out) if (s.name === name && declLineByName.get(name) === s.line) s.exported = true;
@@ -187,6 +206,13 @@ export function parseSymbols(file: string, source: string): ParsedSymbol[] {
   }
 
   return dedupe(out);
+}
+
+/** `foo` in `export default foo`; null for a declaration or an expression. */
+function defaultExportName(ex: SgNode): string | null {
+  const children = ex.children();
+  if (!children.some((c) => c.kind() === 'default')) return null;
+  return children.find((c) => c.kind() === 'identifier')?.text() ?? null;
 }
 
 /** Pull a child decl out of an `export_statement`; return exported flag. */
@@ -389,7 +415,7 @@ export function parseReferences(file: string, source: string): ParsedReference[]
   const lang = langForFile(file);
   if (!lang) return [];
 
-  const root = parse(lang, source).root();
+  const root = treeOf(lang, source);
 
   // Build a (name, line) set of declarations so we don't count the decl line.
   const declLines = new Set<string>();
@@ -465,7 +491,7 @@ export function parseInvocationHeads(file: string, source: string): ParsedInvoca
   const lang = langForFile(file);
   if (!lang) return [];
 
-  const root = parse(lang, source).root();
+  const root = treeOf(lang, source);
   const out: ParsedInvocationHead[] = [];
   const dedup = new Set<string>();
   const push = (name: string, line: number, kind: 'call' | 'new' | 'jsx') => {
@@ -536,7 +562,7 @@ export function parseImports(file: string, source: string): ParsedImport[] {
   const lang = langForFile(file);
   if (!lang) return [];
 
-  const root = parse(lang, source).root();
+  const root = treeOf(lang, source);
   const out: ParsedImport[] = [];
 
   for (const stmt of root.findAll({ rule: { kind: 'import_statement' } })) {
@@ -565,6 +591,155 @@ export function parseImports(file: string, source: string): ParsedImport[] {
   }
 
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// parseModule — fuel for resolving callers through re-exports
+// ---------------------------------------------------------------------------
+
+/**
+ * Imports, exports and calls of one file, with the names on BOTH sides of every
+ * `as` (parseImports keeps only the local one). Type-only imports and exports
+ * are left out: they carry no calls, and the import graph has no edge for them.
+ *
+ * Only calls written as plain names are kept (`x()`, `ns.x()`, `<X>`), and only
+ * when the first name is imported: the rest cannot lead to another file.
+ */
+export function parseModule(file: string, source: string): ParsedModule {
+  const lang = langForFile(file);
+  if (!lang) return { imports: [], exports: [], calls: [] };
+
+  const root = treeOf(lang, source);
+  const imports: ModuleImport[] = [];
+  const exports: ModuleExport[] = [];
+  for (const top of root.children()) {
+    if (top.kind() === 'import_statement') imports.push(...importsOf(top));
+    else if (top.kind() === 'export_statement') exports.push(...exportsOf(top));
+  }
+  return { imports, exports, calls: importedCalls(root, lang, imports) };
+}
+
+function importsOf(stmt: SgNode): ModuleImport[] {
+  const source = sourceOf(stmt);
+  if (source === null || isTypeOnly(stmt)) return [];
+  const out: ModuleImport[] = [];
+  for (const c of childrenOfKind(stmt, 'import_clause').flatMap((clause) => clause.children())) {
+    if (c.kind() === 'identifier') {
+      out.push({ local: c.text(), imported: 'default', source });
+    } else if (c.kind() === 'namespace_import') {
+      const local = childrenOfKind(c, 'identifier')[0]?.text();
+      if (local) out.push({ local, imported: '*', source });
+    } else if (c.kind() === 'named_imports') {
+      for (const { name, alias } of specifiersOf(c, 'import_specifier')) {
+        out.push({ local: alias, imported: name, source });
+      }
+    }
+  }
+  return out;
+}
+
+function exportsOf(stmt: SgNode): ModuleExport[] {
+  if (isTypeOnly(stmt)) return [];
+  const source = sourceOf(stmt);
+  const clause = childrenOfKind(stmt, 'export_clause')[0];
+  if (clause) {
+    return specifiersOf(clause, 'export_specifier').map(({ name, alias }) =>
+      source === null ? { name: alias, local: name } : { name: alias, imported: name, source },
+    );
+  }
+  if (source !== null) {
+    const namespace = childrenOfKind(stmt, 'namespace_export')[0];
+    const name = namespace ? childrenOfKind(namespace, 'identifier')[0]?.text() : '*';
+    return name ? [{ name, imported: '*', source }] : [];
+  }
+
+  const value = defaultExportName(stmt);
+  if (value) return [{ name: 'default', local: value }];
+  const isDefault = stmt.children().some((c) => c.kind() === 'default');
+  return stmt
+    .children()
+    .flatMap(declaredNames)
+    .map((local) => ({ name: isDefault ? 'default' : local, local }));
+}
+
+/** The runtime names a declaration introduces; none for types. */
+function declaredNames(node: SgNode): string[] {
+  switch (node.kind()) {
+    case 'function_declaration':
+    case 'generator_function_declaration':
+    case 'class_declaration':
+    case 'abstract_class_declaration':
+    case 'enum_declaration': {
+      const name = getField(node, 'name')?.text();
+      return name ? [name] : [];
+    }
+    case 'lexical_declaration':
+    case 'variable_declaration':
+      return childrenOfKind(node, 'variable_declarator').flatMap((decl) => {
+        const name = getField(decl, 'name');
+        if (!name) return [];
+        if (name.kind() === 'identifier') return [name.text()];
+        // `const { a, b: c } = …`: the names of the pattern.
+        return ['shorthand_property_identifier_pattern', 'identifier'].flatMap((kind) =>
+          name.findAll({ rule: { kind } }).map((n) => n.text()),
+        );
+      });
+    default:
+      return [];
+  }
+}
+
+/** `{ a, b as c, type T }` → a/a, b/c. */
+function specifiersOf(list: SgNode, kind: string): Array<{ name: string; alias: string }> {
+  return childrenOfKind(list, kind).flatMap((spec) => {
+    const name = getField(spec, 'name')?.text();
+    if (!name || isTypeOnly(spec)) return [];
+    return [{ name, alias: getField(spec, 'alias')?.text() ?? name }];
+  });
+}
+
+function sourceOf(stmt: SgNode): string | null {
+  return getField(stmt, 'source')?.text().replace(/^['"]|['"]$/g, '') ?? null;
+}
+
+/** `type` as a keyword of its own; in `export type * from` the grammar reports it as an error. */
+function isTypeOnly(node: SgNode): boolean {
+  return node.children().some((c) => c.kind() === 'type' || (c.kind() === 'ERROR' && c.text() === 'type'));
+}
+
+function importedCalls(root: SgNode, lang: Lang, imports: ModuleImport[]): ModuleCall[] {
+  if (imports.length === 0) return [];
+  const imported = new Set(imports.map((i) => i.local));
+  const calls: ModuleCall[] = [];
+  const add = (path: string[] | null, node: SgNode) => {
+    if (path && imported.has(path[0]!)) calls.push({ path, line: lineOf(node) });
+  };
+  // One walk over the tree for all kinds; JSX exists in the Tsx grammar only.
+  const kinds = ['call_expression', 'new_expression'];
+  if (lang === Lang.Tsx) kinds.push('jsx_opening_element', 'jsx_self_closing_element');
+  for (const n of root.findAll({ rule: { any: kinds.map((kind) => ({ kind })) } })) {
+    const kind = n.kind();
+    if (kind === 'call_expression') {
+      add(namePath(getField(n, 'function')), n);
+    } else if (kind === 'new_expression') {
+      add(namePath(getField(n, 'constructor')), n);
+    } else {
+      // parseReferences names `<Foo.Bar>` after its head, so the path is the head.
+      const head = leftmostName(getField(n, 'name'));
+      add(head ? [head] : null, n);
+    }
+  }
+  return calls;
+}
+
+/** `a.b.c` → its names; null when anything but a plain name is involved. */
+function namePath(node: SgNode | null): string[] | null {
+  if (!node) return null;
+  if (node.kind() === 'identifier') return [node.text()];
+  if (node.kind() !== 'member_expression') return null;
+  const object = namePath(getField(node, 'object'));
+  const property = getField(node, 'property');
+  return object && property ? [...object, property.text()] : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -628,4 +803,5 @@ export const astGrepCodeParser: CodeParser = {
   parseReferences,
   parseImports,
   parseInvocationHeads,
+  parseModule,
 };

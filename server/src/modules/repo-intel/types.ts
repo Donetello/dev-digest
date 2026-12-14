@@ -187,3 +187,11 @@ export interface RepoIntel {
   /** Ranks, import links, routes and declaring files, read together (onboarding tour). */
   getIndexGraph(repoId: string): Promise<IndexGraph>;
 }
+
+/** A call whose symbol is declared in `declFile`, found by following re-exports. */
+export interface ResolvedCallRow {
+  fromPath: string;
+  toSymbol: string;
+  line: number;
+  declFile: string;
+}

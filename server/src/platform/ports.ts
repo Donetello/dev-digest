@@ -46,9 +46,41 @@ export interface ParsedInvocationHead {
   kind: 'call' | 'new' | 'jsx';
 }
 
+/** A binding this file takes from another module (type-only ones left out). */
+export interface ModuleImport {
+  /** The name used in this file. */
+  local: string;
+  /** The name in the other module: an export, `default`, or `*` for the whole namespace. */
+  imported: string;
+  source: string;
+}
+
+/**
+ * A name other modules can import from this file: either a binding of this file
+ * (declared or imported here), or one passed on by `export … from`. A bare
+ * `export * from` has the name `*`; `export * as ns from` imports `*` as `ns`.
+ */
+export type ModuleExport =
+  | { name: string; local: string }
+  | { name: string; imported: string; source: string };
+
+/** A call through an imported binding: `ns.sub.go()` has the path `ns`, `sub`, `go`. */
+export interface ModuleCall {
+  path: string[];
+  /** 1-based, the same line as in `ParsedReference`. */
+  line: number;
+}
+
+/** How one file is tied to the others: what resolving through re-exports needs. */
+export interface ParsedModule {
+  imports: ModuleImport[];
+  exports: ModuleExport[];
+  calls: ModuleCall[];
+}
+
 /**
  * In-memory source parser. Every method is synchronous and does no I/O; a file
- * the parser does not support yields `[]`.
+ * the parser does not support yields nothing (`[]`, or an empty module).
  */
 export interface CodeParser {
   /** True when `file`'s extension is one this parser handles. */
@@ -57,6 +89,7 @@ export interface CodeParser {
   parseReferences(file: string, source: string): ParsedReference[];
   parseImports(file: string, source: string): ParsedImport[];
   parseInvocationHeads(file: string, source: string): ParsedInvocationHead[];
+  parseModule(file: string, source: string): ParsedModule;
 }
 
 // ---------- DepGraph (file-level import graph) ----------
@@ -64,6 +97,8 @@ export interface CodeParser {
 export interface FileEdge {
   from: string;
   to: string;
+  /** The import strings in `from` that lead to `to`, as written: `./x`, `@scope/pkg`. */
+  specifiers: string[];
 }
 
 export interface DepGraph {

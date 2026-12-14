@@ -17,7 +17,14 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
-import type { DegradedReason, FileRankRow, IndexGraph, IndexState, IndexStatus } from './types.js';
+import type {
+  DegradedReason,
+  FileRankRow,
+  IndexGraph,
+  IndexState,
+  IndexStatus,
+  ResolvedCallRow,
+} from './types.js';
 
 /** Chunk size for batched inserts — same value blast already uses. */
 const INSERT_CHUNK_SIZE = 500;
@@ -397,6 +404,11 @@ export class RepoIntelRepository {
    * candidate is unique. 0 or >1 candidates leave `decl_file = NULL` (which is
    * the honest "unresolved" signal, never a nearest-name guess).
    *
+   * `calls` adds the candidates that lie behind a re-export, which an edge does
+   * not show (pipeline/reexports.ts). They obey the same rule: a declaration that
+   * is exported, and only one file in total. `method` rows are left out, as a
+   * method cannot be imported by its name.
+   *
    * `reset: true` (incremental) first clears every decl_file so a changed
    * decl-file can't leave a stale resolution behind; full index inserts rows
    * with NULL decl_file already, so reset is unnecessary there.
@@ -408,22 +420,37 @@ export class RepoIntelRepository {
    * Quoted `"references"` — it's a SQL reserved word. The query is fully
    * parameterised on repoId (no injection surface).
    */
-  async resolveReferences(repoId: string, opts: { reset: boolean }): Promise<void> {
+  async resolveReferences(
+    repoId: string,
+    opts: { reset: boolean; calls?: readonly ResolvedCallRow[] },
+  ): Promise<void> {
     if (opts.reset) {
       await this.db.execute(
         sql`UPDATE "references" SET decl_file = NULL WHERE repo_id = ${repoId}`,
       );
     }
     await this.db.execute(sql`
-      WITH resolved AS (
-        SELECT r.id AS ref_id, min(e.to_file) AS decl
+      WITH candidates AS (
+        SELECT r.id AS ref_id, e.to_file AS decl
         FROM "references" r
         JOIN file_edges e ON e.repo_id = r.repo_id AND e.from_file = r.from_path
         JOIN symbols s ON s.repo_id = r.repo_id AND s.path = e.to_file
                       AND s.name = r.to_symbol AND s.exported = true
         WHERE r.repo_id = ${repoId}
-        GROUP BY r.id
-        HAVING count(DISTINCT e.to_file) = 1
+        UNION ALL
+        SELECT r.id, c."declFile"
+        FROM jsonb_to_recordset(${JSON.stringify(opts.calls ?? [])}::text::jsonb)
+          AS c("fromPath" text, "toSymbol" text, line int, "declFile" text)
+        JOIN "references" r ON r.repo_id = ${repoId} AND r.from_path = c."fromPath"
+                           AND r.to_symbol = c."toSymbol" AND r.line = c.line
+        JOIN symbols s ON s.repo_id = r.repo_id AND s.path = c."declFile"
+                      AND s.name = c."toSymbol" AND s.exported = true AND s.kind <> 'method'
+      ),
+      resolved AS (
+        SELECT ref_id, min(decl) AS decl
+        FROM candidates
+        GROUP BY ref_id
+        HAVING count(DISTINCT decl) = 1
       )
       UPDATE "references" r
       SET decl_file = resolved.decl

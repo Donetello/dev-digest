@@ -32,8 +32,10 @@ export const MAX_CALLERS_PER_SYMBOL = 20;
  * T2 `partial` index must be rebuilt to gain the rank-driven data.
  * v3: the graph sees imports between workspace packages. A resync on an unchanged
  * commit does nothing, so without the bump existing indexes keep the old graph.
+ * v4: `decl_file` is found through re-exports, and `export default name` marks the
+ * symbol as exported.
  */
-export const INDEXER_VERSION = 3;
+export const INDEXER_VERSION = 4;
 
 // --- [T2] Full-index limits (documented now, enforced in the pipeline) ------
 export const MAX_INDEXED_FILES = 5000;

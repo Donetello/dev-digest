@@ -12,6 +12,8 @@
  * [T3] After the slice reparse, the graph + rank are rebuilt over the full
  * file set and `decl_file` is re-resolved; the per-commit repo-map cache is
  * invalidated and re-rendered. Option B: rank = PageRank, hotness=0.
+ * Re-resolving reads every linked file again: a changed `index.ts` can move the
+ * callers found in files that did not change.
  */
 import { createHash } from 'node:crypto';
 import { extname } from 'node:path';
@@ -37,6 +39,7 @@ import type { IndexResult, IndexStatus } from '../types.js';
 import { runFullIndex, type IndexPayload, type IndexRunOptions } from './full.js';
 import { walkClone } from './walk.js';
 import { computeFileRank } from './rank.js';
+import { readModules, resolveCalls } from './reexports.js';
 import { renderRepoMap } from './repo-map.js';
 
 /**
@@ -228,8 +231,13 @@ export async function runIncremental(
     edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
     signal?.throwIfAborted();
     await repository.replaceEdges(repoId, edgeRows);
+    const modules = await readModules(repo.clonePath, edges, parser, signal);
+    signal?.throwIfAborted();
     // reset: a changed decl-file can invalidate a prior resolution.
-    await repository.resolveReferences(repoId, { reset: true });
+    await repository.resolveReferences(repoId, {
+      reset: true,
+      calls: resolveCalls(modules, edges),
+    });
     const rankRows = computeFileRank(allFiles, edgeRows);
     await repository.replaceFileRank(repoId, rankRows);
     // The repo-map is keyed per commit_sha → prior entries are now stale.
