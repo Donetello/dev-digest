@@ -182,7 +182,7 @@ d('onboarding tour routes (Testcontainers pg)', () => {
   const post = (app: Awaited<ReturnType<typeof makeApp>>, repoId: string) =>
     app.inject({ method: 'POST', url: `/repos/${repoId}/onboarding-tour` });
 
-  it('before a generation: no tour; generating makes one model request, no GitHub call; reading makes none (AC-9, NFR-1, AC-46)', async () => {
+  it('before a generation: no tour; generating makes one model request, no GitHub call; reading makes none; the stored ranks stay (AC-9, NFR-1, AC-25, AC-46)', async () => {
     const app = await makeApp(jsClone);
     const repo = await addRepo(jsClone);
     await seedJsIndex(repo.id);
@@ -213,6 +213,32 @@ d('onboarding tour routes (Testcontainers pg)', () => {
 
     const ranksAfter = await pg.handle.db.select().from(t.fileRank).where(eq(t.fileRank.repoId, repo.id));
     expect(ranksAfter).toEqual(ranksBefore);
+    await app.close();
+  });
+
+  it('a "partial" index with ten import links: the request is sent and the tour is full (AC-31)', async () => {
+    const names = Array.from({ length: 10 }, (_, i) => `src/part${i}.ts`);
+    const clone = await makeClone(work, 'js-partial', {
+      ...JS_FILES,
+      ...Object.fromEntries(names.map((name, i) => [name, `export const p${i} = ${i};\n`])),
+    });
+    const app = await makeApp(clone);
+    const repo = await addRepo(clone);
+    const intel = new RepoIntelRepository(pg.handle.db);
+    await intel.replaceEdges(repo.id, names.map((toFile) => ({ fromFile: 'src/server.ts', toFile })));
+    await intel.replaceFileRank(
+      repo.id,
+      ['src/server.ts', ...names].map((filePath, i) => ({ filePath, pagerank: 0.2 - i / 100, hotness: 0, rank: 0.2 - i / 100, percentile: 50 })),
+    );
+    await pg.handle.db.insert(t.repoIndexState).values({ repoId: repo.id, lastIndexedSha: 'abc', indexerVersion: 2, status: 'partial', filesIndexed: 11 });
+    fetches = 0;
+    behavior = async () => completion(ANSWER);
+
+    expect((await post(app, repo.id)).statusCode).toBe(202);
+    const done = await untilIdle(app, repo.id);
+    expect(fetches).toBe(1);
+    expect(done.last_failure).toBeNull();
+    expect(done.tour).toMatchObject({ kind: 'full', skeleton_reason: null, basis: 'import_graph' });
     await app.close();
   });
 
