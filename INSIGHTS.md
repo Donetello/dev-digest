@@ -275,6 +275,7 @@
   Клони репозиторіїв, доданих у DevDigest, лежать у `server/clones/` (тека в `.gitignore`), а `eslint .` заходить і туди. Доки
   там були лише TS-проєкти, помилок не було; `expressjs/express` дав 671 (`require()` заборонено). До наших файлів це не
   стосується: перевірка `npx eslint . --ignore-pattern "clones/**"`. Кандидат: додати `clones/**` в `ignores` у `server/eslint.config.mjs`.
+  Update 2026-12-14 (пізніше): зроблено, `clones/**` в `ignores`; `pnpm lint` у `server` проходить, хоча клон `express` на місці.
 
 ## Recurring Errors & Fixes
 

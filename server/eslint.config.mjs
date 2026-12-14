@@ -50,7 +50,8 @@ const siblingZones = FEATURES.map((name) => ({
 const restrictedPaths = (zones) => ['error', { basePath: root, zones }];
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'src/vendor/**', 'src/db/migrations/**', '*.config.*'] },
+  // clones/ holds the repositories users add to DevDigest: not our code.
+  { ignores: ['dist/**', 'node_modules/**', 'clones/**', 'src/vendor/**', 'src/db/migrations/**', '*.config.*'] },
   ...tseslint.configs.recommended,
   {
     files: ['src/**/*.ts', 'test/**/*.ts'],
