@@ -189,9 +189,10 @@ Rules F-1 to F-12 stand in **Inputs and provenance**, "Fact rules"; a criterion 
 - **AC-38** (unwanted behavior, US-1). IF a valid answer has no explanation for a file or no title for a task, THEN the server shall
   keep the reason or the title made from facts (F-9, F-10, F-12) for that entry.
   Verify: test - an answer that skips one file -> "Imported by 23 files" for it.
-- **AC-39** (ubiquitous, US-1). The page shall make links in model text only from inline code that equals a path of the tour's commit;
-  all other links, images and HTML appear as plain text.
-  Verify: test - an overview with `src/server.ts` and `src/ghost.ts` in inline code and `[x](https://evil.example)` -> one link, to `src/server.ts`.
+- **AC-39** (ubiquitous, US-1). The page shall make links in model text only from inline code that equals the path of a file of the
+  tour's commit; a folder stays plain inline code, all other links, images and HTML appear as plain text.
+  Verify: test - an overview with the file `src/server.ts`, the folder `src/api` and the missing path `src/ghost.ts` in inline code and
+  `[x](https://evil.example)` -> one link, to `src/server.ts`.
 - **AC-40** (unwanted behavior, US-1). IF a text of the model is longer than 1,500 characters for the overview, 160 for an explanation
   or 80 for a task title, THEN the server shall cut it to that length with "…" as the last character.
   Verify: test - an overview of 1,501 characters -> 1,500 characters ending in "…".
@@ -199,9 +200,10 @@ Rules F-1 to F-12 stand in **Inputs and provenance**, "Fact rules"; a criterion 
 **Failures and freshness**
 
 - **AC-41** (unwanted behavior, US-3). IF there is no key for the chosen model, the request fails, no answer came within 90 seconds, or
-  the answer is not valid JSON of the agreed shape with a non-empty overview, THEN the server shall end the generation with a
+  no object of the agreed shape with a non-empty overview can be taken from the answer, also not from inside a code fence or prose, THEN the server shall end the generation with a
   skeleton with the reason `no_key`, `model_error`, `timeout` or `invalid_output`.
-  Verify: test - each of the four situations -> five cards of facts and the reason; 0 model requests for `no_key`, 1 for the others.
+  Verify: test - each of the four situations -> five cards of facts and the reason; 0 model requests for `no_key`, 1 for the others;
+  a valid object inside a code fence or between sentences -> a full tour.
 - **AC-42** (unwanted behavior, US-3). IF a generation ends with a skeleton while a full tour is stored, or ends with an internal error, THEN
   the server shall keep what is stored unchanged.
   Verify: test - a full tour, then a generation that times out -> the old tour is returned; the same for an internal error.
@@ -243,9 +245,9 @@ Rules F-1 to F-12 stand in **Inputs and provenance**, "Fact rules"; a criterion 
 ### Traceability
 | Goal | Story | Source | Criteria | Edge cases | NFR | `ui.md` |
 |---|---|---|---|---|---|---|
-| G-1 | US-1 | request; decisions 1, 2, 4, 5, 8, 9, 12, 13, 17, 18, 21; design: artboards `tour`, `e-tour`, both screenshots | AC-1, AC-2, AC-3, AC-4, AC-6, AC-8, AC-19, AC-20, AC-22, AC-30, AC-31, AC-32, AC-35, AC-36, AC-37, AC-38, AC-39, AC-40 | EC-1, EC-2, EC-3, EC-4, EC-5, EC-6, EC-26 | NFR-3, NFR-9 | sections 1, 2 |
+| G-1 | US-1 | request; decisions 1, 2, 4, 5, 8, 9, 12, 13, 17, 18, 21, 25; design: artboards `tour`, `e-tour`, both screenshots | AC-1, AC-2, AC-3, AC-4, AC-6, AC-8, AC-19, AC-20, AC-22, AC-30, AC-31, AC-32, AC-35, AC-36, AC-37, AC-38, AC-39, AC-40 | EC-1, EC-2, EC-3, EC-4, EC-5, EC-6, EC-26 | NFR-3, NFR-9 | sections 1, 2 |
 | G-1 | US-2 | request; decisions 1, 11; design: `e-tour`, button Regenerate | AC-9, AC-10, AC-11, AC-12, AC-13, AC-14 | EC-7, EC-8 | NFR-1 | section 1 |
-| G-3 | US-3 | request, step 3; decisions 2, 3, 4, 14, 16, 19 | AC-5, AC-15, AC-16, AC-17, AC-18, AC-21, AC-33, AC-41, AC-42, AC-43, AC-45 | EC-9, EC-10, EC-11, EC-12, EC-13, EC-14 | - | sections 1, 3 |
+| G-3 | US-3 | request, step 3; decisions 2, 3, 4, 14, 16, 19, 26 | AC-5, AC-15, AC-16, AC-17, AC-18, AC-21, AC-33, AC-41, AC-42, AC-43, AC-45 | EC-9, EC-10, EC-11, EC-12, EC-13, EC-14 | - | sections 1, 3 |
 | G-2 | US-4 | request; decisions 5, 10; design: card How to run locally | AC-7, AC-26, AC-27, AC-28 | EC-15, EC-16 | - | section 2 |
 | G-2 | US-5 | request, step 3; decisions 7, 9, 20; design: card Guided reading path | AC-23, AC-24, AC-25 | EC-17, EC-18, EC-19 | - | section 2 |
 | G-2 | US-6 | request; decisions 6, 22; design: card First tasks | AC-29 | EC-20, EC-21 | - | section 2 |
@@ -452,7 +454,7 @@ record uses it, only one contract test in `server`. Everything else is additive.
 | `tour.commit`, `tour.generated_at` | text, time | yes | commit of the clone, end of the generation |
 | `tour.files_indexed`, `tour.files_total` | number | yes | F-4 |
 | `tour.tree_files` | number | yes | number of files by F-1 |
-| `tour.architecture` | object | yes | `overview` (text or null), `stack` (list of text), `nodes` (`id`, `label`, `kind`: `area` or `service`), `edges` (`from`, `to`), `linked_paths` (paths named in the overview that exist) |
+| `tour.architecture` | object | yes | `overview` (text or null), `stack` (list of text), `nodes` (`id`, `label`, `kind`: `area` or `service`), `edges` (`from`, `to`), `linked_paths` (files named in the overview that exist at the tour's commit; folders are not in it) |
 | `tour.critical_paths`, `tour.reading_path` | list | yes | `path`, `why` (text of the model or the reason from facts) |
 | `tour.run_steps` | list | yes | `command`, `comment` (text or null) |
 | `tour.readme_path` | text or null | yes | the root README, for the card without commands |
@@ -499,6 +501,16 @@ record uses it, only one contract test in `server`. Everything else is additive.
   22. First tasks from untested files, TODO/FIXME lines and missing files, in this order (F-12).
   23. Proposal P-1, tokens and cost of the last generation under the title -> taken (AC-46, AC-47).
   24. Proposal P-2, "Copy as Markdown" -> taken (AC-48, AC-49, AC-50).
+- Amendment, 2026-12-14, after the cross-model review of the plan:
+  25. Which paths of the overview become links -> only files; a folder such as `src/api` stays plain inline code (AC-39).
+  26. A valid object inside a code fence or prose -> accepted, as reviews and the PR intent do today; `invalid_output` means that no such
+      object can be taken from the answer (AC-41).
+
+### Amendments
+| No. | Date | What changed | IDs | Why and whose decision |
+|---|---|---|---|---|
+| 1 | 2026-12-14 | Only files become links in the overview, folders do not; the meaning of `linked_paths` and `ui.md`, section 2, say the same | AC-39 | "A path" also meant folders in AC-20, while "Untrusted inputs" allowed only files; found by the cross-model review of the plan; the owner's decision 25 |
+| 2 | 2026-12-14 | `invalid_output` is defined by whether a valid object can be taken from the answer, not by the answer being pure JSON | AC-41 | The old wording could be read two ways; found after the review of the plan; the owner's decision 26 |
 
 ## Untrusted inputs
 | Input | Why it is untrusted | How it is handled |

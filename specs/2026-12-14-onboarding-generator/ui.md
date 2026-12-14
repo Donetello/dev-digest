@@ -70,7 +70,7 @@ Source: both screenshots, `TOUR` and `TourSection` in `screen_tour_context.jsx`.
 or opens it. All are open at first. The header is a button that tells a screen reader whether the card is open.
 
 **Architecture overview** (boxes icon)
-- Overview text of the model: paragraphs, bold and inline code; inline code that is a known path is a link. In a skeleton this text is absent.
+- Overview text of the model: paragraphs, bold and inline code; inline code that is the path of an existing file is a link, a folder is not. In a skeleton this text is absent.
 - "Stack:" and the entries of the stack, separated by commas. Absent when nothing was recognised.
 - Diagram: boxes of folders and, in another border style, boxes of services, with arrows. Readable in both themes. For a screen reader its content
   is also there as text, one line per arrow: "{from} imports {to}", "{from} depends on {to}", and the boxes without arrows. A diagram wider than the card scrolls inside it.
