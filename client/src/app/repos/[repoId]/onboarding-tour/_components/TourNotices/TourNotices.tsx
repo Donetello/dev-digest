@@ -69,17 +69,20 @@ export function TourNotices({ repoFullName, state, notices, resync, onCloneAgain
             {n.text}
             {n.action === "resync" && (
               <span style={s.action}>
-                <Button
-                  kind="secondary"
-                  size="sm"
-                  icon="RefreshCw"
-                  aria-disabled={resyncBlocked || undefined}
-                  onClick={() => {
-                    if (!resyncBlocked) resync.onStart();
-                  }}
-                >
-                  {resync.running ? t("notices.resyncing") : t("notices.resync")}
-                </Button>
+                {/* The region is there before the label changes, so that a screen reader says "Resyncing…". */}
+                <span role="status" style={{ display: "inline-flex" }}>
+                  <Button
+                    kind="secondary"
+                    size="sm"
+                    icon="RefreshCw"
+                    aria-disabled={resyncBlocked || undefined}
+                    onClick={() => {
+                      if (!resyncBlocked) resync.onStart();
+                    }}
+                  >
+                    {resync.running ? t("notices.resyncing") : t("notices.resync")}
+                  </Button>
+                </span>
               </span>
             )}
             {n.action === "settings" && (

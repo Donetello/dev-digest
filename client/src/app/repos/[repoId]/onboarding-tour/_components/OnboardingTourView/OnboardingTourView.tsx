@@ -12,6 +12,7 @@ import {
   useOnboardingTour,
   useRefreshRepo,
   useRepoIntelStatus,
+  useRepos,
   useResyncThenRefresh,
 } from "@/lib/hooks";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
@@ -35,7 +36,11 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
   const generate = useGenerateTour(repoId);
   const refresh = useRefreshRepo();
   const intel = useRepoIntelStatus(known);
+  // The same query as the shell's: used here to know that it failed and to ask again; only when there is no repository.
+  const repos = useRepos({ enabled: !activeRepo });
   const [resyncFinished, setResyncFinished] = React.useState(false);
+  // The old resync texts are hidden once a generation started, until the next resync starts.
+  const [resyncNotesGone, setResyncNotesGone] = React.useState(false);
   const resync = useResyncThenRefresh(repoId, !repoNotFound, () => setResyncFinished(true));
   const share = useCopy(HEADER_COPY_MS);
   const markdown = useCopy(HEADER_COPY_MS);
@@ -46,6 +51,26 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
   const repoFullName = activeRepo?.full_name ?? repoId;
   const crumb = [{ label: repoFullName, mono: true }, { label: t("breadcrumb") }];
 
+  // The region for a screen reader stands from the first render; only its text changes.
+  const generating = state?.generating === true;
+  const failed = state?.last_failure != null;
+  const wasGenerating = React.useRef<boolean | null>(null);
+  const [announcement, setAnnouncement] = React.useState("");
+  const hasState = state !== undefined;
+  const hasTour = tour !== null;
+  React.useEffect(() => {
+    if (!hasState) return;
+    const before = wasGenerating.current;
+    wasGenerating.current = generating;
+    if (generating) {
+      setResyncFinished(false);
+      setResyncNotesGone(true);
+    }
+    // With a tour the region around Regenerate says "Regenerating…"; without one there is no such button.
+    if (before === false && generating) setAnnouncement(hasTour ? "" : t("announce.generationStarted"));
+    if (before === true && !generating) setAnnouncement(t(failed ? "announce.generationFailed" : "announce.generationReady"));
+  }, [hasState, hasTour, generating, failed, t]);
+
   if (repoNotFound) {
     return (
       <AppShell crumb={crumb}>
@@ -55,20 +80,26 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
   }
 
   const cloneAgain = () => refresh.mutate(repoId);
+  // The names and links need `full_name`. While the list of repositories loads the page waits; when it failed
+  // (or the tour query failed) the page shows the error with Retry, which asks for both again.
   const kind: TourStateKind | null =
-    !activeRepo || query.isLoading
+    query.isLoading
       ? "loading"
       : !state
         ? "error"
-        : tour
-          ? null
-          : state.repo_state === "cloning"
-            ? "cloning"
-            : state.repo_state === "clone_failed"
-              ? "cloneFailed"
-              : state.generating
-                ? "generating"
-                : "empty";
+        : !activeRepo
+          ? repos.isError
+            ? "error"
+            : "loading"
+          : tour
+            ? null
+            : state.repo_state === "cloning"
+              ? "cloning"
+              : state.repo_state === "clone_failed"
+                ? "cloneFailed"
+                : state.generating
+                  ? "generating"
+                  : "empty";
 
   const notices = state && (
     <TourNotices
@@ -78,10 +109,11 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
       resync={{
         ready: intel.data !== undefined,
         running: resync.running,
-        timedOut: resync.timedOut,
-        finished: resyncFinished,
+        timedOut: resync.timedOut && !resyncNotesGone,
+        finished: resyncFinished && !resyncNotesGone,
         onStart: () => {
           setResyncFinished(false);
+          setResyncNotesGone(false);
           resync.start();
         },
       }}
@@ -104,6 +136,9 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
   return (
     <AppShell crumb={crumb}>
       <div style={s.page}>
+        <div role="status" data-testid="tour-announcer" style={s.announcer}>
+          {announcement}
+        </div>
         {kind === null && state && tour ? (
           <div className="tour-layout">
             <aside className="tour-aside">
@@ -122,7 +157,11 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
             <TourStates
               kind={kind ?? "loading"}
               repoFullName={repoFullName}
-              onRetry={() => void query.refetch()}
+              onRetry={() => {
+                void query.refetch();
+                // The names and links come from the list of repositories: ask for it again too.
+                if (!activeRepo) void repos.refetch();
+              }}
               onGenerate={() => generate.mutate()}
               generatePending={generate.isPending}
               onCloneAgain={cloneAgain}

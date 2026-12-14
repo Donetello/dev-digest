@@ -21,6 +21,11 @@
     "tokensUnknown": "tokens unknown",
     "costUnknown": "cost unknown"
   },
+  "announce": {
+    "generationStarted": "Generation started.",
+    "generationReady": "The tour is ready.",
+    "generationFailed": "The tour could not be generated."
+  },
   "contents": {
     "title": "ON THIS PAGE"
   },

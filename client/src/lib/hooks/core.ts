@@ -63,10 +63,11 @@ export function useSecretsStatus() {
 }
 
 // ---- Repos (F1: GET/POST /repos, refresh, delete) ----
-export function useRepos() {
+export function useRepos(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.repos(),
     queryFn: () => api.get<Repo[]>("/repos"),
+    enabled: options.enabled ?? true,
   });
 }
 

@@ -50,16 +50,19 @@ export function TourHeader(props: TourHeaderProps) {
       {state.tour && state.last_generation && <p style={s.line}>{usageLine(state.last_generation, t)}</p>}
       {state.tour && <div style={s.actions}>
         <span style={s.action}>
-          <Button
-            kind="secondary"
-            icon="RefreshCw"
-            aria-disabled={regenerateBlocked || undefined}
-            onClick={() => {
-              if (!regenerateBlocked) props.onRegenerate();
-            }}
-          >
-            {state.generating ? t("header.regenerating") : t("header.regenerate")}
-          </Button>
+          {/* The region is there before the label changes, so that a screen reader says "Regenerating…". */}
+          <span role="status" style={{ display: "inline-flex" }}>
+            <Button
+              kind="secondary"
+              icon="RefreshCw"
+              aria-disabled={regenerateBlocked || undefined}
+              onClick={() => {
+                if (!regenerateBlocked) props.onRegenerate();
+              }}
+            >
+              {state.generating ? t("header.regenerating") : t("header.regenerate")}
+            </Button>
+          </span>
         </span>
         <span style={s.action}>
           <Button kind="secondary" icon="Link" onClick={props.onShare}>

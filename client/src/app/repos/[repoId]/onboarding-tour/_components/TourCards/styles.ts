@@ -42,7 +42,16 @@ export const s = {
   } satisfies CSSProperties,
   rows: { listStyle: "none", margin: 0, padding: 0 } satisfies CSSProperties,
   grow: { flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.5, overflowWrap: "anywhere" } satisfies CSSProperties,
-  path: { color: "var(--accent-text)", overflowWrap: "anywhere", wordBreak: "break-word" } satisfies CSSProperties,
+  // A box of at least 24 px high (NFR-6). A long path still wraps inside the box.
+  path: {
+    display: "inline-block",
+    boxSizing: "border-box",
+    minHeight: 24,
+    padding: "2px 0",
+    color: "var(--accent-text)",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+  } satisfies CSSProperties,
   why: { color: "var(--text-secondary)" } satisfies CSSProperties,
   openLink: {
     display: "inline-flex",

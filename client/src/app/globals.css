@@ -60,3 +60,8 @@
   .tour-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .tour-aside { position: static; }
 }
+/* Onboarding Tour diagram. With "reduce motion" the kit sets `transition-duration: 0.01ms` on every element, and the
+   default `transition-property: all` then starts a transition of the width and height of each foreignObject.
+   mermaid measures the old size (2000 x 2000) and draws a huge empty area. No transition inside the drawing and
+   inside its temporary element (`ddd-mermaid-N` is the id mermaid makes for `dd-mermaid-N`). */
+[id^="ddd-mermaid-"], [id^="ddd-mermaid-"] *, [id^="dd-mermaid-"], [id^="dd-mermaid-"] * { transition: none !important; }
