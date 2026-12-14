@@ -308,11 +308,11 @@ interface OnboardingTourDeps {
 **Consumes:** `GET /repos/:id/onboarding-tour` -> `OnboardingTourState`; `POST` there, no body -> 202; `useContextDocuments` (`lib/hooks/project-context.ts`) as the pattern
 **Produces:** `useOnboardingTour(repoId)`, `useGenerateTour(repoId)` (`mutate()`), `queryKeys.onboardingTour(repoId)`
 
-- [ ] Tests: the two poll intervals of A-17; an idle hook sees a generation started elsewhere and its end; `generating` right after the POST, also when a GET sent before it answers later with `false`; a failed POST changes nothing. Two existing tests list the WORKSPACE group: add the new item.
-- [ ] After the POST: `cancelQueries` for the key, then write `generating: true`.
-- [ ] `nav.ts`, between `pulls` and `context`: `{ key: "onboarding-tour", label: "Onboarding Tour", icon: "Boxes", href: "/repos/:repoId/onboarding-tour" },`
-- [ ] `activeKeyFor` matches `/onboarding-tour` instead of `/onboarding`. `useRefreshRepo` also invalidates the tour.
-- [ ] Run `pnpm exec vitest run src/components/app-shell src/lib/hooks` in `client` -> pass
+- [x] Tests: the two poll intervals of A-17; an idle hook sees a generation started elsewhere and its end; `generating` right after the POST, also when a GET sent before it answers later with `false`; a failed POST changes nothing. Two existing tests list the WORKSPACE group: add the new item.
+- [x] After the POST: `cancelQueries` for the key, then write `generating: true`.
+- [x] `nav.ts`, between `pulls` and `context`: `{ key: "onboarding-tour", label: "Onboarding Tour", icon: "Boxes", href: "/repos/:repoId/onboarding-tour" },`
+- [x] `activeKeyFor` matches `/onboarding-tour` instead of `/onboarding`. `useRefreshRepo` also invalidates the tour.
+- [x] Run `pnpm exec vitest run src/components/app-shell src/lib/hooks` in `client` -> pass
 
 ### Task 8: Texts, overview parser, Markdown document
 **Module:** `client/` · **Skills:** `frontend-ui-architecture`, `security` · **Covers:** AC-5, AC-39, AC-47, AC-48, AC-49
@@ -328,10 +328,10 @@ interface OnboardingTourDeps {
 - `tourNotices(state, t)` -> ordered `{ id, badge?, text, action? }[]`, all rows of section 3 except the clone state; `usageLine(generation, t)`; `formatCount(n)` (`12,450` in every browser language)
 - `buildTourMarkdown({ state, repoFullName }, t): string`
 
-- [ ] Tests: several notices at once; EC-22; in the parser `[x](u)`, `![i](u)`, `<img>`, `# a`, unclosed `**` and backticks stay literal; the hostile values of AC-49 also in `why`, title, stack and comment; cards without rows. `t` in tests: `createTranslator` of `next-intl`.
-- [ ] AC-49 is checked on the syntax tree: render with `react-markdown`, `remark-gfm` (installed) and a small test plugin that keeps the tree; count headings, items, code blocks; no `link`, `image` or `html` node. The text of the `mermaid` block equals the expected lines exactly.
-- [ ] The document uses the messages of the page; only `#`, `>`, `-` and fences are code. Its date is the UTC day of `generated_at`.
-- [ ] Run `pnpm exec vitest run onboarding-tour src/app/onboarding`, `pnpm typecheck` in `client` -> pass
+- [x] Tests: several notices at once; EC-22; in the parser `[x](u)`, `![i](u)`, `<img>`, `# a`, unclosed `**` and backticks stay literal; the hostile values of AC-49 also in `why`, title, stack and comment; cards without rows. `t` in tests: `createTranslator` of `next-intl`.
+- [x] AC-49 is checked on the syntax tree: render with `react-markdown`, `remark-gfm` (installed) and a small test plugin that keeps the tree; count headings, items, code blocks; no `link`, `image` or `html` node. The text of the `mermaid` block equals the expected lines exactly.
+- [x] The document uses the messages of the page; only `#`, `>`, `-` and fences are code. Its date is the UTC day of `generated_at`.
+- [x] Run `pnpm exec vitest run onboarding-tour src/app/onboarding`, `pnpm typecheck` in `client` -> pass
 
 ### Task 9: The five cards
 **Module:** `client/` · **Skills:** `frontend-ui-architecture`, `react-best-practices`, `react-testing-library`, `security` · **Covers:** AC-4, AC-6, AC-7, AC-39, AC-50, NFR-5 to NFR-7
@@ -346,10 +346,10 @@ interface OnboardingTourDeps {
 - `useCopy(resetMs)` -> `{ copy(text), state: "idle" | "copied" | "failed" }` for every copy on the page
 - `MermaidDiagram` prop `theme?: "dark" | "default"`, default as today
 
-- [ ] Tests, full tour and skeleton: every line of section 2, the empty texts too; a task with a line -> `#L42`; new tab with `rel="noopener noreferrer"`; only `linked_paths` are links in the overview; a rejecting clipboard and a missing `navigator.clipboard`; `aria-expanded`; names with the path or command ("Open src/server.ts").
-- [ ] "Open" is a link that looks like a button. Long paths wrap, never cut (EC-5). The badge's word is `--text-primary`.
-- [ ] The drawing is `aria-hidden`; its text form is always there for screen readers, also when drawing fails. jsdom cannot draw: mock the package `mermaid`, not our component.
-- [ ] Run `pnpm exec vitest run TourCards` in `client` -> pass
+- [x] Tests, full tour and skeleton: every line of section 2, the empty texts too; a task with a line -> `#L42`; new tab with `rel="noopener noreferrer"`; only `linked_paths` are links in the overview; a rejecting clipboard and a missing `navigator.clipboard`; `aria-expanded`; names with the path or command ("Open src/server.ts").
+- [x] "Open" is a link that looks like a button. Long paths wrap, never cut (EC-5). The badge's word is `--text-primary`.
+- [x] The drawing is `aria-hidden`; its text form is always there for screen readers, also when drawing fails. jsdom cannot draw: mock the package `mermaid`, not our component.
+- [x] Run `pnpm exec vitest run TourCards` in `client` -> pass
 
 ### Task 10: The page
 **Module:** `client/` · **Skills:** `frontend-ui-architecture`, `react-best-practices`, `next-best-practices`, `react-testing-library` · **Covers:** AC-3, AC-5, AC-8, AC-11, AC-12, AC-18, AC-47, AC-48, AC-50, NFR-5 to NFR-7
@@ -361,12 +361,12 @@ interface OnboardingTourDeps {
 **Consumes:** `ui.md` sections 1, 3 (binding); from `lib/hooks` `useOnboardingTour`, `useGenerateTour`, `useRefreshRepo`, `useRepoIntelStatus(repoId)`, `useResyncThenRefresh(repoId, enabled, onFinished, { onTimeout })` -> `{ start, running, timedOut }`; from the route `tourNotices`, `usageLine`, `buildTourMarkdown`, `TourCards`, `CARD_IDS`, `useCopy`; `app/repos/[repoId]/context/` as the pattern (page, `AppShell`, `RepoNotFound`, test set-up)
 **Produces:** the route `/repos/[repoId]/onboarding-tour`
 
-- [ ] Tests: every row of the table States; every notice action ("Open Settings" -> `/settings/api-keys`; Clone again -> `POST .../refresh`; Resync running, finished, over 120 s); copy messages gone after 4 s, refusals; a press in the contents opens a closed card and changes the address; an address with `#first-tasks` opens there.
-- [ ] "Resync index" is `aria-disabled` until `useRepoIntelStatus` has data: the hook takes the first `updatedAt` it sees as the old one, so a fast resync started earlier would end in the 120 s message. Test: no POST before that answer.
-- [ ] A failed poll keeps the tour; `ErrorState` only without data. Status regions exist from the first render; focus never moves.
-- [ ] The kit's `EmptyState` draws "+" on its button: pass no `cta`, put an own button below.
-- [ ] Contents: sticky under the app bar, `aria-current="true"` on the part being read, `history.replaceState` for the address. jsdom has neither `IntersectionObserver` nor `scrollIntoView`: guard both.
-- [ ] Run `pnpm exec vitest run onboarding-tour src/components/app-shell`, `pnpm typecheck`, `pnpm lint` in `client` -> pass
+- [x] Tests: every row of the table States; every notice action ("Open Settings" -> `/settings/api-keys`; Clone again -> `POST .../refresh`; Resync running, finished, over 120 s); copy messages gone after 4 s, refusals; a press in the contents opens a closed card and changes the address; an address with `#first-tasks` opens there.
+- [x] "Resync index" is `aria-disabled` until `useRepoIntelStatus` has data: the hook takes the first `updatedAt` it sees as the old one, so a fast resync started earlier would end in the 120 s message. Test: no POST before that answer.
+- [x] A failed poll keeps the tour; `ErrorState` only without data. Status regions exist from the first render; focus never moves.
+- [x] The kit's `EmptyState` draws "+" on its button: pass no `cta`, put an own button below.
+- [x] Contents: sticky under the app bar, `aria-current="true"` on the part being read, `history.replaceState` for the address. jsdom has neither `IntersectionObserver` nor `scrollIntoView`: guard both.
+- [x] Run `pnpm exec vitest run onboarding-tour src/components/app-shell`, `pnpm typecheck`, `pnpm lint` in `client` -> pass
 
 ### Task 11: Prompt and answer
 **Module:** `server/` · **Skills:** `onion-architecture`, `zod`, `security` · **Covers:** AC-35 to AC-40, NFR-2, NFR-9

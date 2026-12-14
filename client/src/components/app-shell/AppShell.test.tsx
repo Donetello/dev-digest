@@ -46,7 +46,17 @@ describe("AppShell sidebar", () => {
     const links = screen.getAllByRole("link").map((l) => l.textContent ?? "");
     const pulls = links.findIndex((x) => x.includes("Pull Requests"));
     const context = links.findIndex((x) => x.includes("Project Context"));
-    expect(context).toBe(pulls + 1);
+    expect(context).toBe(pulls + 2); // Onboarding Tour stands between them
+  });
+
+  it("has Onboarding Tour between Pull Requests and Project Context, leading to the tour (AC-1)", () => {
+    renderShell();
+    const item = screen.getByRole("link", { name: /Onboarding Tour/ });
+    expect(item).toHaveAttribute("href", "/repos/r1/onboarding-tour");
+    const links = screen.getAllByRole("link").map((l) => l.textContent ?? "");
+    const pulls = links.findIndex((x) => x.includes("Pull Requests"));
+    expect(links.findIndex((x) => x.includes("Onboarding Tour"))).toBe(pulls + 1);
+    expect(links.findIndex((x) => x.includes("Project Context"))).toBe(pulls + 2);
   });
 
   it("marks the item on the page and not elsewhere", () => {

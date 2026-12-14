@@ -12,4 +12,5 @@ export * from "./intent";
 export * from "./smart-diff";
 export * from "./blast";
 export * from "./project-context";
+export * from "./onboarding-tour";
 export * from "./resync-then-refresh";

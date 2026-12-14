@@ -60,6 +60,9 @@ export const queryKeys = {
   /** Prefix of every attached set of every agent and skill. */
   attachedContextAll: () => ["attached-context"] as const,
 
+  // ---- onboarding tour ----
+  onboardingTour: (repoId: Id) => ["onboarding-tour", repoId] as const,
+
   // ---- repo-intel ----
   repoIntelState: (repoId: Id) => ["repo-intel-state", repoId] as const,
 };

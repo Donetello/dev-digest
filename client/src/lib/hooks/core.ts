@@ -85,6 +85,7 @@ export function useRefreshRepo() {
     onSuccess: (_d, repoId) => {
       qc.invalidateQueries({ queryKey: queryKeys.repos() });
       qc.invalidateQueries({ queryKey: queryKeys.pulls(repoId) });
+      qc.invalidateQueries({ queryKey: queryKeys.onboardingTour(repoId) });
     },
   });
 }

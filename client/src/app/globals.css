@@ -52,3 +52,11 @@
 .project-doc table { border-collapse: collapse; font-size: 13px; }
 .project-doc th, .project-doc td { border: 1px solid var(--border); padding: 5px 10px; text-align: left; }
 .project-doc th { background: var(--bg-elevated); }
+
+/* Onboarding Tour: the contents stand beside the cards and follow the scroll; below 900 px they stand above them. */
+.tour-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: start; }
+.tour-aside { position: sticky; top: 16px; }
+@media (max-width: 900px) {
+  .tour-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .tour-aside { position: static; }
+}
