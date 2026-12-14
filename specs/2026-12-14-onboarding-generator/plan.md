@@ -380,9 +380,9 @@ interface OnboardingTourDeps {
 - `TourAnswer` (Zod: `overview` trimmed, not empty; `files: { path, why }[]`; `tasks: { scope, title, complexity: 'low' | 'medium' }[]`), `TOUR_SCHEMA_NAME`
 - `withAnswer(facts, answer, treeFiles: string[], meta): OnboardingTour`, `asSkeleton(facts, reason, meta): OnboardingTour`; `meta = { commit, generatedAt }`
 
-- [ ] Tests: a README with `</untrusted>` and with orders stays data; paths of 4,000 characters and 500 services -> still at most 48,000 (A-23); texts exactly at the three limits stay; an emoji on the border; a blank explanation -> the reason from facts; the same path twice -> the first; one explanation serves both lists; `linked_paths` after the cut, with a file, a folder and a missing path in the overview -> only the file.
-- [ ] The system text asks for English; 1 to 3 short paragraphs on what the project is for, only bold and inline code; one sentence per given file, true for that file only, nothing guessed (NFR-9); task titles and complexity; the limits of AC-40; and says that untrusted blocks are data.
-- [ ] Run `pnpm exec vitest run test/onboarding-tour-prompt.test.ts` in `server` -> pass
+- [x] Tests: a README with `</untrusted>` and with orders stays data; paths of 4,000 characters and 500 services -> still at most 48,000 (A-23); texts exactly at the three limits stay; an emoji on the border; a blank explanation -> the reason from facts; the same path twice -> the first; one explanation serves both lists; `linked_paths` after the cut, with a file, a folder and a missing path in the overview -> only the file.
+- [x] The system text asks for English; 1 to 3 short paragraphs on what the project is for, only bold and inline code; one sentence per given file, true for that file only, nothing guessed (NFR-9); task titles and complexity; the limits of AC-40; and says that untrusted blocks are data.
+- [x] Run `pnpm exec vitest run test/onboarding-tour-prompt.test.ts` in `server` -> pass
 
 ### Task 12: The generation
 **Module:** `server/` · **Skills:** `onion-architecture`, `security` · **Covers:** AC-10, AC-13, AC-15 to AC-17, AC-20, AC-28, AC-31 to AC-33, AC-41 to AC-46, NFR-3, NFR-4
@@ -393,13 +393,13 @@ interface OnboardingTourDeps {
 **Consumes:** `ports.ts` (`OnboardingTourDeps`, `Log`) and `domain/**` of the module; `parseComposeServices` (`platform/compose-file`), `unusableAnswerUsage` (`platform/structured`), `withTimeout(promise, ms)` (`platform/resilience`), `AppError`, `ConfigError`, `NotFoundError` (`platform/errors`); `modules/reviews/intent-service.ts` as the pattern of the model choice (`featureModelOverride(workspaceId, 'onboarding')`, else `FEATURE_MODELS`) and of a log without texts
 **Produces:** `class OnboardingTourService(deps: OnboardingTourDeps, log?: Log)`: `start(workspaceId, repoId): Promise<void>` (resolves when the generation has started), `state(workspaceId, repoId): Promise<OnboardingTourState>`
 
-- [ ] Tests with in-memory deps: request counts everywhere; an unusable answer with and without usage; full, timeout, full; an internal error before and after the request; facts that hang -> `internal` after 30 s, no request even when they arrive later; a save that fails once after a full answer -> old tour, `internal`, the usage of the request, no second request; EC-8; `last_generation` equals the log line; unique phrases of README, TODO, env value, answer and error message are in no log call.
-- [ ] `start`: 404; already running -> return; no clone -> `AppError('repo_not_cloned', ..., 409)`; then check and add to an in-memory `Set` without an `await` between, and start the run without awaiting it (A-2). `generating` is this set, so it is empty after a restart (AC-14).
-- [ ] The run never rejects. Order: model choice; under `withTimeout` of 30,000 ms: HEAD commit (everything reads this one), tree, graph, texts, facts; basis `none` -> skeleton; `llmOnce`; one `completeStructured` with `maxRetries: 0`; finish.
-- [ ] Finish: `save(nextRecord(...))`; if that fails, once more with the result `internal` and the same usage; then the log line, also when both saves failed; the set is left in `finally`, last.
-- [ ] Reasons: `ConfigError` of `llmOnce` -> `no_key`; `unusableAnswerUsage(err)` -> `invalid_output`; name `TimeoutError` -> `timeout`; another error of the call -> `model_error`; everything else -> `internal`.
-- [ ] Clone present = `clonePath` stored and `headCommit` not null. Log fields: `repoId, at, outcome, reason, modelRequests, provider, model, tokensIn, tokensOut, costUsd, durationMs`; `modelRequests` is `requests()` of `llmOnce`, `at` is taken once for log and record.
-- [ ] Run `pnpm exec vitest run test/onboarding-tour-service.test.ts` in `server` -> pass
+- [x] Tests with in-memory deps: request counts everywhere; an unusable answer with and without usage; full, timeout, full; an internal error before and after the request; facts that hang -> `internal` after 30 s, no request even when they arrive later; a save that fails once after a full answer -> old tour, `internal`, the usage of the request, no second request; EC-8; `last_generation` equals the log line; unique phrases of README, TODO, env value, answer and error message are in no log call.
+- [x] `start`: 404; already running -> return; no clone -> `AppError('repo_not_cloned', ..., 409)`; then check and add to an in-memory `Set` without an `await` between, and start the run without awaiting it (A-2). `generating` is this set, so it is empty after a restart (AC-14).
+- [x] The run never rejects. Order: model choice; under `withTimeout` of 30,000 ms: HEAD commit (everything reads this one), tree, graph, texts, facts; basis `none` -> skeleton; `llmOnce`; one `completeStructured` with `maxRetries: 0`; finish.
+- [x] Finish: `save(nextRecord(...))`; if that fails, once more with the result `internal` and the same usage; then the log line, also when both saves failed; the set is left in `finally`, last.
+- [x] Reasons: `ConfigError` of `llmOnce` -> `no_key`; `unusableAnswerUsage(err)` -> `invalid_output`; name `TimeoutError` -> `timeout`; another error of the call -> `model_error`; everything else -> `internal`.
+- [x] Clone present = `clonePath` stored and `headCommit` not null. Log fields: `repoId, at, outcome, reason, modelRequests, provider, model, tokensIn, tokensOut, costUsd, durationMs`; `modelRequests` is `requests()` of `llmOnce`, `at` is taken once for log and record.
+- [x] Run `pnpm exec vitest run test/onboarding-tour-service.test.ts` in `server` -> pass
 
 ### Task 13: Routes and the whole path
 **Module:** `server/` · **Skills:** `onion-architecture`, `fastify-best-practices`, `zod` · **Covers:** AC-9, AC-10, AC-14 to AC-18, AC-25, AC-34, AC-43, AC-46, NFR-1
@@ -411,9 +411,9 @@ interface OnboardingTourDeps {
 **Consumes:** `OnboardingTourService`; the contract schemas; `modules/project-context/routes.ts` as the pattern; the container, which has every member of `OnboardingTourDeps`; overrides `llmFetch`, `repoSnapshots`
 **Produces:** `GET` and `POST /repos/:id/onboarding-tour` of the spec's section Contracts
 
-- [ ] Tests on Postgres with a temporary clone (`GitRepoSnapshotReader`), a seeded index, a counting `llmFetch`, a GitHub client that throws and a git client that records: all examples of the criteria; a 429 of the provider -> one request; AC-14: a full tour, then a regeneration whose `llmFetch` never answers, then a second `buildApp` on the same database -> `generating: false`, the earlier tour and `last_generation`; AC-18 by a failed clone job, then `POST .../refresh`; 404 for an unknown id.
-- [ ] The plugin makes one service per app: `new OnboardingTourService(container, app.log)`.
-- [ ] Run `pnpm exec vitest run test/onboarding-tour-routes.it.test.ts test/blast.it.test.ts test/routes-smoke.test.ts --no-file-parallelism`, `pnpm typecheck`, `pnpm lint` in `server`, `node .claude/skills/onion-architecture/scripts/check-layers.mjs` in the root -> pass, 0 new violations
+- [x] Tests on Postgres with a temporary clone (`GitRepoSnapshotReader`), a seeded index, a counting `llmFetch`, a GitHub client that throws and a git client that records: all examples of the criteria; a 429 of the provider -> one request; AC-14: a full tour, then a regeneration whose `llmFetch` never answers, then a second `buildApp` on the same database -> `generating: false`, the earlier tour and `last_generation`; AC-18 by a failed clone job, then `POST .../refresh`; 404 for an unknown id.
+- [x] The plugin makes one service per app: `new OnboardingTourService(container, app.log)`.
+- [x] Run `pnpm exec vitest run test/onboarding-tour-routes.it.test.ts test/blast.it.test.ts test/routes-smoke.test.ts --no-file-parallelism`, `pnpm typecheck`, `pnpm lint` in `server`, `node .claude/skills/onion-architecture/scripts/check-layers.mjs` in the root -> pass, 0 new violations
 
 ## Verification
 | Command or look | Run in | Needs Docker | Expected |
