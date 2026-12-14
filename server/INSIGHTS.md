@@ -80,6 +80,12 @@ _Конвенції й архітектурні рішення, яких нем�
   бо змінені символи він не імпортує. Не виправлено (індексатор поза межами фічі); кандидат: пропускати `*.test.*`/`*.spec.*`
   у `file_facts` або позначати їх. Доказ: `curl /pulls/f5b4b90f-…/blast`, `select … from file_facts`.
 
+- **`filesIndexed` і статус `full` в index-state не кажуть, скільки файлів справді в індексі** · 2026-12-14 · confirmed (читанням коду)
+  (1) Часткове оновлення додає повторно розібрані файли до старого числа, тож лічильник росте з кожним resync
+  (`pipeline/incremental.ts`, `newFilesIndexed`). (2) Понад 5 000 файлів індекс бере перші за алфавітом, а статус лишається
+  `full`; слід є лише в `stats.bounded` (`pipeline/walk.ts`, `full.ts`). Що робити: покриття рахувати за рядками `file_rank`
+  проти дерева файлів, а не за лічильником чи статусом. Доказ: F-4 і AC-21 у `specs/2026-12-14-onboarding-generator/spec.md`.
+
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
   `test/indexer-pipeline.test.ts` (6) і `test/git-adapter-safety.test.ts` (2): очікують `/tmp/…` і `\n`, а отримують `D:\tmp\…` і `\r\n`
