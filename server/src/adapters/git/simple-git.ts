@@ -10,7 +10,7 @@ import type {
 } from '@devdigest/shared';
 import { normalizeRepoPath } from '@devdigest/reviewer-core';
 import { parseUnifiedDiff } from '../../platform/diff-parser.js';
-import { headCommitOf } from './run-git.js';
+import { headStateOf } from './run-git.js';
 import type {
   AbortableCloneOptions,
   AbortableGitClient,
@@ -230,7 +230,10 @@ export class SimpleGitClient implements AbortableGitClient, GitRefReader, Defaul
   /** A clone is complete only with a commit at HEAD and `.git/index`, which git writes last. */
   private async isCompleteClone(dest: string): Promise<boolean> {
     if (!(await this.exists(join(dest, '.git', 'index')))) return false;
-    return (await headCommitOf(join(dest, '.git'))) !== null;
+    const head = await headStateOf(join(dest, '.git'));
+    // git could not run or timed out: nothing is known about the clone, so it is never deleted
+    if (head.state === 'unavailable') throw new Error('git is not available: the clone was not checked');
+    return head.state === 'commit';
   }
 
   private async cloneNow(repo: RepoRef, url: string, opts?: AbortableCloneOptions): Promise<{ path: string }> {

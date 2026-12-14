@@ -17,6 +17,14 @@ function gitEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
+/** git ran and finished with a non-zero exit code: it answered, the answer is "no". */
+export class GitExitError extends Error {
+  constructor(readonly exitCode: number) {
+    super(`git exited with ${exitCode}`);
+    this.name = 'GitExitError';
+  }
+}
+
 /** Runs `git` (no shell, argument array), feeds `input` to stdin and returns stdout. */
 export function runGit(args: string[], input?: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -37,7 +45,11 @@ export function runGit(args: string[], input?: string): Promise<Buffer> {
     child.stderr.on('data', () => {});
     child.on('error', (err) => done(() => reject(err)));
     child.on('close', (code) =>
-      done(() => (code === 0 ? resolve(Buffer.concat(out)) : reject(new Error(`git exited with ${code}`)))),
+      done(() => {
+        if (code === 0) resolve(Buffer.concat(out));
+        // no exit code: git was killed, it answered nothing
+        else reject(code === null ? new Error('git was terminated') : new GitExitError(code));
+      }),
     );
     child.stdin.on('error', () => {});
     child.stdin.end(input ?? '');
@@ -81,15 +93,26 @@ export function parseBatch(buf: Buffer, oids: string[]): Map<string, Buffer | nu
 /** A full commit id: hex only, so it can never be read as an option. */
 export const FULL_COMMIT_ID = /^[0-9a-f]{40,64}$/;
 
-/** The commit at HEAD of the repository in `gitDir`, or null (no `.git`, no commit). Never throws. */
-export async function headCommitOf(gitDir: string): Promise<string | null> {
-  if (!(await pathExists(gitDir))) return null;
+/**
+ * What git says about HEAD of the repository in `gitDir`: a commit, "none" (no `.git`, or git ran and
+ * found no commit), or "unavailable" (git could not be started or timed out: nothing is known).
+ */
+export type HeadState = { state: 'commit'; commit: string } | { state: 'none' } | { state: 'unavailable' };
+
+export async function headStateOf(gitDir: string): Promise<HeadState> {
+  if (!(await pathExists(gitDir))) return { state: 'none' };
   try {
     const commit = (await runGit([`--git-dir=${gitDir}`, 'rev-parse', '--verify', '--end-of-options', 'HEAD^{commit}']))
       .toString('utf8')
       .trim();
-    return FULL_COMMIT_ID.test(commit) ? commit : null;
-  } catch {
-    return null;
+    return FULL_COMMIT_ID.test(commit) ? { state: 'commit', commit } : { state: 'none' };
+  } catch (err) {
+    return err instanceof GitExitError ? { state: 'none' } : { state: 'unavailable' };
   }
+}
+
+/** The commit at HEAD of the repository in `gitDir`, or null (no `.git`, no commit, no git). Never throws. */
+export async function headCommitOf(gitDir: string): Promise<string | null> {
+  const head = await headStateOf(gitDir);
+  return head.state === 'commit' ? head.commit : null;
 }

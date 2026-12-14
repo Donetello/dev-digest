@@ -74,6 +74,22 @@ describe('SimpleGitClient.clone, recovery', () => {
     expect(await new GitRepoSnapshotReader().headCommit(dest)).toBe(head);
   });
 
+  it('deletes nothing and rejects when git cannot be started', async () => {
+    const repo = freshRepo();
+    const client = new SimpleGitClient(cloneDir);
+    const { path: dest } = await client.clone(repo, upstream);
+    await writeFile(join(dest, 'extra.txt'), 'mine\n');
+    const savedPath = process.env.PATH;
+    process.env.PATH = '';
+    try {
+      await expect(client.clone(repo, upstream)).rejects.toThrow();
+    } finally {
+      process.env.PATH = savedPath;
+    }
+    expect(await readFile(join(dest, 'extra.txt'), 'utf8')).toBe('mine\n');
+    expect(await new GitRepoSnapshotReader().headCommit(dest)).toBe(head);
+  });
+
   it('two overlapping clone() calls of one repository both resolve and the clone is complete', async () => {
     const repo = freshRepo();
     const client = new SimpleGitClient(cloneDir);
