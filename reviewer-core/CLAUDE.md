@@ -20,7 +20,7 @@ TypeScript (ESM) · Zod · `openai` SDK (через OpenRouter) · vitest. **npm
 - Grounding gate обов'язковий; score перераховується з тих знахідок, що вижили, а не береться від моделі. Verdict узгоджується з ними ж (`reconcileVerdict`): `approve` + CRITICAL → `request_changes`, `request_changes` без знахідок → `comment`.
 - `kind` у знахідках моделі недовірений: `reviewPullRequest` викликає `groundFindings` з `fullFileKinds: ['lethal_trifecta']` (цей kind просить промпт Security Reviewer); `secret_leak`/`phantom`/`hook` від моделі мусять цитувати рядок diff, повний виняток — лише для власних сканерів.
 - Недовірений вміст (diff, PR body) завжди проходить через `wrapUntrusted` — захист від prompt injection.
-- Необов'язкові слоти prompt'а (`skills`, `memory`, `specs`, `callers`) у starter'і не передаються — секції просто відсутні.
+- Необов'язкові слоти prompt'а (`skills`, `memory`, `callers`) у starter'і не передаються — секції просто відсутні. `specs` — це `ProjectDocument[]` (`{ path, text }`): документи проєкту, кожен у своєму `<untrusted>`-блоці з `### <path>`; без документів секції немає.
 
 ## Gotchas
 - Споживається як **TypeScript-вихідники** через alias `@devdigest/reviewer-core` → `../reviewer-core/src` у tsconfig сервера.

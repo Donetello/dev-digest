@@ -126,6 +126,31 @@ export interface GitRefReader {
   readFileAtRef(repo: RepoRef, ref: string, path: string, opts: { maxBytes: number }): Promise<string | null>;
 }
 
+/** One committed file under a document root. `content` is null unless `state` is `ok`. */
+export interface CommittedFile {
+  path: string;
+  state: 'ok' | 'too_large' | 'unreadable';
+  content: string | null;
+}
+
+/** Reads the committed files of a clone at its HEAD commit — never the working tree. */
+export interface CommittedFileReader {
+  /**
+   * The files under `roots` for which `accept(path)` holds, as committed at HEAD of the clone at
+   * `clonePath`. Null when there is no clone there. Rejects on a git failure or after 30 s.
+   */
+  readCommitted(
+    clonePath: string,
+    opts: { roots: readonly string[]; accept: (path: string) => boolean; maxBytes: number },
+  ): Promise<{ commit: string; files: CommittedFile[] } | null>;
+}
+
+/** The repository's default branch as GitHub reports it (the remote's HEAD). */
+export interface DefaultBranchReader {
+  /** Branch name, or null when it could not be told (unreachable, no clone, odd name). */
+  remoteDefaultBranch(repo: RepoRef): Promise<string | null>;
+}
+
 /** GitHub's own record of which issues a pull request closes. */
 export interface ClosingIssueReader {
   /**

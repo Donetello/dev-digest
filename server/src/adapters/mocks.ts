@@ -33,7 +33,12 @@ import type {
   SecretKey,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from '../platform/diff-parser.js';
-import type { ClosingIssueReader, GitRefReader } from '../platform/ports.js';
+import type {
+  ClosingIssueReader,
+  CommittedFile,
+  CommittedFileReader,
+  GitRefReader,
+} from '../platform/ports.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -314,6 +319,39 @@ export class MockGitRefReader implements GitRefReader {
     const content = this.files[`${ref}:${path}`];
     if (content === undefined || Buffer.byteLength(content) > opts.maxBytes) return null;
     return content;
+  }
+}
+
+/**
+ * In-memory `CommittedFileReader`. `files` maps a path to its text (or to a ready `CommittedFile`
+ * for the `unreadable` case); all of it can be changed between calls. `cloned = false` answers
+ * `null` (no clone); `failWith` makes the read reject. Applies `accept` and `maxBytes` like the real one.
+ */
+export class MockCommittedFileReader implements CommittedFileReader {
+  public calls: string[] = [];
+  public cloned = true;
+  public failWith: Error | undefined;
+
+  constructor(
+    public files: Record<string, string | { state: 'unreadable' }> = {},
+    public commit = 'c0ffee0123456789c0ffee0123456789c0ffee01',
+  ) {}
+
+  async readCommitted(
+    clonePath: string,
+    opts: { roots: readonly string[]; accept: (path: string) => boolean; maxBytes: number },
+  ): Promise<{ commit: string; files: CommittedFile[] } | null> {
+    this.calls.push(clonePath);
+    if (this.failWith) throw this.failWith;
+    if (!this.cloned) return null;
+    const files: CommittedFile[] = [];
+    for (const [path, value] of Object.entries(this.files)) {
+      if (!opts.roots.some((r) => path.startsWith(`${r}/`)) || !opts.accept(path)) continue;
+      if (typeof value !== 'string') files.push({ path, state: 'unreadable', content: null });
+      else if (Buffer.byteLength(value) > opts.maxBytes) files.push({ path, state: 'too_large', content: null });
+      else files.push({ path, state: 'ok', content: value });
+    }
+    return { commit: this.commit, files };
   }
 }
 

@@ -380,6 +380,35 @@ describe('intent layer contracts', () => {
     expect(PromptAssembly.parse({ system: 's', user: 'u' }).intent).toBeUndefined();
   });
 
+  it('SetContextInput refuses a duplicate and 101 paths, accepts 0 and 100', async () => {
+    const { SetContextInput, MAX_CONTEXT_DOCUMENTS } = await import('@devdigest/shared');
+    const repo_id = '3f0c1f0e-6a3c-4f55-9a53-1d1f1f3f8a11';
+    const paths = (n: number) => Array.from({ length: n }, (_, i) => `docs/d${i}.md`);
+    expect(MAX_CONTEXT_DOCUMENTS).toBe(100);
+    expect(SetContextInput.safeParse({ repo_id, paths: [] }).success).toBe(true);
+    expect(SetContextInput.safeParse({ repo_id, paths: paths(100) }).success).toBe(true);
+    expect(SetContextInput.safeParse({ repo_id, paths: paths(101) }).success).toBe(false);
+    expect(SetContextInput.safeParse({ repo_id, paths: ['docs/a.md', 'docs/a.md'] }).success).toBe(false);
+    expect(SetContextInput.safeParse({ repo_id, paths: [''] }).success).toBe(false);
+  });
+
+  it('RunTrace parses with and without project_context', async () => {
+    const { RunTrace } = await import('@devdigest/shared');
+    const base = {
+      config: { agent: 'a', model: 'm' },
+      stats: { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0' },
+      prompt_assembly: { system: 's', user: 'u' },
+      tool_calls: [],
+      raw_output: '',
+      memory_pulled: [],
+      specs_read: [],
+      log: [],
+    };
+    expect(RunTrace.parse(base).project_context).toBeUndefined();
+    const withDocs = RunTrace.parse({ ...base, project_context: [{ path: 'docs/a.md', tokens: 12 }] });
+    expect(withDocs.project_context).toEqual([{ path: 'docs/a.md', tokens: 12 }]);
+  });
+
   it('review_intent defaults to the cheap openrouter model', async () => {
     const { FEATURE_MODELS } = await import('@devdigest/shared');
     const def = FEATURE_MODELS.find((f) => f.id === 'review_intent');

@@ -46,21 +46,31 @@ import { RunResultRepository } from './modules/reviews/repository/run-result.rep
 import type { IntentRepo, RunResultRepo, SmartDiffRepo } from './modules/reviews/ports.js';
 import { BlastRepository } from './modules/blast/repository.js';
 import type { BlastRepo } from './modules/blast/ports.js';
+import { ProjectContextRepository } from './modules/project-context/repository.js';
+import type { ProjectContextRepo, RunDocumentResolver } from './modules/project-context/ports.js';
+import { ProjectContextService } from './modules/project-context/service.js';
 import { PullsRepository } from './modules/pulls/repository.js';
 import type { PullLookupRepo } from './modules/pulls/ports.js';
 import type {
   AbortableGitClient,
   ClosingIssueReader,
   CodeParser,
+  CommittedFileReader,
+  DefaultBranchReader,
   DepGraph,
   FeatureModelSettings,
   GitRefReader,
   Tokenizer,
   UrlFetcher,
 } from './platform/ports.js';
+import { GitCommittedFileReader } from './adapters/git/committed-files.js';
 
 /** Used when a test injects a `GitClient` mock but no ref reader: no document is ever found, no disk is read. */
 const NO_REF_READER: GitRefReader = { readFileAtRef: async () => null };
+/** Used when a test injects a `GitClient` mock but no committed-file reader: there is no clone to read. */
+const NO_COMMITTED_FILES: CommittedFileReader = { readCommitted: async () => null };
+/** Used when a test injects a `GitClient` mock but no default-branch reader: GitHub's branch cannot be told. */
+const NO_DEFAULT_BRANCH: DefaultBranchReader = { remoteDefaultBranch: async () => null };
 /** Used when a test injects a `GitHubClient` mock but no closing-issue reader: GitHub reports none. */
 const NO_CLOSING_ISSUES: ClosingIssueReader = { closingIssueRefs: async () => [] };
 
@@ -95,6 +105,10 @@ export interface ContainerOverrides {
   conventions?: ConventionsRepo;
   /** Reads a file at a commit (intent layer documents) — tests inject an in-memory reader. */
   gitRefReader?: GitRefReader;
+  /** Reads committed files of a clone at HEAD (project context) — tests inject an in-memory reader. */
+  committedFiles?: CommittedFileReader;
+  /** The remote's default branch (sync) — tests inject a fixed answer. */
+  defaultBranchReader?: DefaultBranchReader;
   /** GitHub's closing-issue links for a PR (intent layer) — tests inject a fixed answer. */
   closingIssues?: ClosingIssueReader;
   /** Per-workspace feature model overrides — tests inject an in-memory port. */
@@ -109,6 +123,10 @@ export interface ContainerOverrides {
   blast?: BlastRepo;
   /** Read-only PR lookup by number — tests inject an in-memory port. */
   pullLookup?: PullLookupRepo;
+  /** Project-context persistence (attached sets) — tests inject an in-memory port. */
+  projectContextRepo?: ProjectContextRepo;
+  /** Documents of a review run - tests inject a fixed answer. */
+  projectContext?: RunDocumentResolver;
 }
 
 export class Container {
@@ -121,12 +139,15 @@ export class Container {
 
   private _git?: SimpleGitClient;
   private _github?: OctokitGitHubClient;
+  private _committedFiles?: CommittedFileReader;
   private _featureModels?: FeatureModelSettings;
   private _intents?: IntentRepo;
   private _smartDiff?: SmartDiffRepo;
   private _runResults?: RunResultRepo;
   private _blast?: BlastRepo;
   private _pullLookup?: PullLookupRepo;
+  private _projectContextRepo?: ProjectContextRepo;
+  private _projectContext?: ProjectContextService;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
   private llmCache = new Map<string, LLMProvider>();
@@ -172,6 +193,20 @@ export class Container {
     return this.simpleGit;
   }
 
+  /** Committed documents of a clone (project context). */
+  get committedFiles(): CommittedFileReader {
+    if (this.overrides.committedFiles) return this.overrides.committedFiles;
+    if (this.overrides.git) return NO_COMMITTED_FILES;
+    return (this._committedFiles ??= new GitCommittedFileReader());
+  }
+
+  /** The real default branch of the remote, asked on a sync only. */
+  get defaultBranchReader(): DefaultBranchReader {
+    if (this.overrides.defaultBranchReader) return this.overrides.defaultBranchReader;
+    if (this.overrides.git) return NO_DEFAULT_BRANCH;
+    return this.simpleGit;
+  }
+
   /** Persistence of the intent layer (`pr_intent` and the PR facts it reads). */
   get intents(): IntentRepo {
     if (this.overrides.intents) return this.overrides.intents;
@@ -200,6 +235,18 @@ export class Container {
   get pullLookup(): PullLookupRepo {
     if (this.overrides.pullLookup) return this.overrides.pullLookup;
     return (this._pullLookup ??= new PullsRepository(this.db));
+  }
+
+  /** Attached document sets of agents and skills (`*_context_documents`). */
+  get projectContextRepo(): ProjectContextRepo {
+    if (this.overrides.projectContextRepo) return this.overrides.projectContextRepo;
+    return (this._projectContextRepo ??= new ProjectContextRepository(this.db));
+  }
+
+  /** The documents of a review run (project context). One service serves the routes and the runs. */
+  get projectContext(): RunDocumentResolver {
+    if (this.overrides.projectContext) return this.overrides.projectContext;
+    return (this._projectContext ??= new ProjectContextService(this));
   }
 
   /** Per-workspace feature model overrides, read from the settings table. */

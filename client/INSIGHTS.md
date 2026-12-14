@@ -51,6 +51,12 @@ _Глухі кути й антипатерни: що пробували, чом�
   Працює: у `onSuccess` прибрати елемент із кешу списку (`setQueryData(list => list.filter(...))`) + інвалідувати список,
   деталь лишити збирачу сміття, і переходити одразу, без `await`. Доказ: `useDeleteAgent` у `lib/hooks/agents.ts`.
 
+- **Кнопка, що стає `disabled` від власного натискання, губить фокус клавіатури** · 2026-12-14 · confirmed
+  Стрілка «вгору» довела рядок до початку списку → отримала `disabled` → `document.activeElement` став `BODY`, і Tab починає
+  зі шапки. Що робити: `aria-disabled` + перевірка в `onClick`, а не `disabled`. Доказ: `ContextRow.tsx`, тест фокуса в
+  `ContextTab.test.tsx`, браузер. Той самий `disabled` лишився в `SkillsTab/_components/SkillRow/SkillRow.tsx:70,78`.
+  Update 2026-12-14: у `SkillRow.tsx` виправлено так само (тест у `SkillsTab.test.tsx`, браузер).
+
 ## Codebase Patterns
 _Конвенції й архітектурні рішення, яких немає в коді чи документації._
 
@@ -86,6 +92,14 @@ _Конвенції й архітектурні рішення, яких нем�
 - **`--info`/`--info-bg` у `@devdigest/ui` сірі, а не сині** · 2026-12-11 · confirmed
   Чипи ендпоінтів Blast Radius за планом мали бути `var(--info)` і вийшли сірими. Синій (як у дизайні) — `--accent-text`/
   `--accent-bg`; жовтий — `--warn`/`--warn-bg`. Доказ: `src/vendor/ui/styles.css:14-32`, `BlastSymbolGroup.tsx`, браузер.
+
+- **UI-кит сам не проходить WCAG AA: `--text-muted` як текст, `--warn`/`--ok` у світлій темі, поля без фокуса** · 2026-12-13 · confirmed
+  `--text-muted` дає 2.9-3.7:1 в обох темах (треба 4.5), `--warn` у світлій — 2.9-3.2, білий на `--accent` у темній — 3.7;
+  `TextInput`/`SelectInput`/`Textarea` мають inline `outline: none`, `Modal`/`Drawer` не закриваються на Escape. Кит
+  вендорений, тож фіча обирає інший токен або виносить питання власнику. Найтихіший текст, що проходить, —
+  `--text-secondary`. Доказ: обчислено зі `src/vendor/ui/styles.css`; повна таблиця — `.claude/skills/ux-states-a11y/SKILL.md`.
+  Update 2026-12-14: `--crit` на `--crit-bg` (червоний бейдж) у світлій темі теж не проходить: 4,27:1. Працює
+  `color-mix(in srgb, var(--crit) 70%, var(--text-primary))` — 6,45:1 і більше в обох темах (`OVER_CAP_TEXT` у `ContextTab.tsx`).
 
 - **Глобальний `MutationCache.onError` тостить кожну помилку мутації, навіть показану в полі** · 2026-12-08 · confirmed
   Модалка «Import from URL» показувала причину під полем, а знизу ще з'являвся тост «Import failed». Мутація, що сама

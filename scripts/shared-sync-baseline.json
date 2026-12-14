@@ -14,9 +14,5 @@
   "contracts/productionize.ts": {
     "server": "ee894993590482b0",
     "client": "21f243736783da04"
-  },
-  "contracts/trace.ts": {
-    "server": "b3a3d271601a8310",
-    "client": "780cabcbcea04002"
   }
 }

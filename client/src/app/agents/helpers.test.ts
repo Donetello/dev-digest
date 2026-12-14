@@ -4,6 +4,7 @@ import { filterAgents, resolveAgentTab } from "./helpers";
 describe("resolveAgentTab", () => {
   it("keeps a known tab and falls back to config", () => {
     expect(resolveAgentTab("skills")).toBe("skills");
+    expect(resolveAgentTab("context")).toBe("context");
     expect(resolveAgentTab("evals")).toBe("config");
     expect(resolveAgentTab(null)).toBe("config");
   });

@@ -22,6 +22,7 @@ export {
   type PromptSectionSource,
   type TokenCounter,
   type PromptIntent,
+  type ProjectDocument,
   type PromptParts,
   type AssembledPrompt,
 } from './prompt.js';

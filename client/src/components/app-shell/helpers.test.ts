@@ -22,7 +22,7 @@ describe("syncedLabelFor", () => {
 describe("activeKeyFor", () => {
   it("groups the nav as in the design: WORKSPACE (Pull Requests), SKILLS LAB (Skills, Agents, Conventions)", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
-      ["WORKSPACE", ["pulls"]],
+      ["WORKSPACE", ["pulls", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions"]],
     ]);
   });
@@ -32,5 +32,6 @@ describe("activeKeyFor", () => {
     expect(activeKeyFor("/skills")).toBe("skills");
     expect(activeKeyFor("/agents")).toBe("agents");
     expect(activeKeyFor("/repos/r1/conventions")).toBe("conventions");
+    expect(activeKeyFor("/repos/r1/context")).toBe("context");
   });
 });

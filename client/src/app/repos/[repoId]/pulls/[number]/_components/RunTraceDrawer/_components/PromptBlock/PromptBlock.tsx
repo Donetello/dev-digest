@@ -21,7 +21,29 @@ const miniBtnStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
-export function PromptBlock({ label, text, color }: { label: string; text: string; color: string }) {
+/** "expand / collapse": a real button (keyboard, aria-expanded) that looks like the old text. */
+const toggleStyle: React.CSSProperties = {
+  fontSize: 12,
+  color: "var(--text-secondary)",
+  background: "transparent",
+  border: "none",
+  padding: "2px 4px",
+  minHeight: 24,
+  cursor: "pointer",
+};
+
+export function PromptBlock({
+  label,
+  text,
+  color,
+  detail,
+}: {
+  label: string;
+  text: string;
+  color: string;
+  /** Shown between the header and the text while the block is open (not part of copy or fullscreen). */
+  detail?: React.ReactNode;
+}) {
   const t = useTranslations("runs");
   const [open, setOpen] = React.useState(false);
   const [full, setFull] = React.useState(false);
@@ -65,11 +87,24 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
           >
             <Icon.ExternalLink size={12} />
           </button>
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={t("trace.prompt.toggleLabel", {
+              action: open ? t("trace.collapse") : t("trace.expand"),
+              label,
+            })}
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen((o) => !o);
+            }}
+            style={toggleStyle}
+          >
             {open ? t("trace.collapse") : t("trace.expand")}
-          </span>
+          </button>
         </span>
       </div>
+      {open && detail}
       {open && (
         <pre className="mono" style={s.promptPre}>
           {text || "—"}

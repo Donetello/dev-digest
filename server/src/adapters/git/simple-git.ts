@@ -10,7 +10,12 @@ import type {
 } from '@devdigest/shared';
 import { normalizeRepoPath } from '@devdigest/reviewer-core';
 import { parseUnifiedDiff } from '../../platform/diff-parser.js';
-import type { AbortableCloneOptions, AbortableGitClient, GitRefReader } from '../../platform/ports.js';
+import type {
+  AbortableCloneOptions,
+  AbortableGitClient,
+  DefaultBranchReader,
+  GitRefReader,
+} from '../../platform/ports.js';
 
 /**
  * Depth fetched by `sync()`. Deeper than the shallow clone (CLONE_DEPTH=1) so the
@@ -126,7 +131,7 @@ function isPlainSegment(s: string): boolean {
  *    the remote URL, so it never lands in the clone's `.git/config`, and it is
  *    scoped to github.com so a redirect cannot carry it to another host.
  */
-export class SimpleGitClient implements AbortableGitClient, GitRefReader {
+export class SimpleGitClient implements AbortableGitClient, GitRefReader, DefaultBranchReader {
   private readonly root: string;
 
   constructor(
@@ -245,10 +250,31 @@ export class SimpleGitClient implements AbortableGitClient, GitRefReader {
     // full reindex when it isn't.
     const dest = this.clonePathFor(repo);
     await this.scrubRemote(dest, repo);
+    if (branch.startsWith('-')) throw new Error(`Refusing branch name '${branch}'`);
     await (await this.netGit(dest)).fetch(['origin', branch, '--depth', String(RESYNC_FETCH_DEPTH)]);
     const g = this.git(repo);
-    await g.reset(['--hard', `origin/${branch}`]);
+    // `FETCH_HEAD`, not `origin/<branch>`: a shallow clone tracks only its first
+    // branch, so the remote-tracking ref of another branch does not exist.
+    await g.reset(['--hard', 'FETCH_HEAD']);
     return { head: (await g.revparse(['HEAD'])).trim() };
+  }
+
+  /**
+   * The branch the remote's HEAD points to (`ls-remote --symref origin HEAD`).
+   * Network call: used by a sync only. `null` when it cannot be told.
+   */
+  async remoteDefaultBranch(repo: RepoRef): Promise<string | null> {
+    try {
+      const dest = this.clonePathFor(repo);
+      await this.scrubRemote(dest, repo);
+      const raw = await (await this.netGit(dest)).raw(['ls-remote', '--symref', 'origin', 'HEAD']);
+      const m = /^ref: refs\/heads\/([^\t\r\n]+)\tHEAD\s*$/m.exec(raw);
+      const name = m?.[1];
+      if (!name || name.startsWith('-')) return null;
+      return name;
+    } catch {
+      return null;
+    }
   }
 
   async currentHead(repo: RepoRef): Promise<string> {

@@ -12,7 +12,6 @@ export const queryKeys = {
   repos: () => ["repos"] as const,
   pulls: (repoId: Id) => ["pulls", repoId] as const,
   pull: (prId: string | number | null | undefined) => ["pull", prId] as const,
-  context: (repoId: Id) => ["context", repoId] as const,
 
   // ---- agents ----
   agents: () => ["agents"] as const,
@@ -49,6 +48,17 @@ export const queryKeys = {
 
   // ---- conventions ----
   conventions: (repoId: Id) => ["conventions", repoId] as const,
+
+  // ---- project context ----
+  contextDocuments: (repoId: Id) => ["context-documents", repoId] as const,
+  /** Prefix of every repository's document list (their `used_by` counts). */
+  contextDocumentsAll: () => ["context-documents"] as const,
+  contextDocument: (repoId: Id, path: Id) => ["context-document", repoId, path] as const,
+  /** Prefix of every document's text and header (its `used_by` count). */
+  contextDocumentAll: () => ["context-document"] as const,
+  attachedContext: (kind: "agent" | "skill", id: Id, repoId: Id) => ["attached-context", kind, id, repoId] as const,
+  /** Prefix of every attached set of every agent and skill. */
+  attachedContextAll: () => ["attached-context"] as const,
 
   // ---- repo-intel ----
   repoIntelState: (repoId: Id) => ["repo-intel-state", repoId] as const,

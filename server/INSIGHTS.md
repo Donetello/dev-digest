@@ -132,12 +132,32 @@ _Конвенції й архітектурні рішення, яких нем�
   процесу (`dotenv` не перезаписує вже задану змінну, тож `.env` з :5432 не заважає). Перевірка, що API справді на
   тимчасовій базі: `select count(*) from pg_stat_activity` у тимчасовому контейнері. Seed PR `acme/payments-api#482`
   годиться для `POST /pulls/:id/intent` зі справжньою моделлю (~$0.0001 за виклик), але не для читання документів (клону немає).
+  Update 2026-12-14 (Project Context): коли `next dev` власника працює, другий клієнт запускати з копії теки (спільна `.next`).
+  Копію класти на той самий диск, у gitignored `server/clones/<тимчасова>`, з junction на `node_modules`: з іншого диска webpack
+  падає на шляхах. API без витрат — скрипт із `buildApp({ overrides })` (мок LLM, GitHub, секретів), а клон із локальним bare
+  `origin` дає справжній Re-index і зміну гілки за замовчуванням без GitHub. Прибирати: спершу junction, потім копію.
 
 - **Octokit: `POST /graphql` іде через throttling як «запис» — повтори GraphQL-читань тривають секундами** · 2026-12-10 · suspected
   Тест із 500-ю відповіддю на GraphQL-запит (`closingIssuesReferences`) тривав ~4 с проти ~0,5 с для REST у
   `test/external-calls.test.ts`, хоча `withRetry` налаштовано на швидкий backoff. Імовірна причина: плагін throttling
   рахує будь-який POST записом і розносить їх приблизно на 1 с. Перший запит іде одразу. Тестам GraphQL-адаптера ставити
   довший тайм-аут (у `test/github-closing-issues.test.ts` — 20 с). Не перевірено читанням коду плагіна.
+
+- **Rate limit GitHub має виглядати в нас як тайм-аут 30 с, а не як 403/429** · 2026-12-13 · suspected
+  Типовий `onRateLimit` в `octokit` 4.x на першій спробі повертає `true`, тож плагін throttling чекає скидання ліміту
+  (до години), а наш `DEFAULT_TIMEOUT_MS` (`adapters/github/octokit.ts:21`) обриває запит раніше. Шукаючи причину «timed
+  out», перевіряй квоту токена; щоб показати ліміт користувачу, треба передати власні обробники throttling. Доказ:
+  `node_modules/octokit/dist-bundle/index.js:27-35`; наживо не відтворювалося.
+- **`last_polled_at` («synced … ago») не означає, що список PR синхронізовано** · 2026-12-13 · confirmed
+  Поле оновлюють клонування (`modules/repos/repository.ts:76`) і `POST /repos/:id/poll`, якого клієнт не викликає: Refresh
+  іде на `/repos/:id/refresh` (`client/src/lib/hooks/core.ts:86`). `GET /repos/:id/pulls` його не змінює, а збій GitHub ковтає.
+
+- **Невдалий `resync` клієнт не відрізнить від довгого, а `updatedAt` в index-state — не час синхронізації** · 2026-12-13 · confirmed
+  Якщо `git.sync` впав, `resyncRepo` повертає `degraded` / `sync_failed:…`, обробник job'а цей результат відкидає, а рядок
+  `repo_index_state` не змінюється: клієнт, що чекає на рух `updatedAt`, чекає до тайм-ауту. Навпаки, `updatedAt` рухає і
+  `refresh` при незмінному sha, хоча файли клону не оновлювались. Що робити: свіжість документів чи коду показувати за
+  комітом клону, а для явної помилки синхронізації потрібен новий стан. Доказ: `repo-intel/service.ts` (`resyncRepo`,
+  `registerIndexJobHandlers`), `pipeline/incremental.ts` (крок 2, `touchIndexState`); SPEC-01, Q-15 і EC-8.
 
 ## Recurring Errors & Fixes
 _Повторювані помилки + фікс._

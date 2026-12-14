@@ -65,6 +65,18 @@ export const s = {
   promptHead: { display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", cursor: "pointer" } satisfies CSSProperties,
   promptDot: (color: string): CSSProperties => ({ width: 7, height: 7, borderRadius: 2, background: color }),
   promptLabel: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  docList: {
+    listStyle: "none",
+    margin: 0,
+    padding: "8px 14px",
+    borderTop: "1px solid var(--border)",
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+  } satisfies CSSProperties,
+  docRow: { display: "flex", alignItems: "baseline", gap: 12, fontSize: 12 } satisfies CSSProperties,
+  docPath: { flex: 1, minWidth: 0, overflowWrap: "anywhere", color: "var(--text-primary)" } satisfies CSSProperties,
+  docTokens: { color: "var(--text-secondary)", whiteSpace: "nowrap" } satisfies CSSProperties,
   promptToggle: { marginLeft: "auto", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   promptPre: {
     margin: 0,
@@ -95,7 +107,7 @@ export const s = {
   configModel: { color: "var(--accent-text)" } satisfies CSSProperties,
   configProvider: { color: "var(--text-secondary)" } satisfies CSSProperties,
   specsWrap: { display: "flex", gap: 6, flexWrap: "wrap" } satisfies CSSProperties,
-  specsNone: { color: "var(--text-muted)" } satisfies CSSProperties,
+  specsNone: { color: "var(--text-secondary)" } satisfies CSSProperties,
   spec: { fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
   statsRow: { display: "flex", gap: 10 } satisfies CSSProperties,
   rawPre: {

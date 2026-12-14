@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { checkImportFile, freeSkillName } from "./helpers";
+import { checkImportFile, freeSkillName, resolveTab } from "./helpers";
+import { SKILL_TABS } from "./constants";
+
+describe("resolveTab", () => {
+  it("accepts context, which stands right after config", () => {
+    expect(resolveTab("context")).toBe("context");
+    expect(resolveTab("nope")).toBe("config");
+    expect(SKILL_TABS.indexOf("context")).toBe(SKILL_TABS.indexOf("config") + 1);
+  });
+});
 
 describe("freeSkillName", () => {
   it("returns the name when it is free", () => {

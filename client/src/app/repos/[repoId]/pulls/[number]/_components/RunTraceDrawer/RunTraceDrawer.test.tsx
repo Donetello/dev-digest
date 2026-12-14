@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/runs.json"; // apps/web/messages/en/runs.json
@@ -122,6 +122,78 @@ describe("A5 Run Trace drawer (smoke)", () => {
   it("a finished run has no Stop run button", () => {
     renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
     expect(screen.queryByText("Stop run")).not.toBeInTheDocument();
+  });
+
+  describe("project context block", () => {
+    const SPECS = "## Project context\n\n### specs/security-baseline.md\nfirst\n\n### docs/architecture.md\nthe very last line";
+    const withDocs = (project_context?: { path: string; tokens: number }[]): RunTrace => ({
+      ...TRACE,
+      prompt_assembly: { ...TRACE.prompt_assembly, specs: SPECS },
+      specs_read: ["specs/security-baseline.md", "docs/architecture.md"],
+      ...(project_context ? { project_context } : {}),
+    });
+    const DOCS = [
+      { path: "specs/security-baseline.md", tokens: 180 },
+      { path: "docs/architecture.md", tokens: 1200 },
+    ];
+    const LABEL = "Project context — attached specs (untrusted)";
+    const toggle = () => screen.getByRole("button", { name: `expand ${LABEL}` });
+    const open = () => renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+
+    it("lists the documents in order above the text only while the block is open", () => {
+      traceData = withDocs(DOCS);
+      open();
+      expect(screen.getByText(LABEL)).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Documents in this block" })).toBeNull();
+      fireEvent.click(toggle());
+      const list = screen.getByRole("list", { name: "Documents in this block" });
+      const rows = within(list).getAllByRole("listitem");
+      expect(rows.map((r) => r.textContent)).toEqual([
+        "specs/security-baseline.md≈180 tokens",
+        "docs/architecture.md≈1200 tokens",
+      ]);
+      const pre = screen.getByText(/the very last line/);
+      expect(list.compareDocumentPosition(pre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByRole("button", { name: `collapse ${LABEL}` })).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("one press toggles once, and the header stays clickable", () => {
+      traceData = withDocs(DOCS);
+      open();
+      expect(toggle()).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(toggle());
+      expect(screen.getByText(/the very last line/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText(LABEL));
+      expect(screen.queryByText(/the very last line/)).toBeNull();
+    });
+
+    it("copy and fullscreen carry only the text of the block", () => {
+      const writeText = vi.fn();
+      Object.assign(navigator, { clipboard: { writeText } });
+      traceData = withDocs(DOCS);
+      open();
+      const block = screen.getByText(LABEL).closest("div")!.parentElement!;
+      fireEvent.click(within(block).getByRole("button", { name: "Copy" }));
+      expect(writeText).toHaveBeenCalledWith(SPECS);
+      fireEvent.click(within(block).getByRole("button", { name: "Open fullscreen" }));
+      const dialog = screen.getAllByRole("dialog").at(-1)!; // the modal opens over the drawer
+      expect(dialog).toHaveTextContent("the very last line");
+      expect(dialog).not.toHaveTextContent("≈180 tokens");
+    });
+
+    it("a trace with the block but no list data shows the block without a list", () => {
+      traceData = withDocs();
+      open();
+      fireEvent.click(toggle());
+      expect(screen.getByText(/the very last line/)).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Documents in this block" })).toBeNull();
+    });
+
+    it("an old trace has no block and says none", () => {
+      open();
+      expect(screen.queryByText(LABEL)).toBeNull();
+      expect(screen.getByText("none")).toBeInTheDocument();
+    });
   });
 
   it("switches to the live log tab", () => {

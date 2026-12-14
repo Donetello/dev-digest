@@ -87,6 +87,8 @@ export const RunTrace = z.object({
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
   specs_read: z.array(z.string()),
+  /** Project documents sent with the run (path + tokens, never text). Absent on older traces. */
+  project_context: z.array(z.object({ path: z.string(), tokens: z.number().int() })).optional(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

@@ -18,7 +18,10 @@ const parts = {
   prDescription: `body mentions ${SECRET}`,
   skills: [`skill one ${SECRET}`, 'skill two'],
   memory: ['remember this'],
-  specs: [SPEC, 'second spec chunk'],
+  specs: [
+    { path: 'docs/pricing-PATH.md', text: SPEC },
+    { path: 'docs/second.md', text: 'second spec chunk' },
+  ],
   repoMap: 'map of the repo',
   callers: 'callers digest',
   intent: {
@@ -78,6 +81,7 @@ describe('describePromptSections', () => {
     const json = JSON.stringify(sections);
     expect(json).not.toContain(SECRET);
     expect(json).not.toContain('PRIVATE-SPEC');
+    expect(json).not.toContain('pricing-PATH');
     expect(json).not.toContain('Rotate the key');
   });
 
@@ -105,7 +109,7 @@ describe('reviewPullRequest → onPromptAssembled', () => {
       model: 'deepseek/deepseek-v4-flash',
       diff,
       llm,
-      specs: [SPEC],
+      specs: [{ path: 'docs/pricing-PATH.md', text: SPEC }],
       correlationId: 'run-123',
       countTokens: (t) => t.length,
       onPromptAssembled: (r) => records.push(r),
@@ -124,6 +128,7 @@ describe('reviewPullRequest → onPromptAssembled', () => {
     const json = JSON.stringify(records);
     expect(json).not.toContain(SECRET);
     expect(json).not.toContain('PRIVATE-SPEC');
+    expect(json).not.toContain('pricing-PATH');
     expect(json).not.toContain(diff.raw.slice(0, 40));
   });
 

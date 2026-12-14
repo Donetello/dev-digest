@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tansta
 import { api, type ApiError } from "../api";
 import { INLINE_ERROR_META } from "../mutation-errors";
 import { queryKeys } from "./query-keys";
+import { invalidateProjectContext } from "./project-context";
 import type {
   CommunitySkill,
   CreateSkillRequest,
@@ -86,6 +87,8 @@ function invalidateAgents(qc: QueryClient) {
     qc.invalidateQueries({ queryKey: queryKeys.agents() }),
     qc.invalidateQueries({ queryKey: queryKeys.agentAll() }),
     qc.invalidateQueries({ queryKey: queryKeys.agentSkillsAll() }),
+    // A switched-off or deleted skill changes "From skills" and the used-by counts.
+    invalidateProjectContext(qc),
   ]);
 }
 

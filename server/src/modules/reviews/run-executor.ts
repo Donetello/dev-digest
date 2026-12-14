@@ -173,7 +173,10 @@ export class ReviewRunExecutor {
    * Resolve the agent's skills into prompt blocks and log what was loaded
    * (names, what was skipped and why, approximate tokens added).
    */
-  private async loadSkillBlocks(agentId: string, runLog: RunLogger): Promise<string[]> {
+  private async loadSkillBlocks(
+    agentId: string,
+    runLog: RunLogger,
+  ): Promise<{ blocks: string[]; skillIds: string[] }> {
     const links = await this.agents.linkedSkills(agentId);
     const active = activeSkills(links);
     const blocks = active.map((l) => formatSkillBlock(l.skill));
@@ -181,7 +184,31 @@ export class ReviewRunExecutor {
     const { message, skipped } = skillLoadSummary(links, tokens);
     if (links.length === 0) runLog.info(message);
     else runLog.info(message, { skills: active.map((l) => l.skill.name), skipped, tokens });
-    return blocks;
+    return { blocks, skillIds: active.map((l) => l.skill.id) };
+  }
+
+  /**
+   * The project-context documents of this run (the agent's, then those of its active skills),
+   * read from the clone's last sync. One Live log line; paths, tokens and reasons only - never text.
+   */
+  private async loadProjectDocuments(
+    workspaceId: string,
+    pull: PullRow,
+    agentId: string,
+    skillIds: string[],
+    runLog: RunLogger,
+  ) {
+    const docs = await this.container.projectContext.forRun({
+      workspaceId,
+      repoId: pull.repoId,
+      agentId,
+      skillIds,
+    });
+    runLog.info(docs.summary, {
+      included: docs.documents.map((d) => ({ path: d.path, tokens: d.tokens })),
+      skipped: docs.skipped,
+    });
+    return docs;
   }
 
   /** Execute a single agent's review against a PR, streaming progress. */
@@ -236,7 +263,9 @@ export class ReviewRunExecutor {
       const task = taskLine(pull) + rankNote;
 
       // Skills: enabled links of this agent, in link order, one block each.
-      const skillBlocks = await this.loadSkillBlocks(agent.id, runLog);
+      const { blocks: skillBlocks, skillIds } = await this.loadSkillBlocks(agent.id, runLog);
+      // Project context: documents attached to the agent and to its active skills, full text.
+      const projectDocs = await this.loadProjectDocuments(workspaceId, pull, agent.id, skillIds, runLog);
 
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
@@ -258,6 +287,11 @@ export class ReviewRunExecutor {
         ...(repoMap ? { repoMap } : {}),
         // Linked skills (trusted-ish, curated in the Skills page). Omitted when none.
         ...(skillBlocks.length > 0 ? { skills: skillBlocks } : {}),
+        // Project documents (path + full text, untrusted). Omitted when none was included,
+        // so the prompt is then the one of a run without the feature.
+        ...(projectDocs.documents.length > 0
+          ? { specs: projectDocs.documents.map((d) => ({ path: d.path, text: d.text })) }
+          : {}),
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
@@ -367,7 +401,8 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: projectDocs.documents.map((d) => d.path),
+        project_context: projectDocs.documents.map((d) => ({ path: d.path, tokens: d.tokens })),
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),

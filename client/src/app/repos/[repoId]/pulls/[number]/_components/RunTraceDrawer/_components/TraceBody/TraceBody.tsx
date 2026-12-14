@@ -83,7 +83,27 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
           <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
         )}
         {trace.prompt_assembly.specs != null && (
-          <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} />
+          <PromptBlock
+            label={t("trace.prompt.specs")}
+            text={trace.prompt_assembly.specs}
+            color={PROMPT_COLORS.specs}
+            detail={
+              trace.project_context && trace.project_context.length > 0 ? (
+                <ul aria-label={t("trace.prompt.documents")} style={s.docList}>
+                  {trace.project_context.map((d) => (
+                    <li key={d.path} style={s.docRow}>
+                      <span className="mono" style={s.docPath}>
+                        {d.path}
+                      </span>
+                      <span className="mono tnum" style={s.docTokens}>
+                        {t("trace.prompt.tokens", { count: d.tokens })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : undefined
+            }
+          />
         )}
         {trace.prompt_assembly.callers != null && (
           <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} />

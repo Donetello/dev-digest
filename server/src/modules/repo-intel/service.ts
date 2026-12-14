@@ -149,7 +149,10 @@ export class RepoIntelService implements RepoIntel {
     }
     const ref: RepoRef = { owner: repo.owner, name: repo.name };
     try {
-      await this.container.git.sync(ref, repo.defaultBranch);
+      // GitHub's real default branch wins; the stored name is the fallback
+      // (`repos.default_branch` itself is not changed).
+      const branch = (await this.container.defaultBranchReader.remoteDefaultBranch(ref)) ?? repo.defaultBranch;
+      await this.container.git.sync(ref, branch);
     } catch (err) {
       return {
         status: 'degraded',

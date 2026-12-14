@@ -127,6 +127,13 @@
       "when": 1796889053881,
       "tag": "0017_boring_cable",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797208077649,
+      "tag": "0018_demonic_vengeance",
+      "breakpoints": true
     }
   ]
 }

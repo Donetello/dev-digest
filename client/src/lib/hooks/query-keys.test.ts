@@ -11,7 +11,9 @@ describe("queryKeys", () => {
     expect(queryKeys.pulls("r1")).toEqual(["pulls", "r1"]);
     expect(queryKeys.pull("p1")).toEqual(["pull", "p1"]);
     expect(queryKeys.pull(7)).toEqual(["pull", 7]);
-    expect(queryKeys.context("r1")).toEqual(["context", "r1"]);
+    expect(queryKeys.contextDocuments("r1")).toEqual(["context-documents", "r1"]);
+    expect(queryKeys.contextDocument("r1", "specs/a.md")).toEqual(["context-document", "r1", "specs/a.md"]);
+    expect(queryKeys.attachedContext("agent", "a1", "r1")).toEqual(["attached-context", "agent", "a1", "r1"]);
     expect(queryKeys.agents()).toEqual(["agents"]);
     expect(queryKeys.agent("a1")).toEqual(["agent", "a1"]);
     expect(queryKeys.agentAll()).toEqual(["agent"]);

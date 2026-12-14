@@ -6,6 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Tabs } from "@devdigest/ui";
 import type { SkillDetail as SkillDetailDto } from "@devdigest/shared";
+import { ContextTab } from "@/components/project-context";
 import { SkillIcon, SkillTypeBadge } from "@/components/skill-type-badge";
 import { SKILL_TABS, type SkillTab } from "../../constants";
 import { ConfigTab } from "../ConfigTab";
@@ -56,6 +57,15 @@ export function SkillDetail({
         <div hidden={tab !== "config"}>
           <ConfigTab key={`${skill.id}:${skill.version}`} skill={skill} enabled={enabled} onToggleEnabled={onToggleEnabled} />
         </div>
+        {tab === "context" && (
+          <ContextTab
+            key={skill.id}
+            owner={{ kind: "skill", id: skill.id }}
+            title={t("context.title")}
+            intro={(repo) => t("context.intro", { repo })}
+            badge={(attached) => t("context.badge", { attached })}
+          />
+        )}
         {tab === "preview" && <PreviewTab body={skill.body} />}
         {tab === "evals" && <EvalsTab />}
         {tab === "stats" && <StatsTab skill={skill} />}
