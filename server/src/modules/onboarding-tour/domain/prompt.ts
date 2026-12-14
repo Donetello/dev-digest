@@ -77,7 +77,11 @@ export function buildTourMessages(facts: TourFacts, readme: string | null): Chat
   const lists: Lists = {
     stack: [...facts.stack],
     nodes: [...facts.nodes],
-    edges: [...facts.edges],
+    // the model sees boxes by label only: an arrow names the labels of its ends, never an internal id
+    edges: facts.edges.map((e) => {
+      const label = (id: string): string => facts.nodes.find((n) => n.id === id)?.label ?? id;
+      return { from: label(e.from), to: label(e.to) };
+    }),
     critical_paths: [...facts.criticalPaths],
     reading_path: [...facts.readingPath],
     run_steps: [...facts.runSteps],

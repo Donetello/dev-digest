@@ -185,7 +185,9 @@ export function entryPoints(ctx: EntryContext, limit: number): string[] {
     const matchers = ENTRY_NAMES[ctx.mainLanguage] ?? [];
     const found: { path: string; order: number }[] = [];
     for (const path of ctx.paths) {
-      if (!usable(path) || languageOf(path) !== ctx.mainLanguage) continue;
+      // a name without a known extension (config.ru, artisan) belongs to the language that names it
+      const language = languageOf(path);
+      if (!usable(path) || (language !== null && language !== ctx.mainLanguage)) continue;
       const name = baseName(path);
       const order = matchers.findIndex((m) => m(name));
       if (order >= 0) found.push({ path, order });

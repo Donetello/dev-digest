@@ -8,6 +8,7 @@ import { TOUR_SCHEMA_NAME, TourAnswer, asSkeleton, withAnswer } from './domain/a
 import { COMPOSE_FILES, rootFilesToRead } from './domain/commands.js';
 import { basisOf, buildFacts, filesToSearch, type FactsInput, type TourFacts } from './domain/facts.js';
 import { buildTourMessages } from './domain/prompt.js';
+import { failureReason, reported, type Usage } from './domain/outcome.js';
 import { nextRecord } from './domain/record.js';
 import { inTree, mainLanguage as mainLanguageOf } from './domain/tree.js';
 import type { Log, OnboardingTourDeps } from './ports.js';
@@ -16,18 +17,6 @@ import type { Log, OnboardingTourDeps } from './ports.js';
 const FACTS_TIMEOUT_MS = 30_000;
 const MODEL_TIMEOUT_MS = 90_000;
 const MAX_FILE_BYTES = 256 * 1024;
-
-interface Usage {
-  tokensIn: number;
-  tokensOut: number;
-  costUsd: number | null;
-}
-
-/** Usage absent or 0/0 means "the provider reported none" (A-6). */
-function reported(usage: Usage | null): Usage | null {
-  if (usage === null || (usage.tokensIn === 0 && usage.tokensOut === 0)) return null;
-  return usage;
-}
 
 /** What the generation has to show for itself when it ends. */
 type Plan =
@@ -173,9 +162,7 @@ export class OnboardingTourService {
       ended.modelRequests = once.requests();
       const unusable = unusableAnswerUsage(err);
       ended.usage = reported(unusable);
-      const reason: OnboardingReason =
-        unusable !== null ? 'invalid_output' : err instanceof Error && err.name === 'TimeoutError' ? 'timeout' : 'model_error';
-      ended.plan = { type: 'skeleton', facts, reason, treeFiles, commit };
+      ended.plan = { type: 'skeleton', facts, reason: failureReason(err, unusable), treeFiles, commit };
     }
   }
 
