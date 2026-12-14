@@ -138,6 +138,8 @@
     },
     { "skill": "mermaid-diagram", "review": false },
     { "skill": "engineering-insights", "review": false },
+    { "skill": "ux-states-a11y", "review": false },
+    { "skill": "implement", "review": false },
     { "skill": "pr-self-review", "review": false }
   ]
 }

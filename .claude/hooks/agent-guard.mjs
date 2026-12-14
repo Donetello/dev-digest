@@ -1,11 +1,9 @@
-// PreToolUse hook for the subagents `test-writer`, `doc-writer`, `spec-creator`, `architecture-reviewer` and
-// `plan-verifier`. Wired in the frontmatter of each .claude/agents/<name>.md (matcher "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell")
+// PreToolUse hook for the subagents `test-writer`, `doc-writer`, `architecture-reviewer` and `plan-verifier`. Wired
+// in the frontmatter of each .claude/agents/<name>.md (matcher "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell")
 // with the policy name as the second argument:  node .claude/hooks/agent-guard.mjs <policy>
 // One guard, one policy per agent (POLICIES below). Blocks (exit 2, reason on stderr) everything a policy does not allow:
-//   Write / Edit / MultiEdit : test-writer - test files only; doc-writer - Markdown under docs/ only;
-//                              spec-creator - <specs folder>/<feature>/spec.md and ui.md only, and only while the
-//                              spec is a draft; the two reviewers - nothing at all (a second layer under their
-//                              frontmatter).
+//   Write / Edit / MultiEdit : test-writer - test files only; doc-writer - Markdown under docs/ only; the two
+//                              reviewers - nothing at all (a second layer under their frontmatter).
 //   Bash                     : allowlist. A command passes only if its name is a known view-only command, read-only
 //                              git, a tool version, or one of the check / test commands the policy lists, and its
 //                              arguments cannot turn it into a writer, a watcher or a launcher. Everything else is
@@ -40,7 +38,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 //   deny       - never, checked first. These ignore case: on Windows and macOS "Vendor/" is the same folder.
 //   allow      - may be created and changed. Case-sensitive: a differently spelled path is refused (the safe side).
 //   createOnly - may be written while the file is new: it does not exist yet, or git does not track it.
-//   draftOnly  - the spec lifecycle, on top of `allow`: see checkDraft.
 // bash: the command groups allowed on top of the view-only set shared by every policy (see checkSegment).
 // may: one sentence for the block message - what this agent is allowed to do.
 const POLICIES = {
@@ -87,20 +84,6 @@ const POLICIES = {
       'Doc-writer пише лише *.md у docs/ і <пакет>/docs/ (крім docs/skills/, docs/agent-prompts/*-reviewer.md, ' +
       'CLAUDE.md, INSIGHTS.md); у Bash - лише перегляд (git log/show/diff/status, ls, find, cat/head/tail/grep).',
   },
-  'spec-creator': {
-    write: {
-      deny: [],
-      // e2e/specs/ holds executable flows, not specs. One folder per feature, kebab-case, two fixed file names.
-      allow: [/^(?:(?:server|client|reviewer-core|mcp)\/)?specs\/[a-z0-9]+(?:-[a-z0-9]+)*\/(?:spec|ui)\.md$/],
-      createOnly: [],
-      draftOnly: true,
-    },
-    bash: new Set(),
-    may:
-      'Spec-creator пише лише specs/<feature>/spec.md та ui.md (<feature> у kebab-case) у корені або в server / client / ' +
-      'reviewer-core / mcp, поки специфікація має «Status: draft»; у Bash - лише перегляд ' +
-      '(git log/show/diff/status, ls, find, cat/head/tail/grep).',
-  },
   'architecture-reviewer': {
     write: null,
     bash: new Set(['checks', 'lint']),
@@ -110,10 +93,11 @@ const POLICIES = {
   },
   'plan-verifier': {
     write: null,
-    bash: new Set(['checks', 'lint', 'tests', 'node-test', 'docker-info']),
+    bash: new Set(['checks', 'lint', 'tests', 'node-test', 'run-checks', 'docker-info']),
     may:
-      'Plan-verifier не змінює файли; у Bash - перегляд, тести, typecheck і lint пакета, check-layers / ' +
-      'check-shared-sync, node --test <файл>.test.mjs, docker info.',
+      'Plan-verifier не змінює файли; у Bash - перегляд, node scripts/run-checks.mjs [--pkg a,b] [--base <ref>] ' +
+      '[--it] [--fresh], тести, typecheck і lint пакета, check-layers / check-shared-sync, ' +
+      'node --test <файл>.test.mjs, docker info.',
   },
 };
 
@@ -145,49 +129,7 @@ function isTracked(rel) {
   return r.error !== undefined || r.status !== 1;
 }
 
-// The status of a spec: the only "Status:" line above the first "## " heading. null when there is none or more than one.
-function specStatus(text) {
-  const header = text.replace(/\r\n/g, '\n').split(/^## /m)[0];
-  const found = [...header.matchAll(/^Status:[ \t]*(.*?)[ \t]*$/gm)];
-  return found.length === 1 ? found[0][1] : null;
-}
-
-// The file as it will be after the call. Edits are replayed on the current text, so that a cut such as "draft" ->
-// "approved" is judged by its result. An old_string that is not there literally is refused: the tool might still match
-// it in some looser way, and then the result would differ from the one checked here.
-function resultText(toolName, ti, current) {
-  const lf = (s) => String(s ?? '').replace(/\r\n/g, '\n');
-  if (toolName === 'Write') return lf(ti.content);
-  let text = lf(current);
-  for (const e of toolName === 'MultiEdit' ? ti.edits || [] : [ti]) {
-    const from = lf(e.old_string);
-    if (!text.includes(from)) deny('old_string не знайдено у файлі дослівно: перечитай файл і повтори правку.');
-    text = e.replace_all && from ? text.split(from).join(lf(e.new_string)) : text.replace(from, () => lf(e.new_string));
-  }
-  return text;
-}
-
-// A spec is the agent's file only while it is a draft: approval is the owner's decision, and what was approved is not
-// rewritten afterwards. So the spec must say "Status: draft" both before the call (if it exists) and after it. ui.md
-// has no status of its own and follows the spec beside it, which therefore comes first. A spec without a status line
-// was written before this rule and is not the agent's either.
-function checkDraft(toolName, abs, rel, ti) {
-  const spec = resolve(dirname(abs), 'spec.md');
-  const current = existsSync(spec) ? readFileSync(spec, 'utf8') : null;
-  if (current !== null && specStatus(current) !== 'draft') {
-    deny(`${toolName} у «${rel}»: специфікація поруч уже не чернетка (затверджена, реалізована або написана до появи статусів). Зміну рішення описує нова специфікація в новій теці, з «Supersedes:».`);
-  }
-  if (abs !== spec) {
-    if (current === null) deny(`${toolName} у «${rel}»: спершу напиши spec.md поруч.`);
-    return;
-  }
-  if (specStatus(resultText(toolName, ti, current)) !== 'draft') {
-    deny(`${toolName} у «${rel}»: у шапці spec.md має лишитися рівно один рядок «Status: draft». Інший статус ставить власник.`);
-  }
-}
-
-function checkFile(toolName, ti) {
-  const filePath = ti.file_path;
+function checkFile(toolName, filePath) {
   const abs = resolve(ROOT, String(filePath || ''));
   const rel = relative(ROOT, abs).replace(/\\/g, '/');
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) deny(`запис поза репозиторієм: «${filePath}».`);
@@ -197,10 +139,7 @@ function checkFile(toolName, ti) {
   // path segment (Windows drops them), an 8.3 short name ("AGENT-~1"), wildcard characters.
   if (/[:*?"<>|~]|[. ](\/|$)/.test(rel)) deny(`${toolName} у «${rel}»: незвичний запис шляху.`);
   if (rules.deny.some((re) => re.test(rel))) deny(`${toolName} у «${rel}»: цей шлях закритий для агента.`);
-  if (rules.allow.some((re) => re.test(rel))) {
-    if (rules.draftOnly) checkDraft(toolName, abs, rel, ti);
-    return;
-  }
+  if (rules.allow.some((re) => re.test(rel))) return;
   if (rules.createOnly.some((re) => re.test(rel))) {
     if (!existsSync(abs) || !isTracked(rel)) return;
     deny(`${toolName} у «${rel}»: наявний спільний файл (його відстежує git) змінювати не можна - лише створити новий.`);
@@ -342,6 +281,7 @@ const GIT_READ = new Set([
   'check-ignore', 'var', 'help', 'version', '--version',
 ]);
 const READONLY_SCRIPTS = ['scripts/check-shared-sync.mjs', '.claude/skills/onion-architecture/scripts/check-layers.mjs'];
+const RUN_CHECKS_ARGS = /^((--it|--fresh|--pkg [a-z0-9,-]*[a-z0-9]|--base [A-Za-z0-9][\w./~^-]*)( (?=-)|$))*$/;
 
 // ---------- where a command runs ----------
 // The absolute folder the segment being checked runs in, or null when the command text does not settle it. Set by
@@ -424,6 +364,12 @@ function checkNode(args, shown) {
   if (args.length && READONLY_SCRIPTS.includes(repoPath(args[0])) && args.slice(1).every((a) => a === '--all')) {
     if (can('checks')) return;
     deny(`«${shown}»: перевірки check-shared-sync / check-layers цьому агенту не дозволені.`);
+  }
+  // The check runner: the same checks and tests behind one command. It picks the folders itself, so only the file and
+  // its options are checked. Writes logs under <git-dir>/run-checks/, nothing in the working tree.
+  if (args.length && repoPath(args[0]) === 'scripts/run-checks.mjs' && RUN_CHECKS_ARGS.test(args.slice(1).join(' '))) {
+    if (can('run-checks')) return;
+    deny(`«${shown}»: run-checks запускає тести, цьому агенту не дозволено.`);
   }
   // exactly "node --test <file>", and only a test file: --test would run any other script as if it were a test
   if (args[0] === '--test' && args.length === 2 && /^[^-].*\.test\.(mjs|cjs|js)$/.test(args[1])) {
@@ -605,7 +551,7 @@ function main() {
   // A path or a command this check cannot get through (for example nesting deep enough to overflow the stack) is
   // not a reason to let it run: unlike unreadable hook input, this fails closed.
   if (tool === 'Write' || tool === 'Edit' || tool === 'MultiEdit') {
-    try { checkFile(tool, ti); } catch { deny('не вдалося перевірити шлях.'); }
+    try { checkFile(tool, ti.file_path); } catch { deny('не вдалося перевірити шлях.'); }
   } else if (tool === 'NotebookEdit') deny('NotebookEdit цьому агенту не потрібен.');
   else if (tool === 'PowerShell') deny('PowerShell не дозволено: використовуй Bash із дозволеними командами.');
   else if (tool === 'Bash') {

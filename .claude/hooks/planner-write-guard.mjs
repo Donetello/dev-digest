@@ -1,15 +1,16 @@
-// PreToolUse hook for the `planner` subagent (wired in the frontmatter of .claude/agents/planner.md, matcher
-// "Write|Edit|NotebookEdit|Bash"). The planner may create exactly one kind of file - a plan - and may use the shell
+// PreToolUse hook for the `implementation-planner` subagent (wired in the frontmatter of
+// .claude/agents/implementation-planner.md, matcher "Write|Edit|NotebookEdit|Bash"). The planner may create exactly one kind of file - a plan - and may use the shell
 // only to look around. Blocks (exit 2) everything else:
 //   Write / Edit : allowed only for specs/<feature>/.../plan*.md inside this repository - in the root specs/ or in the
 //                  one of a module (server, client, reviewer-core, mcp; not e2e, whose specs/ holds executable flows).
+//                  spec.md and ui.md belong to spec-creator and are blocked like everything else.
 //   Bash         : allowlist. A command passes only if its name is a known view-only command (VIEW_COMMANDS, read-only
 //                  git, tool versions, the two read-only check scripts) and its arguments cannot turn it into a
 //                  writer or a launcher. Anything else is blocked, including every program called by path
 //                  (./scripts/e2e.sh) or by a name that is not on the list. This is a check of the command text, not
 //                  a sandbox: sufficiently indirect shell can still fool it. The agent prompt is the first line of
 //                  defence. Tests: node --test .claude/hooks/planner-write-guard.test.mjs
-// If the hook input carries `agent_type` and it is not `planner`, the hook does nothing, so wiring it globally by
+// If the hook input carries `agent_type` and it is not AGENT, the hook does nothing, so wiring it globally by
 // mistake cannot block other agents. Fails open on unreadable input or unexpected errors, like the other hooks here
 // (when testing, make sure stdin is non-empty JSON - an empty input passes).
 import { readFileSync } from 'node:fs';
@@ -17,12 +18,15 @@ import { dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// The `name` in the agent's frontmatter. Rename the agent without this constant and the guard silently stops checking.
+const AGENT = 'implementation-planner';
 const PLAN_FILE = /^(?:(?:server|client|reviewer-core|mcp)\/)?specs\/(?:[^/]+\/)+plan[^/]*\.md$/;
 
 function deny(msg) {
   process.stderr.write(
-    `[planner guard] Заблоковано: ${msg}\n` +
-      'Planner лише читає репозиторій і пише один файл плану: [<модуль>/]specs/<feature>/plan*.md. ' +
+    `[implementation-planner guard] Заблоковано: ${msg}\n` +
+      'Implementation planner лише читає репозиторій і пише один файл плану: [<модуль>/]specs/<feature>/plan*.md. ' +
+      'Специфікації (spec.md, ui.md) пише spec-creator. ' +
       'Для читання використовуй Read / Grep / Glob, у Bash - тільки команди перегляду (git log/show/diff/blame/status, ls, wc, find, cat/head/tail/grep), ' +
       'версії інструментів і перевірки check-shared-sync / check-layers. ' +
       'Не обходь блок іншою командою: якщо без цієї дії план неможливий, напиши про це у відкритих питаннях.\n',
@@ -282,11 +286,11 @@ function checkBash(command) {
 function main() {
   let input;
   try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { return; }
-  if (input.agent_type && input.agent_type !== 'planner') return;
+  if (input.agent_type && input.agent_type !== AGENT) return;
   const tool = input.tool_name;
   const ti = input.tool_input || {};
   if (tool === 'Write' || tool === 'Edit') checkFile(ti.file_path);
-  else if (tool === 'NotebookEdit') deny('NotebookEdit planner не потрібен.');
+  else if (tool === 'NotebookEdit') deny('NotebookEdit implementation-planner не потрібен.');
   else if (tool === 'Bash') {
     // A command this check cannot get through (for example nesting deep enough to overflow the stack) is not a
     // reason to let it run: unlike unreadable hook input, this fails closed.

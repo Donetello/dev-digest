@@ -1,13 +1,11 @@
 // Tests for agent-guard.mjs. Run from the repository root: node --test .claude/hooks/agent-guard.test.mjs
 // The hook is started as a child process with the policy name as its argument and the hook input on stdin, exactly
-// as the frontmatter of the five agents wires it. Every case sends non-empty JSON: the hook fails open on empty or
+// as the frontmatter of the four agents wires it. Every case sends non-empty JSON: the hook fails open on empty or
 // broken input, so a broken harness would otherwise report false passes. That fail-open behaviour has its own tests
-// at the end. The paths named below are never created, with one exception: the spec-creator lifecycle tests need real
-// spec files, so they make specs/zz-guard-test-<pid>/ and remove it afterwards.
+// at the end. Nothing here writes a file: the guard only reads its input, and the paths named below are never created.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -243,6 +241,7 @@ bashCases('architecture-reviewer', [
   ['cd server && pnpm exec vitest run', 2],
   ['docker info', 2],
   ['node --test .claude/hooks/agent-guard.test.mjs', 2],
+  ['node scripts/run-checks.mjs', 2], // it runs tests
   ['./scripts/e2e.sh', 2],
 ]);
 test('architecture-reviewer: PowerShell -> 2', () =>
@@ -269,6 +268,18 @@ bashCases('plan-verifier', [
   ['node --test a.test.mjs b.test.mjs', 2],
   ['node --test --watch .claude/hooks/agent-guard.test.mjs', 2],
   ['node scripts/other.mjs', 2],
+  // the check runner: its own options only, and only the file of this repository
+  ['node scripts/run-checks.mjs', 0],
+  ['node scripts/run-checks.mjs --pkg server,client --it', 0],
+  ['node scripts/run-checks.mjs --base origin/main --fresh 2>&1 | tail -30', 0],
+  ['cd server && node ../scripts/run-checks.mjs', 0],
+  ['node scripts/run-checks.mjs --update-baseline', 2],
+  ['node scripts/run-checks.mjs --pkg', 2],
+  ['node scripts/run-checks.mjs --base --it', 2],
+  ['node scripts/run-checks.mjs --pkg $PKG', 2],
+  ['node scripts/run-checks.test.mjs', 2],
+  ['node server/clones/acme/scripts/run-checks.mjs', 2],
+  ['cd server/clones/acme && node scripts/run-checks.mjs', 2],
   ['pnpm exec vitest run -u', 2],
   ['./scripts/e2e.sh', 2],
   ['docker compose up -d', 2],
@@ -373,116 +384,6 @@ bashCases('plan-verifier', [
   ['cd .claude/hooks && node --test agent-guard.test.mjs', 0],
 ]);
 
-// ---------- spec-creator: where a spec may be written ----------
-const DRAFT = '# Spec: X\nSpec ID: SPEC-01\nStatus: draft\n\n## Goals / Non-goals\nold text\n';
-const writeInput = (filePath, content) => ({ tool_name: 'Write', tool_input: { file_path: filePath, content } });
-const editInput = (filePath, oldString, newString) => ({
-  tool_name: 'Edit',
-  tool_input: { file_path: filePath, old_string: oldString, new_string: newString },
-});
-for (const [filePath, status] of [
-  ['specs/zz-new/spec.md', 0],
-  ['server/specs/zz-new/spec.md', 0],
-  ['client/specs/zz-new/spec.md', 0],
-  ['reviewer-core/specs/zz-new/spec.md', 0],
-  ['mcp/specs/zz-new/spec.md', 0],
-  [join(ROOT, 'client', 'specs', 'zz-new', 'spec.md'), 0], // absolute path
-  ['e2e/specs/zz-new/spec.md', 2], // executable flows live there
-  ['specs/spec.md', 2], // no feature folder
-  ['specs/zz-new/nested/spec.md', 2],
-  ['specs/zz-new/plan.md', 2], // the planner's file
-  ['specs/zz-new/notes.md', 2],
-  ['specs/zz-new/spec.json', 2],
-  ['specs/ZZ-New/spec.md', 2], // kebab-case only
-  ['Specs/zz-new/spec.md', 2],
-  ['specs/README.md', 2],
-  ['server/specs/README.md', 2],
-  ['specs/../server/src/spec.md', 2],
-  ['specs/zz-new./spec.md', 2], // Windows drops a trailing dot
-  ['specs/zz-new/spec.md:x', 2], // NTFS stream
-  ['docs/zz-new/spec.md', 2],
-  ['server/src/modules/zz-new/spec.md', 2],
-  ['server/clones/acme/specs/zz-new/spec.md', 2],
-  ['.claude/agents/spec.md', 2],
-  ['CLAUDE.md', 2],
-  ['../outside/specs/zz-new/spec.md', 2],
-]) {
-  test(`spec-creator: Write a draft to ${filePath} -> ${status}`, () =>
-    expectStatus(run('spec-creator', writeInput(filePath, DRAFT)), status, filePath, 'spec-creator'));
-}
-for (const [label, content] of [
-  ['approved', DRAFT.replace('draft', 'approved')],
-  ['implemented', DRAFT.replace('draft', 'implemented')],
-  ['the unfilled template line', DRAFT.replace('draft', 'draft | approved | implemented')],
-  ['no status line', '# Spec: X\n\ntext\n'],
-  ['a status line only below the header', '# Spec: X\n\n## Goals\nStatus: draft\n'],
-  ['two status lines', DRAFT.replace('Status: draft', 'Status: draft\nStatus: approved')],
-]) {
-  test(`spec-creator: Write a new spec with ${label} -> 2`, () =>
-    expectBlocked(run('spec-creator', writeInput('specs/zz-new/spec.md', content)), label, /Status: draft/));
-}
-test('spec-creator: Write of ui.md without a spec beside it -> 2', () =>
-  expectBlocked(run('spec-creator', writeInput('specs/zz-new/ui.md', '# UI')), 'ui first', /spec\.md/));
-
-// Specs written before the status line existed belong to the owner: no status, no change.
-fileCases('spec-creator', [
-  ['Write', 'specs/blast-radius/spec.md', 2],
-  ['Edit', 'specs/skills/spec.md', 2],
-  ['Edit', 'specs/skills/ui.md', 2],
-  ['Edit', 'specs/blast-radius/plan.md', 2],
-  ['NotebookEdit', 'specs/zz-new/spec.md', 2],
-]);
-
-test('spec-creator: a spec may be changed while it is a draft and not after', () => {
-  const rel = `specs/zz-guard-test-${process.pid}`;
-  const dir = join(ROOT, rel);
-  const spec = `${rel}/spec.md`;
-  const ui = `${rel}/ui.md`;
-  assert.ok(!existsSync(dir), 'the scratch feature folder must not exist');
-  mkdirSync(dir);
-  try {
-    for (const eol of ['\n', '\r\n']) {
-      const draft = DRAFT.replace(/\n/g, eol);
-      writeFileSync(join(dir, 'spec.md'), draft);
-      expectAllowed(run('spec-creator', editInput(spec, 'old text', 'new text')), 'edit a draft');
-      expectAllowed(run('spec-creator', writeInput(spec, DRAFT.replace('old', 'new'))), 'rewrite a draft');
-      expectAllowed(run('spec-creator', writeInput(ui, '# UI')), 'ui beside a draft');
-      // the agent may not approve its own spec, whichever way the edit is cut
-      expectBlocked(run('spec-creator', editInput(spec, 'Status: draft', 'Status: approved')), 'approve', /Status: draft/);
-      expectBlocked(run('spec-creator', editInput(spec, 'draft', 'approved')), 'approve, word only', /Status: draft/);
-      expectBlocked(run('spec-creator', editInput(spec, 'SPEC-01\nStatus: draft', 'SPEC-01\nStatus: implemented')), 'approve, two lines', /Status: draft/);
-      expectBlocked(run('spec-creator', editInput(spec, 'Status: draft\n', '')), 'drop the status', /Status: draft/);
-      expectBlocked(run('spec-creator', writeInput(spec, DRAFT.replace('draft', 'approved'))), 'rewrite as approved', /Status: draft/);
-      for (const status of ['approved', 'implemented']) {
-        writeFileSync(join(dir, 'spec.md'), draft.replace('draft', status));
-        expectBlocked(run('spec-creator', editInput(spec, 'old text', 'new text')), `edit ${status}`, /затверджен/);
-        expectBlocked(run('spec-creator', editInput(spec, status, 'draft')), `reopen ${status}`, /затверджен/);
-        expectBlocked(run('spec-creator', writeInput(spec, DRAFT)), `overwrite ${status}`, /затверджен/);
-        expectBlocked(run('spec-creator', writeInput(ui, '# UI')), `ui beside ${status}`, /затверджен/);
-      }
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-bashCases('spec-creator', [
-  ['grep -rhoE "^Spec ID: SPEC-[0-9]+" specs server/specs client/specs reviewer-core/specs mcp/specs', 0],
-  ['git log --oneline -5 && ls specs', 0],
-  ['echo x > specs/zz-new/spec.md', 2],
-  ['mkdir specs/zz-new', 2],
-  ['cp specs/skills/spec.md server/src/x.md', 2],
-  ['sed -i s/draft/approved/ specs/zz-new/spec.md', 2],
-  ['node scripts/unpack-design.mjs x.html out', 2],
-  ['cd client && pnpm test', 2],
-  ['git checkout -b x', 2],
-  ['curl http://example.com', 2],
-]);
-test('spec-creator: the frontmatter of the agent wires this policy', () => {
-  const agent = readFileSync(join(ROOT, '.claude', 'agents', 'spec-creator.md'), 'utf8');
-  assert.match(agent, /agent-guard\.mjs", "spec-creator"\]/);
-  assert.match(agent, /matcher: "Write\|Edit\|MultiEdit\|NotebookEdit\|Bash\|PowerShell"/);
-});
-
 // ---------- configuration: which policy applies ----------
 test('no policy argument and no agent_type -> 2 (misconfigured)', () =>
   expectBlocked(run(null, fileInput('Write', 'docs/x.md')), 'no policy', /misconfigured/));
@@ -494,8 +395,8 @@ test('no policy argument, agent_type test-writer: a test file -> 0', () =>
   expectAllowed(run(null, fileInput('Write', 'client/src/app/page.test.tsx'), 'test-writer'), 'policy from agent_type, allowed'));
 test('no policy argument, agent_type without a policy -> 2 (misconfigured)', () =>
   expectBlocked(run(null, fileInput('Write', 'docs/x.md'), 'implementer'), 'agent_type implementer', /misconfigured/));
-test('policy test-writer, agent_type planner: another agent is not affected -> 0', () =>
-  expectAllowed(run('test-writer', fileInput('Write', 'server/src/app.ts'), 'planner'), 'foreign agent'));
+test('policy test-writer, agent_type implementation-planner: another agent is not affected -> 0', () =>
+  expectAllowed(run('test-writer', fileInput('Write', 'server/src/app.ts'), 'implementation-planner'), 'foreign agent'));
 test('policy test-writer, agent_type test-writer: checked -> 2', () =>
   expectStatus(run('test-writer', fileInput('Write', 'server/src/app.ts'), 'test-writer'), 2, 'own agent', 'test-writer'));
 

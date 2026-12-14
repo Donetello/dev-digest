@@ -23,7 +23,8 @@ MCP-клієнт →(stdio)→ `mcp` →(REST)→ `server` (`mcp` не імпо�
 ## Команди
 - Усе разом: `./scripts/dev.sh` (флаги `--no-seed` `--no-client` `--db-only`). Postgres лишається після Ctrl-C.
 - Hermetic e2e: `./scripts/e2e.sh` (окремі порти, ефемерна БД).
-- Тести/typecheck — у `CLAUDE.md` кожного пакета.
+- Тести/typecheck — у `CLAUDE.md` кожного пакета. Усі перевірки змінених пакетів разом: `node scripts/run-checks.mjs`
+  (`--pkg`, `--base <ref>`, `--it` — з Docker); відомі падіння — у `scripts/known-test-failures.json`.
 
 ## Gotchas
 - **Міграції не застосовуються при старті сервера.** Руками: `cd server && pnpm db:migrate`.
@@ -42,4 +43,6 @@ MCP-клієнт →(stdio)→ `mcp` →(REST)→ `server` (`mcp` не імпо�
 - [README.md](README.md) — архітектура, quick start, roadmap · [TESTING.md](TESTING.md) — стратегія тестів
 - [docs/](docs/README.md) · [specs/](specs/README.md) · [INSIGHTS.md](INSIGHTS.md)
 - Пакети: [server](server/CLAUDE.md) · [client](client/CLAUDE.md) · [reviewer-core](reviewer-core/CLAUDE.md) · [e2e](e2e/CLAUDE.md) · [mcp](mcp/CLAUDE.md)
+- **Нова фіча:** агенти `spec-creator`, потім `implementation-planner` — кожного власник запускає окремо (їхні питання ставити
+  йому), далі в новому чаті `/implement <plan.md>`. Карта агентів: [.claude/agents/README.md](.claude/agents/README.md) (великий; для роботи за планом не потрібен).
 - Skills для AI: `.claude/skills/` (каталог у `.claude/skills/README.md`)
