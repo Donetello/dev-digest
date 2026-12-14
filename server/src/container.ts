@@ -26,6 +26,7 @@ import { AnthropicProvider } from './adapters/llm/anthropic.js';
 import { OpenAIEmbedder } from './adapters/embedder/openai.js';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
 import { estimateCost } from './adapters/llm/pricing.js';
+import { singleDispatch } from './adapters/llm/single-dispatch.js';
 import { PriceBook } from './platform/price-book.js';
 import { ConfigError } from './platform/errors.js';
 import { AgentsRepository } from './modules/agents/repository.js';
@@ -81,6 +82,9 @@ const NO_CLOSING_ISSUES: ClosingIssueReader = { closingIssueRefs: async () => []
  * Tests construct a container with `overrides` to inject mock adapters; the
  * Services depend on these interfaces, not the concrete classes.
  */
+/** Deadline of the one request of `llmOnce` (headers and body), ms. */
+const ONCE_DEADLINE_MS = 90_000;
+
 export interface ContainerOverrides {
   secrets?: SecretsProvider;
   auth?: AuthProvider;
@@ -90,6 +94,8 @@ export interface ContainerOverrides {
   embedder?: Embedder;
   /** Pre-built providers by id (skip key lookup). */
   llm?: Partial<Record<'openai' | 'anthropic' | 'openrouter', LLMProvider>>;
+  /** Transport of `llmOnce` (tests inject a fake); `llmOnce` ignores `llm`. */
+  llmFetch?: typeof fetch;
   /** repo-intel facade (T1.1+) — tests inject mock RepoIntel implementations. */
   repoIntel?: RepoIntel;
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
@@ -363,6 +369,38 @@ export class Container {
     const provider = await this.buildLlm(id);
     this.llmCache.set(id, provider);
     return provider;
+  }
+
+  /**
+   * A provider that can send exactly ONE request (AC-34): a new instance per
+   * call (a new key applies at once), every retry layer 0, a deadline of 90 s
+   * for the whole request, static cost table. `requests()` counts what was sent.
+   * Ignores `overrides.llm`. Throws `ConfigError` without a key.
+   */
+  async llmOnce(
+    id: 'openai' | 'anthropic' | 'openrouter',
+  ): Promise<{ provider: LLMProvider; requests(): number }> {
+    const secretName =
+      id === 'openai' ? 'OPENAI_API_KEY' : id === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENROUTER_API_KEY';
+    const key = await this.secrets.get(secretName);
+    if (!key) throw new ConfigError(`${secretName} is not configured`);
+    const once = singleDispatch(this.overrides.llmFetch ?? globalThis.fetch);
+    const timeoutMs = ONCE_DEADLINE_MS;
+    let provider: LLMProvider;
+    if (id === 'openai') {
+      provider = new OpenAIProvider(key, { fetch: once.fetch, timeoutMs, retry: { retries: 0 } });
+    } else if (id === 'anthropic') {
+      provider = new AnthropicProvider(key, { fetch: once.fetch, timeoutMs, retry: { retries: 0 } });
+    } else {
+      provider = new OpenRouterProvider(key, {
+        fetch: once.fetch,
+        timeoutMs,
+        deadlineMs: timeoutMs,
+        maxRetries: 0,
+        estimateCost,
+      });
+    }
+    return { provider, requests: once.requests };
   }
 
   /**

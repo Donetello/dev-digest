@@ -9,7 +9,9 @@ import {
   SmartDiff,
   SmartDiffRole,
   Conformance,
-  Onboarding,
+  OnboardingTour,
+  OnboardingTourState,
+  OnboardingTourStarted,
   EvalRun,
   MemoryItem,
   RunTrace,
@@ -131,18 +133,80 @@ describe('AI contracts parse fixtures', () => {
     expect(() => SmartDiffRole.parse('vendor')).toThrow();
   });
 
-  it('Conformance / Onboarding / EvalRun / MemoryItem', () => {
+  describe('OnboardingTour', () => {
+    const base = {
+      kind: 'full',
+      skeleton_reason: null,
+      basis: 'import_graph',
+      main_language: 'TypeScript',
+      commit: 'abc123',
+      generated_at: '2026-12-14T10:00:00.000Z',
+      files_indexed: 10,
+      files_total: 12,
+      tree_files: 20,
+      architecture: {
+        overview: 'Overview',
+        stack: ['TypeScript'],
+        nodes: [{ id: 'a', label: 'A', kind: 'area' }],
+        edges: [{ from: 'a', to: 'a' }],
+        linked_paths: ['src/a.ts'],
+      },
+      critical_paths: [{ path: 'src/a.ts', why: 'core' }],
+      reading_path: [{ path: 'README.md', why: 'start' }],
+      run_steps: [{ command: 'pnpm dev', comment: null }],
+      readme_path: 'README.md',
+      first_tasks: [{ title: 'Fix', path: 'src/a.ts', line: 3, complexity: 'low' }],
+    };
+
+    it('parses a full tour', () => {
+      expect(OnboardingTour.parse(base).kind).toBe('full');
+    });
+
+    it('parses a skeleton', () => {
+      const skeleton = {
+        ...base,
+        kind: 'skeleton',
+        skeleton_reason: 'no_index',
+        basis: 'none',
+        main_language: null,
+        architecture: { overview: null, stack: [], nodes: [], edges: [], linked_paths: [] },
+        first_tasks: [{ title: 'Add README.md', path: 'README.md', line: null, complexity: null }],
+      };
+      expect(OnboardingTour.parse(skeleton).skeleton_reason).toBe('no_index');
+    });
+
+    it('parses the state with tour: null and the started answer', () => {
+      const state = OnboardingTourState.parse({
+        repo_state: 'ready',
+        generating: false,
+        outdated: false,
+        last_failure: null,
+        last_generation: null,
+        tour: null,
+      });
+      expect(state.tour).toBeNull();
+      expect(OnboardingTourStarted.parse({ status: 'generating' }).status).toBe('generating');
+    });
+
+    it('refuses an unknown kind, basis or complexity', () => {
+      expect(() => OnboardingTour.parse({ ...base, kind: 'partial' })).toThrow();
+      expect(() => OnboardingTour.parse({ ...base, basis: 'guess' })).toThrow();
+      expect(() =>
+        OnboardingTour.parse({
+          ...base,
+          first_tasks: [{ title: 'Fix', path: 'a', line: null, complexity: 'high' }],
+        }),
+      ).toThrow();
+    });
+  });
+
+  it('Conformance / EvalRun / MemoryItem', () => {
     expect(() =>
       Conformance.parse({
         spec_id: 's1',
         spec_title: 'Spec',
         items: [{ requirement: 'r', status: 'implemented' }],
         completeness_pct: 80,
-      }),
-    ).not.toThrow();
-    expect(() =>
-      Onboarding.parse({
-        sections: [{ kind: 'architecture', title: 'T', body: 'b', links: [] }],
       }),
     ).not.toThrow();
     expect(() =>

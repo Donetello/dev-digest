@@ -150,10 +150,10 @@ Every commit message, written by the main session, carries the task numbers as `
 **Consumes:** `spec.md`, section Contracts (binding)
 **Produces** from `@devdigest/shared`, schema and type: `OnboardingReason` (the five of `skeleton_reason`), `OnboardingTour` (= `tour`), `OnboardingGeneration` (= `last_generation`), `OnboardingFailure` (= `last_failure`), `OnboardingTourState` (the GET answer), `OnboardingTourStarted` (the 202 answer)
 
-- [ ] Tests, instead of the `Onboarding` case: a full tour, a skeleton and `tour: null` parse; an unknown `kind`, `basis` or complexity is refused.
-- [ ] Write it; times are ISO strings. The two `knowledge.ts` differ already: delete the same schemas, sync nothing else.
-- [ ] `node scripts/check-shared-sync.mjs --update-baseline`: its diff changes only the hashes of `contracts/knowledge.ts`.
-- [ ] Run `node scripts/check-shared-sync.mjs` in the root, `pnpm exec vitest run test/contracts.test.ts` in `server`, `pnpm typecheck` in both -> in sync, pass
+- [x] Tests, instead of the `Onboarding` case: a full tour, a skeleton and `tour: null` parse; an unknown `kind`, `basis` or complexity is refused.
+- [x] Write it; times are ISO strings. The two `knowledge.ts` differ already: delete the same schemas, sync nothing else.
+- [x] `node scripts/check-shared-sync.mjs --update-baseline`: its diff changes only the hashes of `contracts/knowledge.ts`.
+- [x] Run `node scripts/check-shared-sync.mjs` in the root, `pnpm exec vitest run test/contracts.test.ts` in `server`, `pnpm typecheck` in both -> in sync, pass
 
 ### Task 2: A provider that sends one request
 **Module:** `reviewer-core/` + `server/` · **Skills:** `onion-architecture`, `security` · **Covers:** AC-34, AC-41, AC-44
@@ -176,11 +176,11 @@ llmOnce(id: 'openai' | 'anthropic' | 'openrouter'): Promise<{ provider: LLMProvi
 // ContainerOverrides: + llmFetch?: typeof fetch, read by llmOnce only
 ```
 
-- [ ] Tests, each of the three providers through `container.llmOnce(id)` and `maxRetries: 0` in the request: 429, 500, a 307 to another address, a lost connection, an answer text without any JSON, a wrong shape -> `requests()` is 1 and the fake saw one call (none to `/models`); the last two carry the reported usage; a valid object inside a code fence or prose is accepted (A-24); before the call `requests()` is 0. OpenRouter: headers, then a body that never ends -> an error named `TimeoutError` at the deadline, signal aborted; no `choices` -> marked only when the body has `usage` (A-7). Without the new options it repeats as before.
-- [ ] After the last failed parse each provider marks the error it throws today; class and message stay.
-- [ ] `deadlineMs`: own timer and `AbortController`; the SDK's timeout and abort errors become `TimeoutError` by name too. Needed because the SDK timeout covers only the headers. `req.timeoutMs` stays ignored here: intent and conventions pass it.
-- [ ] `llmOnce`: a new instance per call (a new key applies at once) with `singleDispatch(overrides.llmFetch ?? globalThis.fetch)`, 90,000 ms, all retries 0, static `estimateCost` instead of `priceBook` (A-12). It ignores `overrides.llm`: tests use `llmFetch`.
-- [ ] Run `npm test`, `npm run typecheck` in `reviewer-core`; `pnpm exec vitest run test/llm-one-request.test.ts test/external-calls.test.ts`, `pnpm typecheck` in `server` -> pass
+- [x] Tests, each of the three providers through `container.llmOnce(id)` and `maxRetries: 0` in the request: 429, 500, a 307 to another address, a lost connection, an answer text without any JSON, a wrong shape -> `requests()` is 1 and the fake saw one call (none to `/models`); the last two carry the reported usage; a valid object inside a code fence or prose is accepted (A-24); before the call `requests()` is 0. OpenRouter: headers, then a body that never ends -> an error named `TimeoutError` at the deadline, signal aborted; no `choices` -> marked only when the body has `usage` (A-7). Without the new options it repeats as before.
+- [x] After the last failed parse each provider marks the error it throws today; class and message stay.
+- [x] `deadlineMs`: own timer and `AbortController`; the SDK's timeout and abort errors become `TimeoutError` by name too. Needed because the SDK timeout covers only the headers. `req.timeoutMs` stays ignored here: intent and conventions pass it.
+- [x] `llmOnce`: a new instance per call (a new key applies at once) with `singleDispatch(overrides.llmFetch ?? globalThis.fetch)`, 90,000 ms, all retries 0, static `estimateCost` instead of `priceBook` (A-12). It ignores `overrides.llm`: tests use `llmFetch`.
+- [x] Run `npm test`, `npm run typecheck` in `reviewer-core`; `pnpm exec vitest run test/llm-one-request.test.ts test/external-calls.test.ts`, `pnpm typecheck` in `server` -> pass
 
 ### Task 3: Snapshot of a commit, compose file, clone repair
 **Module:** `server/` · **Skills:** `onion-architecture`, `security` · **Covers:** AC-18, AC-24, AC-26, AC-27, NFR-3, NFR-8

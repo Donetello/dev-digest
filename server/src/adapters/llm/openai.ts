@@ -8,7 +8,7 @@ import type {
   StructuredResult,
 } from '@devdigest/shared';
 import { llmCall, type LlmCallPolicy, type LlmProviderOptions } from './call.js';
-import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
+import { toJsonSchema, parseWithRepair, markUnusableAnswer } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
 
@@ -154,9 +154,12 @@ export class OpenAIProvider implements LLMProvider {
       messages.push({ role: 'user', content: parsed.repromptMessage });
     }
 
-    throw new ExternalServiceError('OpenAI structured output failed schema validation', {
-      raw: lastRaw,
-    });
+    throw markUnusableAnswer(
+      new ExternalServiceError('OpenAI structured output failed schema validation', {
+        raw: lastRaw,
+      }),
+      { tokensIn, tokensOut, costUsd: estimateCost(req.model, tokensIn, tokensOut) },
+    );
   }
 
   async embed(texts: string[]): Promise<number[][]> {

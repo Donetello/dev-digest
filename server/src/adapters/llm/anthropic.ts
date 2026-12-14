@@ -9,7 +9,7 @@ import type {
   ChatMessage,
 } from '@devdigest/shared';
 import { llmCall, type LlmCallPolicy, type LlmProviderOptions } from './call.js';
-import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
+import { toJsonSchema, parseWithRepair, markUnusableAnswer } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
 
@@ -171,9 +171,12 @@ export class AnthropicProvider implements LLMProvider {
       });
     }
 
-    throw new ExternalServiceError('Anthropic structured output failed schema validation', {
-      raw: lastRaw,
-    });
+    throw markUnusableAnswer(
+      new ExternalServiceError('Anthropic structured output failed schema validation', {
+        raw: lastRaw,
+      }),
+      { tokensIn, tokensOut, costUsd: estimateCost(req.model, tokensIn, tokensOut) },
+    );
   }
 
   async embed(): Promise<number[][]> {
