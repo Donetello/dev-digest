@@ -114,7 +114,8 @@ export const s = {
     gap: 6,
     padding: "2px 8px",
     borderRadius: 999,
-    background: "var(--bg-hover)",
+    // the amber dot needs 3:1 in the light theme (NFR-5): 2.85 on --bg-hover, 3.05 here
+    background: "var(--bg-surface)",
     color: "var(--text-primary)",
     fontSize: 12,
   } satisfies CSSProperties,
