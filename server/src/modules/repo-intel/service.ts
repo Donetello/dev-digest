@@ -56,6 +56,13 @@ import { runFullIndex,type IndexPayload } from './pipeline/full.js';
 import { runIncremental } from './pipeline/incremental.js';
 
 /**
+ * Time limit of the repo-intel jobs, instead of the JobRunner's shared 120s: a
+ * full index of MAX_INDEXED_FILES files takes 80-120s on a developer machine.
+ * That file cap bounds the work, so this only has to catch a hung run.
+ */
+const INDEX_JOB_TIMEOUT_MS = 10 * 60_000;
+
+/**
  * GLOBALS allowlist — common JS/TS builtins + runtime that appear as bare
  * invocations and are NOT phantoms. Tune for PRECISION (false-positive cost
  * > false-negative cost). Anything we miss here can be added
@@ -176,17 +183,21 @@ export class RepoIntelService implements RepoIntel {
    *
    * Each handler passes the job's abort signal on: when the attempt times out
    * the indexer stops at the next file / phase boundary and writes nothing more.
+   *
+   * All three get the long limit: refresh and resync turn into a full index when
+   * the indexer version moved, the diff base is gone or the diff is large.
    */
   registerIndexJobHandlers(): void {
+    const limits = { timeoutMs: INDEX_JOB_TIMEOUT_MS };
     this.container.jobs.register(INDEX_JOB_KIND, async (payload, ctx) => {
       await this.indexRepo((payload as IndexPayload).repoId, ctx.signal);
-    });
+    }, limits);
     this.container.jobs.register(REFRESH_JOB_KIND, async (payload, ctx) => {
       await this.refreshIndex((payload as IndexPayload).repoId, ctx.signal);
-    });
+    }, limits);
     this.container.jobs.register(RESYNC_JOB_KIND, async (payload, ctx) => {
       await this.resyncRepo((payload as IndexPayload).repoId, ctx.signal);
-    });
+    }, limits);
   }
 
   /**

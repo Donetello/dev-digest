@@ -10,10 +10,10 @@
  *      → repo-map render → file_facts
  *   5. upsert `repo_index_state` (status='full' on a clean pass)
  *
- * Soft budget self-watch: JobRunner wraps the handler in
- * `withTimeout(120s)` and rejects → `failed`+retry on hit.
- * The handler can't catch its own outer timeout, so we self-monitor
- * `INDEX_SOFT_BUDGET_MS ≈ 110s` and finish 'partial' BEFORE the hard cap.
+ * Time limits: the hard one is the job's (INDEX_JOB_TIMEOUT_MS in service.ts);
+ * on a hit the job is `failed`, without a retry. `INDEX_SOFT_BUDGET_MS` is only
+ * compared while files are being queued, which takes milliseconds, so it does
+ * not limit the parsing itself.
  *
  * Option B: rank = PageRank only, hotness=0 (clone is shallow). The T3
  * block is skipped when the soft budget trips, leaving status 'partial'.

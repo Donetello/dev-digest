@@ -39,7 +39,10 @@ export const INDEXER_VERSION = 3;
 export const MAX_INDEXED_FILES = 5000;
 export const MAX_FILE_SIZE = 400 * 1024; // 400 KB
 export const MAX_PARSE_MS_PER_FILE = 2000;
-/** Soft self-watch budget (< JobRunner hard 120s) → finish as `partial`. */
+/**
+ * Soft budget, compared only while files are queued, so it does not limit the
+ * parsing (see pipeline/full.ts). The hard limit is the job's, in service.ts.
+ */
 export const INDEX_SOFT_BUDGET_MS = 110_000;
 
 // --- [T3] Graph / hotness / repo-map ---------------------------------------

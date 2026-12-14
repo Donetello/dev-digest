@@ -401,6 +401,10 @@ export class RepoIntelRepository {
    * decl-file can't leave a stale resolution behind; full index inserts rows
    * with NULL decl_file already, so reset is unnecessary there.
    *
+   * The candidates are grouped ONCE, never joined to themselves: this runs right
+   * after the bulk insert, when the tables have no statistics yet, and a
+   * self-join then gets a plan quadratic in the candidates (18-29s on strapi).
+   *
    * Quoted `"references"` — it's a SQL reserved word. The query is fully
    * parameterised on repoId (no injection surface).
    */
@@ -411,23 +415,20 @@ export class RepoIntelRepository {
       );
     }
     await this.db.execute(sql`
-      WITH cand AS (
-        SELECT r.id AS ref_id, e.to_file AS decl
+      WITH resolved AS (
+        SELECT r.id AS ref_id, min(e.to_file) AS decl
         FROM "references" r
         JOIN file_edges e ON e.repo_id = r.repo_id AND e.from_file = r.from_path
         JOIN symbols s ON s.repo_id = r.repo_id AND s.path = e.to_file
                       AND s.name = r.to_symbol AND s.exported = true
         WHERE r.repo_id = ${repoId}
-        GROUP BY r.id, e.to_file
-      ),
-      uniq AS (
-        SELECT ref_id FROM cand GROUP BY ref_id HAVING count(*) = 1
+        GROUP BY r.id
+        HAVING count(DISTINCT e.to_file) = 1
       )
       UPDATE "references" r
-      SET decl_file = c.decl
-      FROM cand c
-      JOIN uniq u ON u.ref_id = c.ref_id
-      WHERE r.id = c.ref_id
+      SET decl_file = resolved.decl
+      FROM resolved
+      WHERE r.id = resolved.ref_id
     `);
   }
 
