@@ -10,6 +10,7 @@ import type {
 } from '@devdigest/shared';
 import { normalizeRepoPath } from '@devdigest/reviewer-core';
 import { parseUnifiedDiff } from '../../platform/diff-parser.js';
+import { headCommitOf } from './run-git.js';
 import type {
   AbortableCloneOptions,
   AbortableGitClient,
@@ -133,6 +134,8 @@ function isPlainSegment(s: string): boolean {
  */
 export class SimpleGitClient implements AbortableGitClient, GitRefReader, DefaultBranchReader {
   private readonly root: string;
+  /** The last `clone()` of each folder; the next one waits for it. */
+  private readonly cloneQueue = new Map<string, Promise<void>>();
 
   constructor(
     cloneDir: string,
@@ -204,20 +207,46 @@ export class SimpleGitClient implements AbortableGitClient, GitRefReader, Defaul
     }
   }
 
+  /**
+   * Calls for the same folder run one after another: a second refresh must never delete a checkout
+   * that the first one is still writing. The abort signal is checked again once the turn comes.
+   */
   async clone(repo: RepoRef, url: string, opts?: AbortableCloneOptions): Promise<{ path: string }> {
+    const dest = this.clonePathFor(repo);
+    opts?.signal?.throwIfAborted();
+    const previous = this.cloneQueue.get(dest) ?? Promise.resolve();
+    const turn = previous.then(() => this.cloneNow(repo, url, opts));
+    const tail = turn.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.cloneQueue.set(dest, tail);
+    void tail.then(() => {
+      if (this.cloneQueue.get(dest) === tail) this.cloneQueue.delete(dest);
+    });
+    return turn;
+  }
+
+  /** A clone is complete only with a commit at HEAD and `.git/index`, which git writes last. */
+  private async isCompleteClone(dest: string): Promise<boolean> {
+    if (!(await this.exists(join(dest, '.git', 'index')))) return false;
+    return (await headCommitOf(join(dest, '.git'))) !== null;
+  }
+
+  private async cloneNow(repo: RepoRef, url: string, opts?: AbortableCloneOptions): Promise<{ path: string }> {
     const dest = this.clonePathFor(repo);
     const signal = opts?.signal;
     // Already cancelled (job timed out while queued behind I/O): do nothing.
     signal?.throwIfAborted();
     await mkdir(join(this.root, repo.owner), { recursive: true });
-    if (await this.exists(join(dest, '.git'))) {
+    if (await this.isCompleteClone(dest)) {
       // already cloned → fetch latest
       await this.scrubRemote(dest, repo);
       await (await this.netGit(dest, signal)).fetch();
       return { path: dest };
     }
-    // A prior clone may have timed out mid-write, leaving a partial dir without
-    // a .git — git clone refuses a non-empty dest, so clear it first.
+    // A prior clone may have timed out mid-write, leaving a partial dir (no .git, no commit at
+    // HEAD or no index) — git clone refuses a non-empty dest, so clear it first.
     if (await this.exists(dest)) await rm(dest, { recursive: true, force: true });
     // `core.symlinks=false`: a symlink committed to the (untrusted) repo is
     // checked out as a small text file holding its target, not a live link

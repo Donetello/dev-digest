@@ -17,7 +17,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
-import type { DegradedReason, FileRankRow, IndexState, IndexStatus } from './types.js';
+import type { DegradedReason, FileRankRow, IndexGraph, IndexState, IndexStatus } from './types.js';
 
 /** Chunk size for batched inserts — same value blast already uses. */
 const INSERT_CHUNK_SIZE = 500;
@@ -463,6 +463,42 @@ export class RepoIntelRepository {
       .where(eq(t.fileRank.repoId, repoId))
       .orderBy(desc(t.fileRank.rank))
       .limit(limit);
+  }
+
+  /**
+   * PageRank, import links, endpoint counts and files with a function or a class, all in one read-only
+   * `repeatable read` transaction, so a resync that writes the tables one by one cannot tear the picture.
+   */
+  async readIndexGraph(repoId: string): Promise<IndexGraph> {
+    return this.db.transaction(
+      async (tx) => {
+        const ranks = await tx
+          .select({ path: t.fileRank.filePath, pagerank: t.fileRank.pagerank })
+          .from(t.fileRank)
+          .where(eq(t.fileRank.repoId, repoId));
+        const edges = await tx
+          .select({ from: t.fileEdges.fromFile, to: t.fileEdges.toFile })
+          .from(t.fileEdges)
+          .where(eq(t.fileEdges.repoId, repoId));
+        const facts = await tx
+          .select({ path: t.fileFacts.filePath, endpoints: t.fileFacts.endpoints })
+          .from(t.fileFacts)
+          .where(eq(t.fileFacts.repoId, repoId));
+        const declaring = await tx
+          .selectDistinct({ path: t.symbols.path })
+          .from(t.symbols)
+          .where(and(eq(t.symbols.repoId, repoId), inArray(t.symbols.kind, ['function', 'class'])));
+        return {
+          ranks,
+          edges,
+          routes: facts
+            .map((f) => ({ path: f.path, count: Array.isArray(f.endpoints) ? f.endpoints.length : 0 }))
+            .filter((r) => r.count > 0),
+          declaring: declaring.map((d) => d.path),
+        };
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
   }
 
   /** Repo-map candidates: symbols with a signature, joined to rank, ordered. */

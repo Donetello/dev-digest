@@ -145,6 +145,25 @@ export interface CommittedFileReader {
   ): Promise<{ commit: string; files: CommittedFile[] } | null>;
 }
 
+/** One regular file of a commit (modes 100644 and 100755). `path` always uses `/`. */
+export interface SnapshotFile {
+  path: string;
+  size: number;
+  oid: string;
+}
+
+/** Reads the tree, the files and the history of ONE commit of a clone - never the working tree. */
+export interface RepoSnapshotReader {
+  /** The commit at HEAD, or null: no `.git` or no commit at HEAD. Never throws. */
+  headCommit(clonePath: string): Promise<string | null>;
+  /** Regular files of `commit` (modes 100644, 100755 only; symlinks and submodules are absent). */
+  listFiles(clonePath: string, commit: string): Promise<SnapshotFile[]>;
+  /** Text of the files that are at most `maxBytes` long and not binary; any other file is absent from the map. */
+  readFiles(clonePath: string, files: SnapshotFile[], maxBytes: number): Promise<Map<string, string>>;
+  /** Number of commits that changed each path (no merge commits, no commit that is listed in `.git/shallow`). */
+  touchCounts(clonePath: string, commit: string): Promise<Map<string, number>>;
+}
+
 /** The repository's default branch as GitHub reports it (the remote's HEAD). */
 export interface DefaultBranchReader {
   /** Branch name, or null when it could not be told (unreachable, no clone, odd name). */

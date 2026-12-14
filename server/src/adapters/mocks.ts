@@ -38,6 +38,8 @@ import type {
   CommittedFile,
   CommittedFileReader,
   GitRefReader,
+  RepoSnapshotReader,
+  SnapshotFile,
 } from '../platform/ports.js';
 
 /**
@@ -352,6 +354,50 @@ export class MockCommittedFileReader implements CommittedFileReader {
       else files.push({ path, state: 'ok', content: value });
     }
     return { commit: this.commit, files };
+  }
+}
+
+/**
+ * In-memory `RepoSnapshotReader`. `files` maps a path to its text; `touches` maps a path to the number of
+ * commits that changed it. `cloned = false` answers `null` for the commit (no clone); `failWith` makes
+ * the listing and the counting reject. Applies `maxBytes` like the real one.
+ */
+export class MockRepoSnapshotReader implements RepoSnapshotReader {
+  public calls: string[] = [];
+  public cloned = true;
+  public failWith: Error | undefined;
+
+  constructor(
+    public files: Record<string, string> = {},
+    public touches: Record<string, number> = {},
+    public commit = 'c0ffee0123456789c0ffee0123456789c0ffee01',
+  ) {}
+
+  async headCommit(): Promise<string | null> {
+    this.calls.push('headCommit');
+    return this.cloned ? this.commit : null;
+  }
+
+  async listFiles(): Promise<SnapshotFile[]> {
+    this.calls.push('listFiles');
+    if (this.failWith) throw this.failWith;
+    return Object.entries(this.files).map(([path, text]) => ({ path, size: Buffer.byteLength(text), oid: path }));
+  }
+
+  async readFiles(_clonePath: string, files: SnapshotFile[], maxBytes: number): Promise<Map<string, string>> {
+    this.calls.push('readFiles');
+    const result = new Map<string, string>();
+    for (const f of files) {
+      const text = this.files[f.path];
+      if (text !== undefined && Buffer.byteLength(text) <= maxBytes) result.set(f.path, text);
+    }
+    return result;
+  }
+
+  async touchCounts(): Promise<Map<string, number>> {
+    this.calls.push('touchCounts');
+    if (this.failWith) throw this.failWith;
+    return new Map(Object.entries(this.touches));
   }
 }
 

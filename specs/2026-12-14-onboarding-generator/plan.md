@@ -204,12 +204,12 @@ function parseComposeServices(text: string): ComposeService[]; // file order; []
 ```
 Class `GitRepoSnapshotReader`; container getter and override `repoSnapshots` (nothing found when only `overrides.git` is given, like `NO_COMMITTED_FILES`); `MockRepoSnapshotReader`.
 
-- [ ] Tests, snapshot: a Cyrillic name and a name with a space; symlink and submodule absent; an edited working tree changes nothing; 262,144 bytes read, 262,145 not; a merge commit not counted; a commit message that looks like a path counts nothing; `src/api/a.ts` changed in 3 commits -> 3; depth 1 -> no counts; depth 2 -> only the newest commit.
-- [ ] Snapshot: always `--git-dir=<clonePath>/.git`, no network command; one `cat-file --batch` per read. Counts: one `git log --no-merges --no-renames --name-only -z --format=//%H`: split at NUL; an item `//<commit id>` opens a commit (no path starts with `/`), the first path after it has one leading line break to drop.
-- [ ] Tests, clone, local upstream: `.git` without a commit at HEAD, and `.git` without `.git/index` (killed during checkout) -> cloned anew; a healthy clone with an extra file -> the file and HEAD stay; two overlapping `clone()` calls of one repository -> both resolve, the clone is complete.
-- [ ] `clone()` takes "already cloned" only with a commit at HEAD and `.git/index`, which git writes last; otherwise it removes the folder as it does for a partial one. Calls for the same folder run one after another (a promise chain per folder in the adapter), and the abort signal is checked again after the wait: otherwise a second refresh deletes a checkout in progress.
-- [ ] Compose tests: `depends_on` as list and map, `<<` anchors (`merge: true`), `build` with `image`, no `services`, broken YAML, an alias bomb.
-- [ ] Run `pnpm exec vitest run test/git-snapshot.test.ts test/git-clone-recovery.test.ts test/compose-file.test.ts test/committed-files.test.ts` in `server` -> pass
+- [x] Tests, snapshot: a Cyrillic name and a name with a space; symlink and submodule absent; an edited working tree changes nothing; 262,144 bytes read, 262,145 not; a merge commit not counted; a commit message that looks like a path counts nothing; `src/api/a.ts` changed in 3 commits -> 3; depth 1 -> no counts; depth 2 -> only the newest commit.
+- [x] Snapshot: always `--git-dir=<clonePath>/.git`, no network command; one `cat-file --batch` per read. Counts: one `git log --no-merges --no-renames --name-only -z --format=//%H`: split at NUL; an item `//<commit id>` opens a commit (no path starts with `/`), the first path after it has one leading line break to drop.
+- [x] Tests, clone, local upstream: `.git` without a commit at HEAD, and `.git` without `.git/index` (killed during checkout) -> cloned anew; a healthy clone with an extra file -> the file and HEAD stay; two overlapping `clone()` calls of one repository -> both resolve, the clone is complete.
+- [x] `clone()` takes "already cloned" only with a commit at HEAD and `.git/index`, which git writes last; otherwise it removes the folder as it does for a partial one. Calls for the same folder run one after another (a promise chain per folder in the adapter), and the abort signal is checked again after the wait: otherwise a second refresh deletes a checkout in progress.
+- [x] Compose tests: `depends_on` as list and map, `<<` anchors (`merge: true`), `build` with `image`, no `services`, broken YAML, an alias bomb.
+- [x] Run `pnpm exec vitest run test/git-snapshot.test.ts test/git-clone-recovery.test.ts test/compose-file.test.ts test/committed-files.test.ts` in `server` -> pass
 
 ### Task 4: Facts of the whole tree
 **Module:** `server/` · **Skills:** `onion-architecture`, `security` · **Covers:** AC-19, AC-21, AC-26, AC-27, AC-28
@@ -222,9 +222,9 @@ Class `GitRepoSnapshotReader`; container getter and override `repoSnapshots` (no
 - `tree.ts`: `inTree(path)`, `isSupporting(path)`, `languageOf(path)`, `mainLanguage(paths): string | null`, `JS_TS`, `coverage(paths, rankedPaths): { indexed, total }`, `byPath` (code-unit order, the same on every machine)
 - `commands.ts`: `rootFilesToRead(paths): string[]`, `parsePackageJson(text)` (never throws), `envNames(text)`, `manifestPath(paths, mainLanguage)`, `runSteps(input): { command, comment }[]`, `stackOf(input): string[]`; `input = { paths, mainLanguage, files: Map<path, text>, services }`
 
-- [ ] Tests: each row of the table in F-6; a main language without its manifest -> the first match; a language tie; shares of 9% and 10%; 7 variables; every service name refused -> no docker command; a service `-d`; a broken `package.json`.
-- [ ] `envNames` takes only the part before `=` (after an optional `export `); a value is never kept.
-- [ ] Run `pnpm exec vitest run test/onboarding-tour-facts.test.ts` in `server` -> pass
+- [x] Tests: each row of the table in F-6; a main language without its manifest -> the first match; a language tie; shares of 9% and 10%; 7 variables; every service name refused -> no docker command; a service `-d`; a broken `package.json`.
+- [x] `envNames` takes only the part before `=` (after an optional `export `); a value is never kept.
+- [x] Run `pnpm exec vitest run test/onboarding-tour-facts.test.ts` in `server` -> pass
 
 ### Task 5: Chosen facts: paths, diagram, tasks
 **Module:** `server/` · **Skills:** `onion-architecture` · **Covers:** AC-20, AC-22, AC-23, AC-24, AC-29, AC-30
@@ -255,11 +255,11 @@ function filesToSearch(input: Omit<FactsInput, 'texts'>): string[]; // the 200 f
 function buildFacts(input: FactsInput): TourFacts;
 ```
 
-- [ ] Tests: EC-17, EC-18, EC-19, EC-26; `node src/server.js` in a script, `bin` as an object, `main: "lib/app"`; a file imported only by a test is an entry point; routes of a test file ignored; two untested files and no TODO; one box; 17 pairs of areas -> 16 arrows; an arrow to a hidden fifth service is left out.
-- [ ] Tests, TODO: `const x = 1; // TODO` and "todo" are no signal; `// TODO` inside a template literal and `# TODO` inside a Python docstring give no task; a TODO inside a block comment does, with its real line number.
-- [ ] Comment search: one pass over the lines that carries only the states that span lines (block comment, template literal, triple quotes); a quoted string ends at the end of its line.
-- [ ] First drop ranks, edges, routes and declarations of files that are not in `paths`. The hotness maximum is taken over the tree. Import count = different importing files. Basis `none` or `file_names`: the simple rule everywhere, the graph is ignored.
-- [ ] Run `pnpm exec vitest run test/onboarding-tour-choice.test.ts test/onboarding-tour-facts.test.ts` in `server` -> pass
+- [x] Tests: EC-17, EC-18, EC-19, EC-26; `node src/server.js` in a script, `bin` as an object, `main: "lib/app"`; a file imported only by a test is an entry point; routes of a test file ignored; two untested files and no TODO; one box; 17 pairs of areas -> 16 arrows; an arrow to a hidden fifth service is left out.
+- [x] Tests, TODO: `const x = 1; // TODO` and "todo" are no signal; `// TODO` inside a template literal and `# TODO` inside a Python docstring give no task; a TODO inside a block comment does, with its real line number.
+- [x] Comment search: one pass over the lines that carries only the states that span lines (block comment, template literal, triple quotes); a quoted string ends at the end of its line.
+- [x] First drop ranks, edges, routes and declarations of files that are not in `paths`. The hotness maximum is taken over the tree. Import count = different importing files. Basis `none` or `file_names`: the simple rule everywhere, the graph is ignored.
+- [x] Run `pnpm exec vitest run test/onboarding-tour-choice.test.ts test/onboarding-tour-facts.test.ts` in `server` -> pass
 
 ### Task 6: Index graph, stored record, repository
 **Module:** `server/` · **Skills:** `onion-architecture`, `drizzle-orm-patterns`, `zod` · **Covers:** AC-13, AC-15, AC-16, AC-25, AC-42, AC-45, AC-46
@@ -293,10 +293,10 @@ interface OnboardingTourDeps {
 }
 ```
 
-- [ ] Record tests: every pair of stored (nothing, skeleton, full) and ended (full, skeleton, `internal`); a stored skeleton survives `internal`; `last_failure` is null after a stored result.
-- [ ] Integration tests: two saves -> one row; a deleted repository -> `false`; another workspace -> `undefined`; jobs that are done, failed or of another repository do not count; stored JSON of another shape -> `null`; a text with the character U+0000 is saved without it (`jsonb` refuses it); `getIndexGraph` returns PageRank (not `rank`) and edges from importer to imported.
-- [ ] `getIndexGraph` reads all four lists in one read-only `repeatable read` transaction. `repo-intel/service.ts` is legacy: add the method only, with the switch check of its neighbours.
-- [ ] Run `pnpm exec vitest run test/onboarding-tour-record.test.ts test/onboarding-tour-repository.it.test.ts test/repo-intel-facade-degraded.test.ts --no-file-parallelism`, `pnpm typecheck` in `server`, `node .claude/skills/onion-architecture/scripts/check-layers.mjs` in the root -> pass, 0 new violations
+- [x] Record tests: every pair of stored (nothing, skeleton, full) and ended (full, skeleton, `internal`); a stored skeleton survives `internal`; `last_failure` is null after a stored result.
+- [x] Integration tests: two saves -> one row; a deleted repository -> `false`; another workspace -> `undefined`; jobs that are done, failed or of another repository do not count; stored JSON of another shape -> `null`; a text with the character U+0000 is saved without it (`jsonb` refuses it); `getIndexGraph` returns PageRank (not `rank`) and edges from importer to imported.
+- [x] `getIndexGraph` reads all four lists in one read-only `repeatable read` transaction. `repo-intel/service.ts` is legacy: add the method only, with the switch check of its neighbours.
+- [x] Run `pnpm exec vitest run test/onboarding-tour-record.test.ts test/onboarding-tour-repository.it.test.ts test/repo-intel-facade-degraded.test.ts --no-file-parallelism`, `pnpm typecheck` in `server`, `node .claude/skills/onion-architecture/scripts/check-layers.mjs` in the root -> pass, 0 new violations
 
 ### Task 7: Sidebar item and data hooks
 **Module:** `client/` · **Skills:** `frontend-ui-architecture`, `react-testing-library` · **Covers:** AC-1, AC-2, AC-11, AC-12

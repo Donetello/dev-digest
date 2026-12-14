@@ -123,3 +123,37 @@ describe('RepoIntel facade — degraded contract (flag on, but no data)', () => 
     await expect(svc.getCallerSignatures('r1', [])).resolves.toEqual([]);
   });
 });
+
+describe('RepoIntel facade — getIndexGraph (onboarding tour)', () => {
+  const EMPTY = { ranks: [], edges: [], routes: [], declaring: [] };
+
+  it('empty lists when repoIntelEnabled=false, without reading the database', async () => {
+    const svc = buildDegradedService({ flag: false });
+    let read = 0;
+    (svc as unknown as { repo: Record<string, unknown> }).repo = {
+      readIndexGraph: async () => {
+        read += 1;
+        return { ranks: [{ path: 'a.ts', pagerank: 1 }], edges: [], routes: [], declaring: [] };
+      },
+    };
+    await expect(svc.getIndexGraph('r1')).resolves.toEqual(EMPTY);
+    expect(read).toBe(0);
+  });
+
+  it('empty lists after a failed read (never throws)', async () => {
+    const svc = buildDegradedService({ flag: true });
+    (svc as unknown as { repo: Record<string, unknown> }).repo = {
+      readIndexGraph: async () => {
+        throw new Error('connection lost');
+      },
+    };
+    await expect(svc.getIndexGraph('r1')).resolves.toEqual(EMPTY);
+  });
+
+  it('returns what the read returns when the index is on', async () => {
+    const svc = buildDegradedService({ flag: true });
+    const graph = { ranks: [{ path: 'a.ts', pagerank: 0.5 }], edges: [{ from: 'b.ts', to: 'a.ts' }], routes: [{ path: 'a.ts', count: 2 }], declaring: ['a.ts'] };
+    (svc as unknown as { repo: Record<string, unknown> }).repo = { readIndexGraph: async () => graph };
+    await expect(svc.getIndexGraph('r1')).resolves.toEqual(graph);
+  });
+});

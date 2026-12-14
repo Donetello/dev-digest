@@ -47,6 +47,8 @@ import { RunResultRepository } from './modules/reviews/repository/run-result.rep
 import type { IntentRepo, RunResultRepo, SmartDiffRepo } from './modules/reviews/ports.js';
 import { BlastRepository } from './modules/blast/repository.js';
 import type { BlastRepo } from './modules/blast/ports.js';
+import { OnboardingTourRepository } from './modules/onboarding-tour/repository.js';
+import type { OnboardingTourRepo } from './modules/onboarding-tour/ports.js';
 import { ProjectContextRepository } from './modules/project-context/repository.js';
 import type { ProjectContextRepo, RunDocumentResolver } from './modules/project-context/ports.js';
 import { ProjectContextService } from './modules/project-context/service.js';
@@ -61,15 +63,24 @@ import type {
   DepGraph,
   FeatureModelSettings,
   GitRefReader,
+  RepoSnapshotReader,
   Tokenizer,
   UrlFetcher,
 } from './platform/ports.js';
 import { GitCommittedFileReader } from './adapters/git/committed-files.js';
+import { GitRepoSnapshotReader } from './adapters/git/snapshot.js';
 
 /** Used when a test injects a `GitClient` mock but no ref reader: no document is ever found, no disk is read. */
 const NO_REF_READER: GitRefReader = { readFileAtRef: async () => null };
 /** Used when a test injects a `GitClient` mock but no committed-file reader: there is no clone to read. */
 const NO_COMMITTED_FILES: CommittedFileReader = { readCommitted: async () => null };
+/** Used when a test injects a `GitClient` mock but no snapshot reader: there is no clone to read. */
+const NO_SNAPSHOTS: RepoSnapshotReader = {
+  headCommit: async () => null,
+  listFiles: async () => [],
+  readFiles: async () => new Map(),
+  touchCounts: async () => new Map(),
+};
 /** Used when a test injects a `GitClient` mock but no default-branch reader: GitHub's branch cannot be told. */
 const NO_DEFAULT_BRANCH: DefaultBranchReader = { remoteDefaultBranch: async () => null };
 /** Used when a test injects a `GitHubClient` mock but no closing-issue reader: GitHub reports none. */
@@ -113,6 +124,8 @@ export interface ContainerOverrides {
   gitRefReader?: GitRefReader;
   /** Reads committed files of a clone at HEAD (project context) — tests inject an in-memory reader. */
   committedFiles?: CommittedFileReader;
+  /** Reads one commit of a clone (onboarding tour) — tests inject an in-memory reader. */
+  repoSnapshots?: RepoSnapshotReader;
   /** The remote's default branch (sync) — tests inject a fixed answer. */
   defaultBranchReader?: DefaultBranchReader;
   /** GitHub's closing-issue links for a PR (intent layer) — tests inject a fixed answer. */
@@ -129,6 +142,8 @@ export interface ContainerOverrides {
   blast?: BlastRepo;
   /** Read-only PR lookup by number — tests inject an in-memory port. */
   pullLookup?: PullLookupRepo;
+  /** Onboarding-tour persistence (`onboarding`, `jobs`) — tests inject an in-memory port. */
+  onboardingTours?: OnboardingTourRepo;
   /** Project-context persistence (attached sets) — tests inject an in-memory port. */
   projectContextRepo?: ProjectContextRepo;
   /** Documents of a review run - tests inject a fixed answer. */
@@ -146,12 +161,14 @@ export class Container {
   private _git?: SimpleGitClient;
   private _github?: OctokitGitHubClient;
   private _committedFiles?: CommittedFileReader;
+  private _repoSnapshots?: RepoSnapshotReader;
   private _featureModels?: FeatureModelSettings;
   private _intents?: IntentRepo;
   private _smartDiff?: SmartDiffRepo;
   private _runResults?: RunResultRepo;
   private _blast?: BlastRepo;
   private _pullLookup?: PullLookupRepo;
+  private _onboardingTours?: OnboardingTourRepo;
   private _projectContextRepo?: ProjectContextRepo;
   private _projectContext?: ProjectContextService;
   private _codeIndex?: CodeIndex;
@@ -206,6 +223,13 @@ export class Container {
     return (this._committedFiles ??= new GitCommittedFileReader());
   }
 
+  /** One commit of a clone: tree, files, history (onboarding tour). */
+  get repoSnapshots(): RepoSnapshotReader {
+    if (this.overrides.repoSnapshots) return this.overrides.repoSnapshots;
+    if (this.overrides.git) return NO_SNAPSHOTS;
+    return (this._repoSnapshots ??= new GitRepoSnapshotReader());
+  }
+
   /** The real default branch of the remote, asked on a sync only. */
   get defaultBranchReader(): DefaultBranchReader {
     if (this.overrides.defaultBranchReader) return this.overrides.defaultBranchReader;
@@ -241,6 +265,12 @@ export class Container {
   get pullLookup(): PullLookupRepo {
     if (this.overrides.pullLookup) return this.overrides.pullLookup;
     return (this._pullLookup ??= new PullsRepository(this.db));
+  }
+
+  /** Stored tour and clone-job state of the onboarding tour. */
+  get onboardingTours(): OnboardingTourRepo {
+    if (this.overrides.onboardingTours) return this.overrides.onboardingTours;
+    return (this._onboardingTours ??= new OnboardingTourRepository(this.db));
   }
 
   /** Attached document sets of agents and skills (`*_context_documents`). */

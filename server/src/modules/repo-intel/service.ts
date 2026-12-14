@@ -36,6 +36,7 @@ import type {
   BlastResult,
   DegradedReason,
   FileRankRow,
+  IndexGraph,
   IndexResult,
   IndexState,
   RefRow,
@@ -643,6 +644,20 @@ export class RepoIntelService implements RepoIntel {
     }
 
     return out;
+  }
+
+  /**
+   * Ranks (PageRank), import links, routes and declaring files of the repo, read in one transaction.
+   * Degraded contract: empty lists with the index switched off, without an index, or after a failed read.
+   */
+  async getIndexGraph(repoId: string): Promise<IndexGraph> {
+    const empty: IndexGraph = { ranks: [], edges: [], routes: [], declaring: [] };
+    if (!this.container.config.repoIntelEnabled) return empty;
+    try {
+      return await this.repo.readIndexGraph(repoId);
+    } catch {
+      return empty;
+    }
   }
 
   /** Top-N files by rank, minus tests/configs/migrations — conventions sample. */

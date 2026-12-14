@@ -1,87 +1,9 @@
-import { spawn } from 'node:child_process';
-import { access } from 'node:fs/promises';
-import { constants } from 'node:fs';
 import { join } from 'node:path';
 import type { CommittedFile, CommittedFileReader } from '../../platform/ports.js';
-
-/** A git subprocess that has not finished by then is killed and the read rejects. */
-const GIT_TIMEOUT_MS = 30_000;
+import { FULL_COMMIT_ID, parseBatch, pathExists, runGit } from './run-git.js';
 
 /** `<mode> <type> <object> <size>\t<path>` of `ls-tree -l -z`; size is right-aligned, `-` for trees, `BAD` for a missing blob. */
 const LS_TREE_ENTRY = /^(\d{6}) (\w+) ([0-9a-f]{40,64}) +(\S+)\t([\s\S]+)$/;
-
-/** Only the environment git needs; nothing of the server's own (tokens, editors, pagers). */
-const GIT_ENV_KEYS = ['PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'LANG', 'LC_ALL', 'TMPDIR', 'TEMP', 'TMP'] as const;
-
-function gitEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
-  for (const key of GIT_ENV_KEYS) {
-    const v = process.env[key];
-    if (v !== undefined) env[key] = v;
-  }
-  return env;
-}
-
-/** Runs `git` (no shell, argument array), feeds `input` to stdin and returns stdout. */
-function runGit(args: string[], input?: string): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('git', args, { env: gitEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    const out: Buffer[] = [];
-    let settled = false;
-    const done = (fn: () => void) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      fn();
-    };
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      done(() => reject(new Error('git timed out')));
-    }, GIT_TIMEOUT_MS);
-    child.stdout.on('data', (c: Buffer) => out.push(c));
-    child.stderr.on('data', () => {});
-    child.on('error', (err) => done(() => reject(err)));
-    child.on('close', (code) =>
-      done(() => (code === 0 ? resolve(Buffer.concat(out)) : reject(new Error(`git exited with ${code}`)))),
-    );
-    child.stdin.on('error', () => {});
-    child.stdin.end(input ?? '');
-  });
-}
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path, constants.F_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Splits the output of `git cat-file --batch`: `<oid> <type> <size>\n<content>\n`, or `<oid> missing\n`. */
-function parseBatch(buf: Buffer, oids: string[]): Map<string, Buffer | null> {
-  const result = new Map<string, Buffer | null>();
-  let pos = 0;
-  for (const oid of oids) {
-    const nl = buf.indexOf(0x0a, pos);
-    if (nl < 0) break;
-    const header = buf.subarray(pos, nl).toString('latin1').split(' ');
-    pos = nl + 1;
-    if (header[1] === 'missing' || header[1] === undefined) {
-      result.set(oid, null);
-      continue;
-    }
-    const size = Number(header[2]);
-    if (header[1] !== 'blob' || !Number.isInteger(size) || pos + size > buf.length) {
-      result.set(oid, null);
-      if (Number.isInteger(size)) pos += size + 1;
-      continue;
-    }
-    result.set(oid, buf.subarray(pos, pos + size));
-    pos += size + 1;
-  }
-  return result;
-}
 
 /**
  * Reads the committed files of a clone from the git OBJECT database at HEAD —
@@ -95,7 +17,7 @@ export class GitCommittedFileReader implements CommittedFileReader {
     opts: { roots: readonly string[]; accept: (path: string) => boolean; maxBytes: number },
   ): Promise<{ commit: string; files: CommittedFile[] } | null> {
     const gitDir = join(clonePath, '.git');
-    if (!(await exists(gitDir))) return null;
+    if (!(await pathExists(gitDir))) return null;
     const base = [`--git-dir=${gitDir}`];
 
     let commit: string;
@@ -104,7 +26,7 @@ export class GitCommittedFileReader implements CommittedFileReader {
     } catch {
       return null;
     }
-    if (!/^[0-9a-f]{40,64}$/.test(commit)) return null;
+    if (!FULL_COMMIT_ID.test(commit)) return null;
 
     const listing = (
       await runGit([...base, 'ls-tree', '-r', '-l', '-z', '--full-tree', commit, '--', ...opts.roots])
