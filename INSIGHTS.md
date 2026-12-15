@@ -90,6 +90,8 @@
   Що робити: перед запуском рев'юерів дивитися `doNotTouchViolations` у виводі `route.mjs`; виняток вирішує власник. І ще: спершу коміт
   (і злиття `main`), потім рев'ю, бо `diffHash` рахує untracked-файли окремо і після коміту вердикт стає застарілим.
   Доказ: `route.mjs` (`protectedFindings`), `lib.mjs` (`computeDiffHash`), `shell/Sidebar.tsx:3`.
+  Update 2026-12-15 (пізніше): власник дозволив виняток: у `routing.json` окремий запис `sidebar-menu` лише для `nav.ts`, вище за
+  `vendored` (діє перший збіг), тож файл читають рев'юери. Зміна `Sidebar.tsx` і далі блокує (перевірено).
 
 ## Codebase Patterns
 
