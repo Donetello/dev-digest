@@ -1,8 +1,9 @@
-// PreToolUse hook for the subagents `test-writer`, `doc-writer`, `architecture-reviewer` and `plan-verifier`. Wired
+// PreToolUse hook for the subagents `test-writer`, `doc-writer`, `architecture-reviewer`, `plan-verifier` and
+// `pr-reviewer`. Wired
 // in the frontmatter of each .claude/agents/<name>.md (matcher "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell")
 // with the policy name as the second argument:  node .claude/hooks/agent-guard.mjs <policy>
 // One guard, one policy per agent (POLICIES below). Blocks (exit 2, reason on stderr) everything a policy does not allow:
-//   Write / Edit / MultiEdit : test-writer - test files only; doc-writer - Markdown under docs/ only; the two
+//   Write / Edit / MultiEdit : test-writer - test files only; doc-writer - Markdown under docs/ only; the three
 //                              reviewers - nothing at all (a second layer under their frontmatter).
 //   Bash                     : allowlist. A command passes only if its name is a known view-only command, read-only
 //                              git, a tool version, or one of the check / test commands the policy lists, and its
@@ -98,6 +99,13 @@ const POLICIES = {
       'Plan-verifier не змінює файли; у Bash - перегляд, node scripts/run-checks.mjs [--pkg a,b] [--base <ref>] ' +
       '[--it] [--fresh], тести, typecheck і lint пакета, check-layers / check-shared-sync, ' +
       'node --test <файл>.test.mjs, docker info.',
+  },
+  'pr-reviewer': {
+    write: null,
+    bash: new Set(['review-brief']),
+    may:
+      'Pr-reviewer не змінює файли; у Bash - лише перегляд (git diff/show/log, cat/head/tail/grep/rg, ls, find) і ' +
+      'node .claude/skills/pr-self-review/scripts/route.mjs --brief <skill> <n>; частину файлу читай через Read.',
   },
 };
 
@@ -370,6 +378,14 @@ function checkNode(args, shown) {
   if (args.length && repoPath(args[0]) === 'scripts/run-checks.mjs' && RUN_CHECKS_ARGS.test(args.slice(1).join(' '))) {
     if (can('run-checks')) return;
     deny(`«${shown}»: run-checks запускає тести, цьому агенту не дозволено.`);
+  }
+  // The batch of one self-review agent. Only this form: without --brief the script rewrites the plan of the review.
+  if (
+    args.length === 4 && repoPath(args[0]) === '.claude/skills/pr-self-review/scripts/route.mjs' &&
+    args[1] === '--brief' && /^[a-z0-9-]+$/.test(args[2]) && /^\d+$/.test(args[3])
+  ) {
+    if (can('review-brief')) return;
+    deny(`«${shown}»: список файлів саморев'ю цьому агенту не потрібен.`);
   }
   // exactly "node --test <file>", and only a test file: --test would run any other script as if it were a test
   if (args[0] === '--test' && args.length === 2 && /^[^-].*\.test\.(mjs|cjs|js)$/.test(args[1])) {

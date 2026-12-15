@@ -15,6 +15,7 @@
 | [implementer](implementer.md) | `sonnet` | Виконання готового плану задача за задачею, запуск наявних перевірок, звіт із доказами | Не проєктує і не пише план; не комітить і не відкриває PR; не робить рев'ю архітектури та безпеки |
 | [plan-verifier](plan-verifier.md) | `sonnet` | Перевірка готового коду проти плану (і spec) пункт за пунктом: кожен крок, файл, обмеження, команда перевірки й критерій отримує рядок із вердиктом із закритої шкали та власноруч зібраним доказом; зворотне трасування змін, яких немає в плані | Не змінює файли; не критикує дизайн, не радить і не виправляє; сам нічого не «вейвить» |
 | [architecture-reviewer](architecture-reviewer.md) | `sonnet` | Read-only рев'ю архітектури зміни: запускає перевірки меж проєкту (шари onion, межі імпортів ESLint, синхронність `vendor/shared`) і читає змінений код там, де інструменти сліпі; знахідка = правило, місце, доказ, походження, severity | Не має `Write`/`Edit`; не дає патчів, лише напрям; не оцінює стиль, продуктивність і безпеку |
+| [pr-reviewer](pr-reviewer.md) | `inherit` (модель сесії) | Одна партія `/pr-self-review`: змінені файли проти одного review-скіла; віддає JSON зі знахідками. Запускає лише скіл, по агенту на партію | Не змінює файли; не перевіряє критичні знахідки (це `general-purpose` на моделі сесії) і не виносить вердикт (це `verdict.mjs`) |
 | [test-writer](test-writer.md) | `sonnet` | Тести для наявного коду в стилі сусідніх: client (компоненти й unit), server (unit та integration), reviewer-core; запуск своїх тестів і звіт із доказами | Не чіпає прод-код, конфіги тестів і `package.json`; не бере очікувані значення з коду; не послаблює коректний тест, що падає; не пише e2e-сценарії |
 | [doc-writer](doc-writer.md) | `sonnet` | Документація для розробників про реалізовані фічі: explanation, reference і how-to сторінки з Mermaid-діаграмами, розкладені по `docs/` за фіксованою таблицею | Пише лише `*.md` у теках документації; не описує заплановане чи непідтверджене в коді; не править код, специфікації, `CLAUDE.md`, `INSIGHTS.md`, README пакетів |
 
@@ -27,6 +28,10 @@
 - `architecture-reviewer` — `sonnet` (до 2026-12-13 — `opus`; рішення власника заради вартості): половину чек-листа
   інструменти не бачать, тож хибних чи пропущених знахідок може стати більше. Страхують докази в кожній знахідці, перевірка
   її implementer'ом перед виправленням і `/pr-self-review` перед PR. Якщо рев'ю почне помічати дурниці — повернути `opus`.
+- `pr-reviewer` — `inherit`, тобто модель сесії (R1-P1 у [ledger.md](../../docs/retro/ledger.md)). Заміряно 2026-12-15 на
+  одній партії з 3 відомими знахідками: `sonnet` двічі не повідомив жодної, хоча ці рядки прочитав; Opus 5.5 дав 2. Вартість
+  знижує сам агент (старт ~10 тис. токенів замість ~70 тис. у `general-purpose`), а не дешевша модель. Тому й
+  `/pr-self-review` запускай у сесії на сильній моделі.
 - `test-writer` — `sonnet`: пише код за зразком сусідніх тестів і фіксованою процедурою, як implementer; викликається
   часто.
 - `doc-writer` — `sonnet`: пише лише підтверджені факти за таблицею розміщення; процедура обмежує простір рішень.
@@ -61,7 +66,7 @@
 ```
 
 - Агенти не викликають один одного: артефакти між ними передає основна сесія. Єдиний виняток — `spec-creator` сам запускає
-  `researcher` (кілька паралельно, по одному питанню на кожного); решті семи `Agent` заборонено. Звіт дослідника для нього —
+  `researcher` (кілька паралельно, по одному питанню на кожного); решті восьми `Agent` заборонено. Звіт дослідника для нього —
   наводка: місця в коді, на які спирається критерій, він відкриває сам. Якщо запустити `researcher` не вийшло, зовнішні
   питання приходять у його повідомленні рядком **Треба дослідити** — їх запускає основна сесія й повертає звіти.
 - Кожен стартує з порожнім контекстом і бачить лише своє завдання та `CLAUDE.md`. Тому план мусить містити все, що
@@ -163,16 +168,19 @@ Bash у чотирьох нових агентів — це allowlist у hook'у
 лише тип `researcher`: це теж тримає тільки текст, бо перелік типів у `Agent(…)` для субагента не діє (A1).
 `WebSearch`, `WebFetch`, `NotebookEdit`, `Skill` — ні: у веб ходить `researcher`.
 
+У `pr-reviewer` (теж окремо): `Read`, `Grep`, `Glob` — так; `Bash` — рядок «Перегляд» із таблиці вище і ще лише
+`node .claude/skills/pr-self-review/scripts/route.mjs --brief <skill> <n>`; усе інше — ні. Межі тримають frontmatter і hook.
+
 Чим це тримається:
 
-- **Frontmatter** (`tools`, `disallowedTools`) — перелік інструментів для всіх восьми агентів. У рецензентів
-  (`plan-verifier`, `architecture-reviewer`) `Write` та `Edit` немає взагалі.
+- **Frontmatter** (`tools`, `disallowedTools`) — перелік інструментів для всіх дев'яти агентів. У рецензентів
+  (`plan-verifier`, `architecture-reviewer`, `pr-reviewer`) `Write` та `Edit` немає взагалі.
 - **Hook** (PreToolUse, підключений у frontmatter агента) — два скрипти:
   - [`planner-write-guard.mjs`](../hooks/planner-write-guard.mjs) — лише `implementation-planner`: пропускає
     запис тільки у файл плану (специфікації блокує), а в Bash — лише команди перегляду і дві read-only перевірки
     (allowlist). Перевірка: `node --test .claude/hooks/planner-write-guard.test.mjs`.
   - [`agent-guard.mjs`](../hooks/agent-guard.mjs) — `test-writer`, `doc-writer`, `architecture-reviewer`,
-    `plan-verifier`. Один параметризований скрипт із таблицею політик `POLICIES`: ім'я політики приходить другим
+    `plan-verifier`, `pr-reviewer`. Один параметризований скрипт із таблицею політик `POLICIES`: ім'я політики приходить другим
     аргументом (`args` у frontmatter), а якщо його немає — з `agent_type` у вході hook'а. Політика задає дозволені
     шляхи запису (у рецензентів — жодного: це другий шар під frontmatter) і allowlist команд Bash із таблиці вище;
     `NotebookEdit` і `PowerShell` блокуються завжди. Невідома або відсутня політика — блок (fail closed, «guard
@@ -205,6 +213,7 @@ Skills агенти читають як файли через `Read` (`.claude/s
 | implementer | Шлях до плану і номери задач одного проходу, не більше п'яти (без номерів — перші п'ять невиконаних); якщо є лінії — ще хвиля і лінія. Режим виправлення: шлях до плану і перелік знахідок з ID замість номерів | Незакомічені зміни в робочому дереві; позначені `- [x]` кроки у файлі плану; фінальне повідомлення `Implementation Report` зі статусом `DONE` / `PARTIAL` / `BLOCKED`: задачі, змінені файли, перевірки з доказами, відхилення, незроблене, For reviewers, INSIGHTS candidates | `Cannot start` — нічого не змінює |
 | plan-verifier | Шлях до плану (обов'язково); шлях до spec (типово — `spec.md` поруч із планом, якщо є); стан коду (типово — незакомічені зміни проти `HEAD`, або діапазон чи base ref); за бажанням — звіт implementer'а чи test-writer'а, але лише як твердження | Лише фінальне повідомлення `Verification` з висновком `CONFORMS` / `DOES NOT CONFORM` / `INCOMPLETE`: база (план, spec, `HEAD`, діапазон), лічильники, матриця (ID, джерело, вимога дослівно, критерій успіху, метод I/A/D/T, доказ, вердикт `Met` / `Not met` / `Not verifiable` / `Waived`, розбіжність), Reverse trace (`Extra`), Spec items not in the plan, Broken verification steps, Open questions. Файлів не пише | `Cannot verify` — нічого не перевіряє |
 | architecture-reviewer | Межі зміни (типово — незакомічені зміни проти `HEAD`; або base ref, напр. `origin/main`; або перелік файлів); за бажанням — шлях до плану (його **For reviewers**) | Лише фінальне повідомлення `Architecture Review` з вердиктом `BLOCKING ISSUES` / `NO BLOCKING ISSUES`: запущені перевірки, Findings (Rule, Location, Evidence, Detected by, Origin, severity `critical` / `major` / `minor`, Why it matters, Direction), Pre-existing, Questions, Not checked (завжди). Файлів не пише | `Cannot review` — без рев'ю |
+| pr-reviewer | Бриф рев'юера з `pr-self-review/references/reviewer-brief.md` з номером партії, більше нічого | Лише JSON: `batch` і `findings` | Немає плану чи невідома партія — `route.mjs --brief` завершується помилкою, її й повертає |
 | test-writer | Що тестувати (файли, модуль або фіча в `client/src`, `server`, `reviewer-core`); джерело очікуваної поведінки (план, `spec.md`, критерії приймання, Zod-контракт у `vendor/shared`, задокументований API або поведінка, названа в завданні); за бажанням — види тестів | Нові або змінені тестові файли в робочому дереві (незакомічені); фінальне повідомлення `Test Report` зі статусом `DONE` / `PARTIAL` / `BLOCKED` і кількістю possible defects: Tests written (звідки кожне очікуване значення), Runs (з invert-check кожного нового файлу), Possible defects, Skills applied, Not done / not verified, INSIGHTS candidates | `Cannot start` — нічого не змінює (зокрема без джерела очікувань, для цілі поза трьома пакетами і для `e2e/specs/*.flow.json`) |
 | doc-writer | Фіча і хоча б одне з: шлях до плану, spec, звіт implementer'а, матриця plan-verifier'а, шляхи коду; за бажанням — аудиторія або сторінка, яку оновити | Нові або оновлені `*.md` у `docs/` чи `<pkg>/docs/` (і рядок в індексі `README.md` тієї теки); фінальне повідомлення `Docs Report` зі статусом `DONE` / `PARTIAL` / `BLOCKED`: Pages written, Statements and evidence (`path:line`), Not documented, Diagrams (усі — «not rendered»), Proposed edits outside my paths, INSIGHTS candidates | `Cannot document` — нічого не пише |
 
@@ -606,7 +615,7 @@ Doc-writer розкладає вміст за таблицею розміщен�
 - Змінюєш дозволи `implementation-planner` — онови і frontmatter, і `planner-write-guard.mjs`: це два незалежні шари.
 - Перейменовуєш агента — онови й ім'я, з яким hook порівнює `agent_type`: константу `AGENT` у `planner-write-guard.mjs`
   або ключ у `POLICIES` (`agent-guard.mjs`) і аргумент у frontmatter. Інакше guard мовчки пропускає все.
-- Змінюєш дозволи `test-writer`, `doc-writer`, `architecture-reviewer` чи `plan-verifier` — онови frontmatter агента,
+- Змінюєш дозволи `test-writer`, `doc-writer`, `architecture-reviewer`, `plan-verifier` чи `pr-reviewer` — онови frontmatter агента,
   його політику в `POLICIES` у [`agent-guard.mjs`](../hooks/agent-guard.mjs), кейси в
   [`agent-guard.test.mjs`](../hooks/agent-guard.test.mjs) і таблиці розділу «Дозволи»; потім
   `node --test .claude/hooks/agent-guard.test.mjs` із кореня репозиторію.

@@ -143,6 +143,7 @@ console.log(JSON.stringify({
   doNotTouchViolations: protectedFindings.map((f) => `${f.file}: ${f.evidence}`),
   doNotTouchNotes: protectedNotes,
   totalBatches: batches.length,
+  estimatedTokens: batches.length * routing.tokensPerBatch, // new input tokens of all reviewers, cache reads not counted
   askUserBeforeLaunch: batches.length > routing.confirmAboveBatches,
   uncoveredCodeFiles: uncovered,
   notReviewedNonCode: uncoveredOther,

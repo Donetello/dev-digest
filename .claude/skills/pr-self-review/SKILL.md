@@ -4,8 +4,8 @@ description: Use when the user wants their local changes reviewed before opening
 disable-model-invocation: true
 argument-hint: "[--base <ref>]"
 metadata:
-  version: "1.0.0"
-  updated: "2026-12-07"
+  version: "1.1.0"
+  updated: "2026-12-15"
 ---
 
 # PR Self Review
@@ -44,12 +44,14 @@ node .claude/skills/pr-self-review/scripts/route.mjs
 ```
 
 Prints the batches (`<skill>#<n>`), do-not-touch violations, uncovered code files and unmapped skills. If
-`askUserBeforeLaunch` is true, tell the user how many reviewer agents the run needs and wait for a go-ahead before
-step 3. If there are no batches, skip to step 5 with `"reviewed": []`.
+`askUserBeforeLaunch` is true, tell the user how many reviewer agents the run needs and `estimatedTokens`, and wait for a
+go-ahead before step 3. If there are no batches, skip to step 5 with `"reviewed": []`.
 
 ### 3. Review - one subagent per batch, in parallel
 
-Dispatch one general-purpose subagent per batch (all in one message, in waves of at most 8). Give each the brief from
+Dispatch one `pr-reviewer` subagent per batch (all in one message, in waves of at most 8). If that agent type is not
+available, stop and ask the user to restart the session; do not use another type. Do not pass a model: the agent takes
+the model of this session, and a cheaper one missed known findings. Give each the brief from
 [references/reviewer-brief.md](references/reviewer-brief.md) with its batch id filled in - nothing else; the agent
 pulls its own file list with `route.mjs --brief`. Reviewers get the path to the skill's `SKILL.md`, never a skill
 name to invoke.
@@ -60,8 +62,8 @@ finish: send the same brief again. Do not review a batch yourself to save time, 
 ### 4. Verify every critical
 
 A critical finding blocks the user's PR, so each one gets an independent second look before it counts. For the
-critical findings (group up to 5 per agent), dispatch fresh subagents with the verifier brief from
-[references/reviewer-brief.md](references/reviewer-brief.md). Set `verified: true` on confirmed findings and
+critical findings (group up to 5 per agent), dispatch fresh general-purpose subagents (model of this session) with the
+verifier brief from [references/reviewer-brief.md](references/reviewer-brief.md). Set `verified: true` on confirmed findings and
 `verified: false` on refuted ones. Severity rubric: [references/severity.md](references/severity.md).
 
 ### 5. Verdict
@@ -110,6 +112,9 @@ The hook only sees commands run by Claude; it cannot stop a PR opened in the bro
 another way to open the PR.
 
 ## Maintaining the mapping
+
+`tokensPerBatch` in `routing.json` is the measured average of one reviewer (55 batches on 2026-12-15, before
+`pr-reviewer` existed: 5.4M new tokens); correct it from a later digest.
 
 `routing.json` is the only place that says which skill reviews which paths. A new skill directory that is not listed
 there shows up as `unmappedSkills` in every run until it gets a rule or `"review": false`. `onion-architecture` is

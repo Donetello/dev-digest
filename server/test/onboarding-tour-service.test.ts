@@ -399,6 +399,32 @@ describe('start and state (AC-15 to AC-17, AC-43)', () => {
     expect((await none.service.state(WS, REPO)).outdated).toBe(false);
   });
 
+  it('a generation that ends while the state is read: never "not generating" without its tour', async () => {
+    let release: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    const h = harness({
+      complete: async () => {
+        await answered;
+        return { data: goodAnswer, tokensIn: 1, tokensOut: 1, costUsd: null };
+      },
+    });
+    await h.service.start(WS, REPO);
+    await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+    const read = h.repo.read;
+    h.repo.read = async (id) => {
+      h.repo.read = read; // only the read of the state: the generation reads the record too
+      const before = await read(id); // the row as it was, the answer of the database arrives after the end
+      release();
+      await vi.waitFor(() => expect(h.logs).toHaveLength(1));
+      return before;
+    };
+    expect(await h.service.state(WS, REPO)).toMatchObject({ generating: true, tour: null });
+
+    const state = await h.service.state(WS, REPO);
+    expect(state.generating).toBe(false);
+    expect(state.tour?.kind).toBe('full');
+  });
+
   it('after a restart nothing is generating, with the earlier tour (AC-14)', async () => {
     const h = harness({ complete: () => new Promise(() => undefined) });
     await h.service.start(WS, REPO);

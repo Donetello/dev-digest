@@ -162,7 +162,7 @@ function harness(opts: Opts = {}) {
     info: (obj, msg) => logs.push({ obj: obj as Record<string, unknown>, ...(msg !== undefined ? { msg } : {}) }),
     warn: (obj, msg) => logs.push({ obj: obj as Record<string, unknown>, ...(msg !== undefined ? { msg } : {}) }),
   });
-  return { service, calls, logs, state };
+  return { service, calls, logs, state, repo };
 }
 type Harness = ReturnType<typeof harness>;
 
@@ -529,6 +529,33 @@ describe('BriefService', () => {
     expect((await stale.service.state(WS, PR)).outdated_reasons).toEqual(['new_commits', 'new_intent', 'new_review']);
     const none = harness({});
     expect((await none.service.state(WS, PR)).outdated_reasons).toEqual([]);
+  });
+
+  it('a generation that ends while the state is read: never "not generating" without its brief', async () => {
+    let release: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    const h = harness({
+      intent: storedIntent(HEAD),
+      complete: async () => {
+        await answered;
+        return { data: goodAnswer, tokensIn: 1, tokensOut: 1, costUsd: null };
+      },
+    });
+    await h.service.start(WS, PR);
+    await vi.waitFor(() => expect(h.calls.model).toBe(1));
+    const read = h.repo.read;
+    h.repo.read = async (id) => {
+      const before = await read(id); // the row as it was, the answer of the database arrives after the end
+      release();
+      await vi.waitFor(() => expect(h.logs).toHaveLength(1));
+      return before;
+    };
+    expect(await h.service.state(WS, PR)).toMatchObject({ generating: true, last_failure: null, brief: null });
+
+    h.repo.read = read;
+    const state = await h.service.state(WS, PR);
+    expect(state.generating).toBe(false);
+    expect(state.brief?.summary).toBe(goodAnswer.summary);
   });
 
   it('AC-10: a new service (a restart) reports not generating and the earlier brief', async () => {

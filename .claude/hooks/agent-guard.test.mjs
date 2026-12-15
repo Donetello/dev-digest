@@ -1,11 +1,12 @@
 // Tests for agent-guard.mjs. Run from the repository root: node --test .claude/hooks/agent-guard.test.mjs
 // The hook is started as a child process with the policy name as its argument and the hook input on stdin, exactly
-// as the frontmatter of the four agents wires it. Every case sends non-empty JSON: the hook fails open on empty or
+// as the frontmatter of the five agents wires it. Every case sends non-empty JSON: the hook fails open on empty or
 // broken input, so a broken harness would otherwise report false passes. That fail-open behaviour has its own tests
 // at the end. Nothing here writes a file: the guard only reads its input, and the paths named below are never created.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -286,6 +287,42 @@ bashCases('plan-verifier', [
 ]);
 test('plan-verifier: a command the check cannot parse fails closed', () =>
   expectStatus(run('plan-verifier', bashInput(`${'$('.repeat(100000)}./scripts/e2e.sh`)), 2, 'deep nesting', 'plan-verifier'));
+
+// ---------- pr-reviewer ----------
+fileCases('pr-reviewer', [
+  ['Write', 'docs/x.md', 2],
+  ['Edit', 'server/src/app.ts', 2],
+]);
+bashCases('pr-reviewer', [
+  ['node .claude/skills/pr-self-review/scripts/route.mjs --brief security 3', 0],
+  ['cd server && node ../.claude/skills/pr-self-review/scripts/route.mjs --brief react-best-practices 12', 0],
+  ["git diff 352a473 -- 'client/src/app/repos/[repoId]/page.tsx' server/src/app.ts", 0],
+  ['cat .claude/skills/security/SKILL.md; git show HEAD:server/src/app.ts | head -40', 0],
+  ['node .claude/skills/pr-self-review/scripts/route.mjs', 2], // rewrites plan.json
+  ['node .claude/skills/pr-self-review/scripts/route.mjs --brief security', 2],
+  ['node .claude/skills/pr-self-review/scripts/route.mjs --brief security 3 --x', 2],
+  ['node .claude/skills/pr-self-review/scripts/verdict.mjs', 2], // the verdict belongs to the main session
+  ['node server/clones/acme/.claude/skills/pr-self-review/scripts/route.mjs --brief security 3', 2],
+  ['node scripts/check-shared-sync.mjs', 2],
+  ['cd server && pnpm lint', 2],
+  ['cd server && pnpm test', 2],
+  ['sed -n 1,20p server/src/app.ts', 2],
+  ['git checkout -- server/src/app.ts', 2],
+]);
+bashCases('architecture-reviewer', [['node .claude/skills/pr-self-review/scripts/route.mjs --brief security 3', 2]]);
+
+// Every agent that names this guard in its frontmatter: the file name, `name` and the policy must be one word, or the
+// guard silently lets everything through (it skips calls of an agent_type that is not the policy name).
+for (const file of readdirSync(join(ROOT, '.claude', 'agents')).filter((f) => f.endsWith('.md') && f !== 'README.md')) {
+  const front = readFileSync(join(ROOT, '.claude', 'agents', file), 'utf8').split(/^---\s*$/m)[1] || '';
+  const policy = /agent-guard\.mjs", "([\w-]+)"/.exec(front)?.[1];
+  if (!policy) continue;
+  test(`${file}: name, file name and policy agree`, () => {
+    assert.equal(/^name: (\S+)/m.exec(front)?.[1], policy);
+    assert.equal(file, `${policy}.md`);
+    expectStatus(run(policy, fileInput('Write', 'server/src/app.ts'), policy), 2, 'production code', policy);
+  });
+}
 
 // ---------- where a script runs: only in a package folder ----------
 // A script run (tests, lint, typecheck, the two check scripts, node --test) executes whatever the folder it runs in

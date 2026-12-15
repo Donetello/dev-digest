@@ -89,6 +89,9 @@ export class BriefService {
   }
 
   async state(workspaceId: string, prId: string): Promise<PrBriefState> {
+    // before the reads: a generation that ends during them must not look like "not generating, no brief"
+    const generating = this.running.has(prId);
+    const lastFailure = this.failures.get(prId) ?? null;
     const pull = await this.deps.briefs.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
     const stored = await this.deps.briefs.read(prId);
@@ -98,8 +101,8 @@ export class BriefService {
       reasons = outdatedReasons(stored, { headSha: pull.headSha, ...fresh });
     }
     return {
-      generating: this.running.has(prId),
-      last_failure: this.failures.get(prId) ?? null,
+      generating,
+      last_failure: lastFailure,
       outdated_reasons: reasons,
       brief: stored?.brief ?? null,
     };

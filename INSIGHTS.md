@@ -44,6 +44,8 @@
   frontmatter міняти `AGENT` у `planner-write-guard.mjs` (або ключ `POLICIES` в `agent-guard.mjs` і аргумент hook'а).
   Доказ: той самий Write у `specs/x/spec.md` дає `exit=0` для чужого `agent_type` і `exit=2` для правильного; тест «the
   agent file exists under the name the guard checks» у `planner-write-guard.test.mjs` тепер ловить розбіжність.
+  Update 2026-12-15: та сама перевірка тепер є і для агентів на `agent-guard.mjs`: тест «name, file name and policy agree» в
+  `agent-guard.test.mjs` сам знаходить кожного, чий frontmatter називає цей guard (додано разом із `pr-reviewer`).
 
 - **Implementer звітує «Skills applied», не відкривши жодного `SKILL.md`** · 2026-12-13 · confirmed
   У 6 із 6 запусків (2026-12-10/11) правило «read SKILL.md before writing the code» не виконано, а звіти перелічують 3-6
@@ -268,6 +270,10 @@
   Пастка: сторінка PR гортається у внутрішньому контейнері, не у `window` (`window.scrollBy` нічого не робить), а ~230 px
   зверху — липка шапка з вкладками: прокручувати найближчого предка з `overflow-y: auto` на `top − 260`. Доказ:
   `specs/blast-radius/demo-script.md` (нотатки до запису).
+  Update 2026-12-15: підтверджено на демо Module L05. Наближення простіше робити одразу в Chrome: `Page.captureScreenshot` з `clip` і
+  `clip.scale` — текст лишається чітким без `crop`. Пастка: `clip` рахується від документа, тож на прокрученій сторінці (GitHub) без
+  `cssVisualViewport.pageX/pageY` кадр порожній. Плавні наближення тексту роздувають файл (4 хв: 71 МБ при crf 20); двопрохідний
+  x264 на 400 кбіт/с дав 15,6 МБ без видимої втрати. Доказ: `specs/2026-12-15-module-l05-demo/module-l05-demo.mp4`.
 
 - **Сесія, запущена з іншої сесії в тій самій теці, не може писати в `.claude/`** · 2026-12-13 · confirmed
   `Write` у `.claude/skills/**` відхилено: «This session only shares the folder, so it can't edit them»; `docs/` і решта

@@ -4,6 +4,7 @@
   "baseBranch": "main",
   "batch": { "maxFiles": 15, "maxAddedLines": 1500 },
   "confirmAboveBatches": 12,
+  "tokensPerBatch": 100000,
   "codeExtensions": ["ts", "tsx", "js", "jsx", "mjs", "cjs", "css", "sql", "sh", "yml", "yaml"],
   "ignore": [
     "**/node_modules/**",

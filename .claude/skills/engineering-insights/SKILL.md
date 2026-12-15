@@ -10,7 +10,7 @@ Two obligations, in this order: **read before working, write (only if significan
 
 ## 0. Read first (mandatory, before any work)
 
-Hooks in `.claude/settings.json` back this skill up (`.claude/hooks/`): `UserPromptSubmit` injects the relevant `INSIGHTS.md` files into context (a block starting `[engineering-insights]`), and `Stop` asks once per session, if there are code changes, for the wrap-up, and a `PreToolUse` guard keeps `INSIGHTS.md` append-only. If the files are already in your context via that block, do not re-read them - just do step 5. Hooks only guarantee the *prompt*; deciding what is significant and not a duplicate is still your job.
+Hooks in `.claude/settings.json` back this skill up (`.claude/hooks/`): `UserPromptSubmit` lists the entry titles of the relevant `INSIGHTS.md` files with line numbers (a block starting `[engineering-insights]`), and `Stop` asks once per session, if there are code changes, for the wrap-up, and a `PreToolUse` guard keeps `INSIGHTS.md` append-only. The block holds titles only: open the entries that touch the task (Read with `offset`), and claim to have read only those. Hooks only guarantee the *prompt*; deciding what is significant and not a duplicate is still your job.
 
 As soon as the user's request is clear - before the first edit or investigation step:
 

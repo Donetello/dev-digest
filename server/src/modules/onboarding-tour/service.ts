@@ -71,6 +71,8 @@ export class OnboardingTourService {
   }
 
   async state(workspaceId: string, repoId: string): Promise<OnboardingTourState> {
+    // before the reads: a generation that ends during them must not look like "not generating, no tour"
+    const generating = this.running.has(repoId);
     const repo = await this.deps.onboardingTours.getRepo(workspaceId, repoId);
     if (!repo) throw new NotFoundError('Repository not found');
     const head = repo.clonePath ? await this.deps.repoSnapshots.headCommit(repo.clonePath) : null;
@@ -80,7 +82,7 @@ export class OnboardingTourService {
     const tour = record?.tour ?? null;
     return {
       repo_state: repoState,
-      generating: this.running.has(repoId),
+      generating,
       outdated: hasClone && tour !== null && tour.commit !== head,
       last_failure: record?.last_failure ?? null,
       last_generation: record?.last_generation ?? null,

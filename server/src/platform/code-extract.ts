@@ -37,11 +37,34 @@ const IMPORT_LINE = /^\s*import\s|^\s*export\s+\{[^}]*\}\s+from\b|^\s*export\s+\
 
 /** Strip line/block-comment tails and string contents to reduce false matches. */
 function sanitizeLine(line: string): string {
-  // remove // comments
-  let s = line.replace(/\/\/.*$/, '');
-  // crude string blanking so `foo(` inside a string literal isn't a call
-  s = s.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
-  return s;
+  // remove // comments, then crude string blanking so `foo(` inside a string literal isn't a call
+  return blankStrings(line.replace(/\/\/.*$/, ''));
+}
+
+/**
+ * Replace every closed string of the line with `""`; a quote that never closes stays as it is.
+ * One pass by hand, not a regex: it runs on the API event loop over whole clones, where a line
+ * with many escapes after an unclosed quote must not backtrack.
+ */
+function blankStrings(line: string): string {
+  let out = '';
+  let kept = 0; // everything before it is already in `out`
+  const unclosed = new Set<string>();
+  for (let i = 0; i < line.length; i++) {
+    const quote = line[i]!;
+    if ((quote !== '"' && quote !== "'" && quote !== '`') || unclosed.has(quote)) continue;
+    let end = i + 1;
+    while (end < line.length && line[end] !== quote) end += line[end] === '\\' ? 2 : 1;
+    if (end >= line.length) {
+      // Later quotes of this kind were all escaped here, so none of them closes either.
+      unclosed.add(quote);
+      continue;
+    }
+    out += `${line.slice(kept, i)}""`;
+    kept = end + 1;
+    i = end;
+  }
+  return out + line.slice(kept);
 }
 
 const SYMBOL_PATTERNS: { re: RegExp; kind: string }[] = [
@@ -175,21 +198,60 @@ export function extractReferences(content: string, symbol: string): ExtractedRef
 }
 
 /**
+ * A comment, or a token that may hold comment marks without being one (string,
+ * template, regex literal). Tokens are matched first, so `'/*'` and `'http://…'`
+ * survive. Every closing mark is optional: an unclosed token runs to the end of
+ * the line (string, regex) or file, which keeps the scan linear on any input.
+ */
+const COMMENT_OR_LITERAL = new RegExp(
+  [
+    String.raw`'(?:\\[^]|[^'\\\n])*'?`,
+    String.raw`"(?:\\[^]|[^"\\\n])*"?`,
+    '`(?:\\\\[^]|[^`\\\\])*`?',
+    // regex literal: only where an expression can start, otherwise `/` divides
+    // (or closes a JSX tag, so `}` is not in the list)
+    String.raw`\/(?<=(?:[(,=:[!&|?{;]|\breturn)\s*\/)(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]?|[^/\\[\n])+\/?`,
+    String.raw`(?<comment>\/\/[^\n]*|\/\*[^]*?(?:\*\/|$))`,
+  ].join('|'),
+  'g',
+);
+
+/** Blank out comments, keeping the line breaks. */
+function stripComments(content: string): string {
+  return content.replace(COMMENT_OR_LITERAL, (token, ...args) => {
+    const { comment } = args.at(-1) as { comment?: string };
+    return comment === undefined ? token : ` ${token.replace(/[^\n]+/g, '')}`;
+  });
+}
+
+/**
+ * What a route path looks like: `/…`, the wildcard `*`, or a template whose
+ * leading `${prefix}` is followed by `/`. Anything else is not a route: express
+ * reads its settings with the same call, `app.get('etag fn')`.
+ */
+const ROUTE_PATH = String.raw`(?:\$\{[^}'"\`]*\})?\/[^'"\`]*|\*[^'"\`]*`;
+const ROUTE_CALL = new RegExp(
+  String.raw`\b(?:app|router|fastify|server|api)\.(get|post|put|patch|delete|options|head)\s*(?:<[^>]*>)?\s*\(\s*(['"\`])(${ROUTE_PATH})\2`,
+  'i',
+);
+const ROUTE_OBJECT = new RegExp(
+  String.raw`method\s*:\s*['"\`](GET|POST|PUT|PATCH|DELETE)['"\`].*?url\s*:\s*(['"\`])(${ROUTE_PATH})\2`,
+  'i',
+);
+
+/**
  * Heuristic endpoint detector: HTTP route registrations in a file.
  * Catches Fastify/Express style `app.get('/path', ...)`, `router.post(...)`,
  * `app.get<...>('/path')`, and `route({ method, url })`. Returns "METHOD /path".
+ * Calls inside comments do not count.
  */
 export function extractEndpoints(content: string): string[] {
   const out = new Set<string>();
-  const lines = content.split('\n');
-  const verbRe =
-    /\b(?:app|router|fastify|server|api)\.(get|post|put|patch|delete|options|head)\s*(?:<[^>]*>)?\s*\(\s*(['"`])([^'"`]+)\2/i;
-  const routeObjRe = /method\s*:\s*['"`](GET|POST|PUT|PATCH|DELETE)['"`][\s\S]*?url\s*:\s*['"`]([^'"`]+)['"`]/i;
-  for (const raw of lines) {
-    const m = raw.match(verbRe);
-    if (m) out.add(`${m[1]!.toUpperCase()} ${m[3]}`);
-    const r = raw.match(routeObjRe);
-    if (r) out.add(`${r[1]!.toUpperCase()} ${r[2]}`);
+  for (const line of stripComments(content).split('\n')) {
+    for (const re of [ROUTE_CALL, ROUTE_OBJECT]) {
+      const m = line.match(re);
+      if (m) out.add(`${m[1]!.toUpperCase()} ${m[3]}`);
+    }
   }
   return [...out];
 }
