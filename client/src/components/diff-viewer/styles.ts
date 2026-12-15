@@ -11,6 +11,11 @@ export const s = {
     overflow: "hidden",
     background: "var(--bg-elevated)",
   } satisfies CSSProperties,
+  /* The file the user came to from the PR brief: blue border; the header stops below the two sticky headers. */
+  fileCardTarget: {
+    border: "1px solid var(--accent)",
+    scrollMarginTop: "calc(var(--pr-header-h, 0px) + 48px)",
+  } satisfies CSSProperties,
   fileHeader: {
     display: "flex",
     alignItems: "center",

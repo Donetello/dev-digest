@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { RunRequest, type PrIntentRecord, type SmartDiffResponse } from '@devdigest/shared';
+import { PrBriefStarted, PrBriefState, RunRequest, type PrIntentRecord, type SmartDiffResponse } from '@devdigest/shared';
 import type { RunResult, SmartDiffView, StoredIntent } from './domain.js';
+
+/**
+ * Presentation of the PR brief: the service already speaks the contract types of `@devdigest/shared`
+ * (the state endpoint is that shape, there is nothing to map), so the schemas are re-exported.
+ */
+export { PrBriefStarted, PrBriefState };
 
 /**
  * `GET /runs/:id/result` response. Server-side DTO (vendor/shared is do-not-touch).

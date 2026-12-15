@@ -57,10 +57,10 @@ export const FEATURE_MODELS: FeatureModelDef[] = [
   },
   {
     id: 'risk_brief',
-    label: 'Risk Brief',
-    description: 'Assesses merge risks for a pull request.',
-    defaultProvider: 'openai',
-    defaultModel: 'gpt-4.1',
+    label: 'PR Brief',
+    description: 'Writes the summary, risk areas and review focus of a pull request.',
+    defaultProvider: 'openrouter',
+    defaultModel: 'deepseek/deepseek-v4-flash',
   },
   {
     id: 'conformance',
@@ -190,6 +190,7 @@ export const PrCommit = z.object({
   message: z.string(),
   author: z.string(),
   committed_at: z.string().nullish(),
+  committer_date: z.string().nullish(),
 });
 export type PrCommit = z.infer<typeof PrCommit>;
 

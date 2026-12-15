@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { PrFile } from "@/lib/types";
 import { AUTO_EXPAND_MAX_LINES } from "../constants";
-import { findingsByLine, findingsForFile, parsePatch, type DiffFinding, type Line } from "../helpers";
+import { findingsByLine, findingsForFile, parsePatch, type DiffFinding, type DiffTarget, type Line } from "../helpers";
 import {
   buildThreads,
   keysForLine,
@@ -45,7 +45,10 @@ export function FileCard({
   commenting,
   findings,
   findingCards,
+  target,
 }: {
+  /** Set when the user came to a file from outside (the PR brief): this card opens, is marked and scrolled to. */
+  target?: DiffTarget | null;
   file: PrFile;
   commenting?: DiffCommentApi;
   /** Review findings of the PR (any file); this card keeps its own. */
@@ -65,6 +68,15 @@ export function FileCard({
     if (hasFindings) setOpen(true);
   }, [hasFindings]);
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+  const isTarget = !!target && target.path === file.path;
+  // The row of the target line (new side); a line that is not in the diff marks only the file (EC-9).
+  const targetIndex = React.useMemo(
+    () =>
+      isTarget && target?.line != null
+        ? lines.findIndex((ln) => ln.kind !== "del" && ln.kind !== "hunk" && ln.newNo === target.line)
+        : -1,
+    [isTarget, target, lines],
+  );
   const lineFindings = React.useMemo(() => findingsByLine(lines, fileFindings), [lines, fileFindings]);
 
   // Line keys this patch renders: anchors for both comment threads and finding cards.
@@ -94,8 +106,32 @@ export function FileCard({
     ? commenting.comments.filter((c) => c.path === file.path).length
     : 0;
 
+  // A jump to this file: open it, then scroll to its line (or its header) and move the focus to the card.
+  // Once more after the findings or comments arrive, because they change the height above (AC-41).
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const jump = React.useRef<{ target: DiffTarget; again: number } | null>(null);
+  React.useEffect(() => {
+    if (isTarget) setOpen(true);
+  }, [isTarget, target]);
+  React.useEffect(() => {
+    const card = cardRef.current;
+    if (!isTarget || !target || !card) return;
+    const first = jump.current?.target !== target;
+    if (first) jump.current = { target, again: 0 };
+    else if (jump.current && jump.current.again < 2) jump.current.again += 1;
+    else return;
+    const row = card.querySelector<HTMLElement>("[data-brief-target-line]");
+    (row ?? card).scrollIntoView?.({ block: row ? "center" : "start" });
+    if (first) card.focus({ preventScroll: true });
+  }, [isTarget, target, open, fileFindings.length, commentCount]);
+
   return (
-    <div style={s.fileCard}>
+    <div
+      ref={cardRef}
+      tabIndex={isTarget ? -1 : undefined}
+      data-target-file={isTarget ? "true" : undefined}
+      style={isTarget ? { ...s.fileCard, ...s.fileCardTarget } : s.fileCard}
+    >
       <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
@@ -135,6 +171,7 @@ export function FileCard({
                 threads={threadsForLine(ln, matched)}
                 finding={lineFindings[i]}
                 findingLabel={lineFindings[i] !== lineFindings[i - 1]}
+                isTarget={i === targetIndex}
                 commenting={commenting}
               >
                 {showCards && findingCards && (

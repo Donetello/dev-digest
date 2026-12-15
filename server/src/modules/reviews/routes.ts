@@ -8,7 +8,8 @@ import { ReviewService } from './service.js';
 import { IntentService } from './intent-service.js';
 import { SmartDiffService } from './smart-diff-service.js';
 import { RunResultService } from './run-result-service.js';
-import { RunResultResponse, RunReviewBody, toPrIntentDto, toRunResultDto, toSmartDiffDto } from './schemas.js';
+import { BriefService } from './brief-service.js';
+import { PrBriefStarted, PrBriefState, RunResultResponse, RunReviewBody, toPrIntentDto, toRunResultDto, toSmartDiffDto } from './schemas.js';
 import { getRunStatus } from './repository/run-status.repo.js';
 
 /**
@@ -20,6 +21,8 @@ import { getRunStatus } from './repository/run-status.repo.js';
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
  *   GET    /pulls/:id/intent                           → the stored PR intent (PrIntentRecord) or null; never computes
  *   POST   /pulls/:id/intent                           → derive it now, bypassing the cache (409 no key, 502 failed)
+ *   GET    /pulls/:id/brief                            → the stored PR brief and the state of its generation; no model, no GitHub
+ *   POST   /pulls/:id/brief                            → 202 { status: 'generating' }; no body; 5 per minute
  *   GET    /pulls/:id/smart-diff                       → the PR's files grouped by role + finding lines; no model
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
  */
@@ -29,6 +32,7 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
   const { container } = app;
   const service = new ReviewService(container);
   const intents = new IntentService(container, app.log);
+  const briefs = new BriefService(container, intents, app.log);
   const smartDiffs = new SmartDiffService(container);
   const runResults = new RunResultService(container);
 
@@ -195,6 +199,32 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(container, req);
       return toPrIntentDto(await intents.recompute(workspaceId, req.params.id));
+    },
+  );
+
+  // ---- PR brief ------------------------------------------------------------
+  // GET only reads the stored brief and the state of a generation: never GitHub, never a model.
+  // POST starts a generation in the background (202) and has no body; each generation is at most one
+  // brief request (plus the Intent step), hence the tight per-route limit.
+  app.get(
+    '/pulls/:id/brief',
+    { schema: { params: IdParams, response: { 200: PrBriefState } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return briefs.state(workspaceId, req.params.id);
+    },
+  );
+
+  app.post(
+    '/pulls/:id/brief',
+    {
+      schema: { params: IdParams, response: { 202: PrBriefStarted } },
+      config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+    },
+    async (req, reply) => {
+      const { workspaceId } = await getContext(container, req);
+      await briefs.start(workspaceId, req.params.id);
+      return reply.code(202).send({ status: 'generating' as const });
     },
   );
 

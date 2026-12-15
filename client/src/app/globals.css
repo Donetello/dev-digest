@@ -23,6 +23,23 @@
   }
 }
 
+/* Files changed, arriving from the PR brief: the line is marked once for about 2 seconds. With reduced motion
+   the mark appears and disappears at once, without a fade. */
+@keyframes briefTargetLine {
+  0%, 70% { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+  100% { box-shadow: inset 3px 0 0 transparent; }
+}
+@keyframes briefTargetLineStatic {
+  0% { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+  100% { box-shadow: none; }
+}
+.brief-target-line { animation: briefTargetLine 2s ease-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  /* vendor/ui forces animation-duration: 0.01ms !important on * here; a class selector beats * when both are
+     !important, so the mark stays visible the full 2 s. */
+  .brief-target-line { animation: briefTargetLineStatic 2s step-end 1; animation-duration: 2s !important; }
+}
+
 /* Skills Lab → Preview: headings and lists of a skill body, as in the design.
    Scoped to the Preview card so other markdown views keep their look. */
 .skill-preview h1 { font-size: 20px; font-weight: 700; margin: 0 0 12px; }

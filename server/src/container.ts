@@ -44,8 +44,10 @@ import { SettingsRepository } from './modules/settings/repository.js';
 import { IntentRepository } from './modules/reviews/repository/intent.repo.js';
 import { SmartDiffRepository } from './modules/reviews/repository/smart-diff.repo.js';
 import { RunResultRepository } from './modules/reviews/repository/run-result.repo.js';
-import type { IntentRepo, RunResultRepo, SmartDiffRepo } from './modules/reviews/ports.js';
+import { BriefRepository } from './modules/reviews/repository/brief.repo.js';
+import type { BriefDeps, BriefRepo, IntentRepo, RunResultRepo, SmartDiffRepo } from './modules/reviews/ports.js';
 import { BlastRepository } from './modules/blast/repository.js';
+import { BlastService } from './modules/blast/service.js';
 import type { BlastRepo } from './modules/blast/ports.js';
 import { OnboardingTourRepository } from './modules/onboarding-tour/repository.js';
 import type { OnboardingTourRepo } from './modules/onboarding-tour/ports.js';
@@ -53,7 +55,7 @@ import { ProjectContextRepository } from './modules/project-context/repository.j
 import type { ProjectContextRepo, RunDocumentResolver } from './modules/project-context/ports.js';
 import { ProjectContextService } from './modules/project-context/service.js';
 import { PullsRepository } from './modules/pulls/repository.js';
-import type { PullLookupRepo } from './modules/pulls/ports.js';
+import type { PullLookupRepo, PullRefreshRepo } from './modules/pulls/ports.js';
 import type {
   AbortableGitClient,
   ClosingIssueReader,
@@ -142,6 +144,12 @@ export interface ContainerOverrides {
   blast?: BlastRepo;
   /** Read-only PR lookup by number — tests inject an in-memory port. */
   pullLookup?: PullLookupRepo;
+  /** PR brief persistence (`pr_brief` and the facts it reads) — tests inject an in-memory port. */
+  briefs?: BriefRepo;
+  /** The refresh of a PR from GitHub, written as one unit (PR brief) — tests inject an in-memory port. */
+  pullRefresh?: PullRefreshRepo;
+  /** The blast-radius map of a PR as the PR brief reads it — tests inject a fixed answer. */
+  blastView?: BriefDeps['blastView'];
   /** Onboarding-tour persistence (`onboarding`, `jobs`) — tests inject an in-memory port. */
   onboardingTours?: OnboardingTourRepo;
   /** Project-context persistence (attached sets) — tests inject an in-memory port. */
@@ -168,6 +176,9 @@ export class Container {
   private _runResults?: RunResultRepo;
   private _blast?: BlastRepo;
   private _pullLookup?: PullLookupRepo;
+  private _briefs?: BriefRepo;
+  private _pullRefresh?: PullRefreshRepo;
+  private _blastView?: BriefDeps['blastView'];
   private _onboardingTours?: OnboardingTourRepo;
   private _projectContextRepo?: ProjectContextRepo;
   private _projectContext?: ProjectContextService;
@@ -265,6 +276,24 @@ export class Container {
   get pullLookup(): PullLookupRepo {
     if (this.overrides.pullLookup) return this.overrides.pullLookup;
     return (this._pullLookup ??= new PullsRepository(this.db));
+  }
+
+  /** Stored brief and the facts the PR brief reads (`pr_brief`, `pr_files`, reviews, `pr_intent`). */
+  get briefs(): BriefRepo {
+    if (this.overrides.briefs) return this.overrides.briefs;
+    return (this._briefs ??= new BriefRepository(this.db));
+  }
+
+  /** The refresh of a PR from GitHub as one transaction (files, commits, head commit, title). */
+  get pullRefresh(): PullRefreshRepo {
+    if (this.overrides.pullRefresh) return this.overrides.pullRefresh;
+    return (this._pullRefresh ??= new PullsRepository(this.db));
+  }
+
+  /** The blast-radius map of a PR (a facade over the blast use case). */
+  get blastView(): BriefDeps['blastView'] {
+    if (this.overrides.blastView) return this.overrides.blastView;
+    return (this._blastView ??= new BlastService(this));
   }
 
   /** Stored tour and clone-job state of the onboarding tour. */

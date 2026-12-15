@@ -54,6 +54,30 @@ describe("OverviewTab", () => {
     expect(description.compareDocumentPosition(wrapper) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("shows the brief on its own full-width row above the three cards (AC-4)", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={{ prReview }}>
+        <OverviewTab
+          prBody="Adds a token-bucket limiter."
+          brief={<div>brief slot</div>}
+          intent={<div>intent slot</div>}
+          blast={<div>blast slot</div>}
+        />
+      </NextIntlClientProvider>,
+    );
+    const wrapper = screen.getByTestId("overview-brief");
+    expect(wrapper).toContainElement(screen.getByText("brief slot"));
+    expect(wrapper).toHaveStyle({ gridColumn: "1 / -1" });
+    for (const text of ["intent slot", "Adds a token-bucket limiter.", "blast slot"]) {
+      expect(wrapper.compareDocumentPosition(screen.getByText(text)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("without a brief the three cards are as before", () => {
+    renderTab("Adds a token-bucket limiter.", <div>intent slot</div>);
+    expect(screen.queryByTestId("overview-brief")).not.toBeInTheDocument();
+  });
+
   it("renders no blast row without the slot", () => {
     renderTab("Adds a token-bucket limiter.", <div>intent slot</div>);
     expect(screen.queryByTestId("overview-blast")).not.toBeInTheDocument();

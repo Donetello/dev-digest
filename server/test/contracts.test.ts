@@ -479,4 +479,95 @@ describe('intent layer contracts', () => {
     expect(def?.defaultProvider).toBe('openrouter');
     expect(def?.defaultModel).toBe('deepseek/deepseek-v4-flash');
   });
+
+  it('risk_brief is the PR Brief feature on the cheap openrouter model (NFR-8)', async () => {
+    const { FEATURE_MODELS } = await import('@devdigest/shared');
+    const def = FEATURE_MODELS.find((f) => f.id === 'risk_brief');
+    expect(def?.label).toBe('PR Brief');
+    expect(def?.defaultProvider).toBe('openrouter');
+    expect(def?.defaultModel).toBe('deepseek/deepseek-v4-flash');
+  });
+});
+
+describe('PR Brief contract', () => {
+  const brief = {
+    head_sha: 'abc123',
+    generated_at: '2026-12-15T10:00:00.000Z',
+    summary: 'Adds the brief.',
+    risks: [
+      {
+        kind: 'security',
+        title: 'Token read',
+        explanation: 'Reads a token.',
+        severity: 'high',
+        files: ['src/a.ts'],
+      },
+    ],
+    review_focus: [{ path: 'src/a.ts', reason: 'Core change', line: 12 }],
+    gaps: [
+      { kind: 'no_intent' },
+      { kind: 'files_cut', given: 40, total: 60 },
+      { kind: 'findings_outdated', outdated: 1, total: 3 },
+    ],
+    based_on: { intent: false, files: 40, findings: 2 },
+    provider: 'openrouter',
+    model: 'deepseek/deepseek-v4-flash',
+    tokens_in: 100,
+    tokens_out: 50,
+    cost_usd: null,
+  };
+
+  it('parses a full brief and a brief without risks', async () => {
+    const { PrBrief } = await import('@devdigest/shared');
+    expect(PrBrief.safeParse(brief).success).toBe(true);
+    expect(PrBrief.safeParse({ ...brief, risks: [] }).success).toBe(true);
+  });
+
+  it('parses PrBriefState with and without a brief', async () => {
+    const { PrBriefState } = await import('@devdigest/shared');
+    const base = { generating: false, last_failure: null, outdated_reasons: [] };
+    expect(PrBriefState.safeParse({ ...base, brief: null }).success).toBe(true);
+    expect(
+      PrBriefState.safeParse({
+        generating: true,
+        last_failure: { reason: 'timeout', at: '2026-12-15T10:00:00.000Z' },
+        outdated_reasons: ['new_commits', 'new_review'],
+        brief,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuses an unknown risk kind, gap kind and failure reason', async () => {
+    const { PrBrief, PrBriefState } = await import('@devdigest/shared');
+    expect(
+      PrBrief.safeParse({ ...brief, risks: [{ ...brief.risks[0], kind: 'magic' }] }).success,
+    ).toBe(false);
+    expect(PrBrief.safeParse({ ...brief, gaps: [{ kind: 'weird' }] }).success).toBe(false);
+    expect(
+      PrBriefState.safeParse({
+        generating: false,
+        last_failure: { reason: 'nope', at: 'x' },
+        outdated_reasons: [],
+        brief: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      PrBriefState.safeParse({
+        generating: false,
+        last_failure: null,
+        outdated_reasons: ['new_moon'],
+        brief: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('refuses a files_cut gap without numbers', async () => {
+    const { PrBrief } = await import('@devdigest/shared');
+    expect(PrBrief.safeParse({ ...brief, gaps: [{ kind: 'files_cut' }] }).success).toBe(false);
+  });
+
+  it('parses PrBriefStarted', async () => {
+    const { PrBriefStarted } = await import('@devdigest/shared');
+    expect(PrBriefStarted.parse({ status: 'generating' })).toEqual({ status: 'generating' });
+  });
 });

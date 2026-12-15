@@ -8,6 +8,7 @@ import {
   SEV_COLOR_FALLBACK,
   TAB_ALIASES,
   TAB_DEFAULT,
+  TAB_DIFF,
   VERDICT_COLOR_FALLBACK,
   VERDICT_META,
 } from "./constants";
@@ -27,6 +28,24 @@ export function verdictColor(verdict: string | null | undefined): string {
 export function resolveTab(raw: string | null | undefined): string {
   if (!raw) return TAB_DEFAULT;
   return TAB_ALIASES[raw] ?? raw;
+}
+
+/** The address of Files changed with a file (and a line) opened: `?tab=diff&file=<path>&line=<n>` (AC-53). */
+export function briefFileHref(repoId: string, number: string, path: string, line: number | null): string {
+  const lineQuery = line !== null && Number.isInteger(line) && line >= 1 ? `&line=${line}` : "";
+  return `/repos/${repoId}/pulls/${number}?tab=${TAB_DIFF}&file=${encodeURIComponent(path)}${lineQuery}`;
+}
+
+/**
+ * The file (and line) an address names, or null. `line` counts only as a whole number from 1 up, and only
+ * together with a `file`; anything else is ignored (AC-56). The path is data: it is only compared to the files.
+ */
+export function readFileTarget(search: { get(name: string): string | null }): { path: string; line: number | null } | null {
+  const path = search.get("file");
+  if (!path) return null;
+  const raw = search.get("line");
+  const line = raw !== null && /^[0-9]+$/.test(raw) ? Number(raw) : null;
+  return { path, line: line !== null && Number.isSafeInteger(line) && line >= 1 ? line : null };
 }
 
 /** Colour token for a 0-100 review score: ≥75 ok, ≥50 warn, else crit. */

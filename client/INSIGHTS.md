@@ -60,6 +60,18 @@ _Глухі кути й антипатерни: що пробували, чом�
 ## Codebase Patterns
 _Конвенції й архітектурні рішення, яких немає в коді чи документації._
 
+- **Сторінку скролить внутрішній контейнер app-shell, а не `window`** · 2026-12-15 · confirmed
+  `window.scrollY` завжди 0, тож збереження/відновлення позиції через `window.scrollTo` нічого не робить: після Back з
+  Files changed у PR Brief фокус стояв на потрібній кнопці, але вона була на ~750 px вище видимої області. Що робити: брати
+  `scrollTop` найближчого предка з `overflow-y: auto|scroll`, а після фокусу — `scrollIntoView({block:"nearest"})`. jsdom
+  цього не бачить (тест хука був зелений), знайшов лише браузер. Доказ: `PrDetailView/useBriefJump.ts` (`scrollParent`).
+
+- **`vendor/ui` при reduced motion гасить усі анімації до 0.01 ms через `!important`** · 2026-12-15 · confirmed
+  `client/src/vendor/ui/styles.css:287-292` ставить `animation-duration: 0.01ms !important` на `*`, тож «статична» підсвітка
+  на 2 с при reduced motion зникає миттєво. Браузерна панель Claude звітує `prefers-reduced-motion: reduce`, тож там (і на
+  записі демо з неї) це видно завжди. Що робити: тривалість власного правила теж з `!important` на класі (клас сильніший за
+  `*`), vendor/ui не чіпати. Доказ: `getComputedStyle(.brief-target-line).animationDuration` = `1e-05s`.
+
 - **Ключі запитів — лише з `lib/hooks/query-keys.ts`, спільні мапи маршруту — поруч із `page.tsx`** · 2026-12-07 · confirmed
   `queryKeys.*` — єдине джерело ключів TanStack Query (у barrel `lib/hooks` не реекспортується). Мапи й хелпери, спільні для
   `_components` одного маршруту, живуть у `constants.ts`/`helpers.ts` біля `page.tsx`; дочірній сегмент може імпортувати файли

@@ -333,6 +333,7 @@ export class OctokitGitHubClient implements GitHubClient, ClosingIssueReader {
         message: c.commit.message,
         author: c.commit.author?.name ?? c.author?.login ?? 'unknown',
         committed_at: c.commit.author?.date,
+        committer_date: c.commit.committer?.date ?? null,
       })),
       linked_issue: linkedIssue,
     };

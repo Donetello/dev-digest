@@ -42,6 +42,7 @@ export const queryKeys = {
   prIntent: (prId: Id) => ["pr-intent", prId] as const,
   prSmartDiff: (prId: Id) => ["pr-smart-diff", prId] as const,
   prBlast: (prId: Id) => ["pr-blast", prId] as const,
+  prBrief: (prId: Id) => ["pr-brief", prId] as const,
 
   // ---- trace ----
   runTrace: (runId: Id) => ["run-trace", runId] as const,

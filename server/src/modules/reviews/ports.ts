@@ -1,4 +1,4 @@
-import type { GitHubClient, LLMProvider } from '@devdigest/shared';
+import type { GitHubClient, LLMProvider, PrDetail } from '@devdigest/shared';
 import type { ClosingIssueReader, FeatureModelSettings, GitRefReader } from '../../platform/ports.js';
 import type {
   NewStoredIntent,
@@ -9,6 +9,8 @@ import type {
   SmartDiffSourceFile,
   StoredIntent,
 } from './domain.js';
+import type { BriefBlastIn, BriefReviewIn } from './domain/brief-facts.js';
+import type { StoredBrief } from './domain/brief-record.js';
 
 /** Persistence the intent use case needs. Speaks domain types only. */
 export interface IntentRepo {
@@ -75,4 +77,45 @@ export interface IntentDeps {
   closingIssues(): Promise<ClosingIssueReader>;
   github(): Promise<Pick<GitHubClient, 'getIssue'>>;
   llm(id: 'openai' | 'anthropic' | 'openrouter'): Promise<LLMProvider>;
+}
+
+/** The pull request as the PR brief needs it. */
+export interface BriefPull {
+  id: string;
+  number: number;
+  title: string;
+  headSha: string;
+  lastReviewedSha: string | null;
+  repo: { owner: string; name: string };
+}
+
+/** Persistence the PR brief use case needs. Speaks domain types only. */
+export interface BriefRepo {
+  /** The pull request with its repository, or undefined when it is not in the workspace. */
+  getPull(workspaceId: string, prId: string): Promise<BriefPull | undefined>;
+  /** The PR's stored changed files. */
+  listFiles(prId: string): Promise<{ path: string; additions: number; deletions: number }[]>;
+  /** Every review of the PR, newest first; `startedAt` is the start of its run, else the time of the review. */
+  listReviews(prId: string): Promise<BriefReviewIn[]>;
+  /** When the stored Intent was derived and when the newest review of the PR was made. */
+  freshness(prId: string): Promise<{ intentUpdatedAt: Date | null; lastReviewAt: Date | null }>;
+  /** The stored brief; null when there is none or it has another shape. */
+  read(prId: string): Promise<StoredBrief | null>;
+  /** Replaces the brief in one transaction that first locks the PR row; false: the PR is gone, nothing written. */
+  save(prId: string, record: StoredBrief): Promise<boolean>;
+}
+
+/**
+ * Everything the PR brief use case needs. The container satisfies it structurally; `pullRefresh` and
+ * `blastView` are facades the container builds over the `pulls` and `blast` modules.
+ */
+export interface BriefDeps {
+  briefs: BriefRepo;
+  intents: Pick<IntentRepo, 'get'>;
+  featureModels: FeatureModelSettings;
+  github(): Promise<Pick<GitHubClient, 'getPullRequest'>>;
+  /** Replaces files and commits and sets head_sha and title of the PR in one transaction; false: the PR is gone. */
+  pullRefresh: { refreshFromGitHub(prId: string, detail: PrDetail): Promise<boolean> };
+  blastView: { get(workspaceId: string, prId: string): Promise<BriefBlastIn> };
+  llmOnce(id: 'openai' | 'anthropic' | 'openrouter'): Promise<{ provider: LLMProvider; requests(): number }>;
 }
