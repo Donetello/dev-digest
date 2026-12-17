@@ -9,7 +9,9 @@ import {
   SmartDiff,
   SmartDiffRole,
   Conformance,
-  Onboarding,
+  OnboardingTour,
+  OnboardingTourState,
+  OnboardingTourStarted,
   EvalRun,
   MemoryItem,
   RunTrace,
@@ -131,18 +133,80 @@ describe('AI contracts parse fixtures', () => {
     expect(() => SmartDiffRole.parse('vendor')).toThrow();
   });
 
-  it('Conformance / Onboarding / EvalRun / MemoryItem', () => {
+  describe('OnboardingTour', () => {
+    const base = {
+      kind: 'full',
+      skeleton_reason: null,
+      basis: 'import_graph',
+      main_language: 'TypeScript',
+      commit: 'abc123',
+      generated_at: '2026-12-14T10:00:00.000Z',
+      files_indexed: 10,
+      files_total: 12,
+      tree_files: 20,
+      architecture: {
+        overview: 'Overview',
+        stack: ['TypeScript'],
+        nodes: [{ id: 'a', label: 'A', kind: 'area' }],
+        edges: [{ from: 'a', to: 'a' }],
+        linked_paths: ['src/a.ts'],
+      },
+      critical_paths: [{ path: 'src/a.ts', why: 'core' }],
+      reading_path: [{ path: 'README.md', why: 'start' }],
+      run_steps: [{ command: 'pnpm dev', comment: null }],
+      readme_path: 'README.md',
+      first_tasks: [{ title: 'Fix', path: 'src/a.ts', line: 3, complexity: 'low' }],
+    };
+
+    it('parses a full tour', () => {
+      expect(OnboardingTour.parse(base).kind).toBe('full');
+    });
+
+    it('parses a skeleton', () => {
+      const skeleton = {
+        ...base,
+        kind: 'skeleton',
+        skeleton_reason: 'no_index',
+        basis: 'none',
+        main_language: null,
+        architecture: { overview: null, stack: [], nodes: [], edges: [], linked_paths: [] },
+        first_tasks: [{ title: 'Add README.md', path: 'README.md', line: null, complexity: null }],
+      };
+      expect(OnboardingTour.parse(skeleton).skeleton_reason).toBe('no_index');
+    });
+
+    it('parses the state with tour: null and the started answer', () => {
+      const state = OnboardingTourState.parse({
+        repo_state: 'ready',
+        generating: false,
+        outdated: false,
+        last_failure: null,
+        last_generation: null,
+        tour: null,
+      });
+      expect(state.tour).toBeNull();
+      expect(OnboardingTourStarted.parse({ status: 'generating' }).status).toBe('generating');
+    });
+
+    it('refuses an unknown kind, basis or complexity', () => {
+      expect(() => OnboardingTour.parse({ ...base, kind: 'partial' })).toThrow();
+      expect(() => OnboardingTour.parse({ ...base, basis: 'guess' })).toThrow();
+      expect(() =>
+        OnboardingTour.parse({
+          ...base,
+          first_tasks: [{ title: 'Fix', path: 'a', line: null, complexity: 'high' }],
+        }),
+      ).toThrow();
+    });
+  });
+
+  it('Conformance / EvalRun / MemoryItem', () => {
     expect(() =>
       Conformance.parse({
         spec_id: 's1',
         spec_title: 'Spec',
         items: [{ requirement: 'r', status: 'implemented' }],
         completeness_pct: 80,
-      }),
-    ).not.toThrow();
-    expect(() =>
-      Onboarding.parse({
-        sections: [{ kind: 'architecture', title: 'T', body: 'b', links: [] }],
       }),
     ).not.toThrow();
     expect(() =>
@@ -380,10 +444,130 @@ describe('intent layer contracts', () => {
     expect(PromptAssembly.parse({ system: 's', user: 'u' }).intent).toBeUndefined();
   });
 
+  it('SetContextInput refuses a duplicate and 101 paths, accepts 0 and 100', async () => {
+    const { SetContextInput, MAX_CONTEXT_DOCUMENTS } = await import('@devdigest/shared');
+    const repo_id = '3f0c1f0e-6a3c-4f55-9a53-1d1f1f3f8a11';
+    const paths = (n: number) => Array.from({ length: n }, (_, i) => `docs/d${i}.md`);
+    expect(MAX_CONTEXT_DOCUMENTS).toBe(100);
+    expect(SetContextInput.safeParse({ repo_id, paths: [] }).success).toBe(true);
+    expect(SetContextInput.safeParse({ repo_id, paths: paths(100) }).success).toBe(true);
+    expect(SetContextInput.safeParse({ repo_id, paths: paths(101) }).success).toBe(false);
+    expect(SetContextInput.safeParse({ repo_id, paths: ['docs/a.md', 'docs/a.md'] }).success).toBe(false);
+    expect(SetContextInput.safeParse({ repo_id, paths: [''] }).success).toBe(false);
+  });
+
+  it('RunTrace parses with and without project_context', async () => {
+    const { RunTrace } = await import('@devdigest/shared');
+    const base = {
+      config: { agent: 'a', model: 'm' },
+      stats: { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0' },
+      prompt_assembly: { system: 's', user: 'u' },
+      tool_calls: [],
+      raw_output: '',
+      memory_pulled: [],
+      specs_read: [],
+      log: [],
+    };
+    expect(RunTrace.parse(base).project_context).toBeUndefined();
+    const withDocs = RunTrace.parse({ ...base, project_context: [{ path: 'docs/a.md', tokens: 12 }] });
+    expect(withDocs.project_context).toEqual([{ path: 'docs/a.md', tokens: 12 }]);
+  });
+
   it('review_intent defaults to the cheap openrouter model', async () => {
     const { FEATURE_MODELS } = await import('@devdigest/shared');
     const def = FEATURE_MODELS.find((f) => f.id === 'review_intent');
     expect(def?.defaultProvider).toBe('openrouter');
     expect(def?.defaultModel).toBe('deepseek/deepseek-v4-flash');
+  });
+
+  it('risk_brief is the PR Brief feature on the cheap openrouter model (NFR-8)', async () => {
+    const { FEATURE_MODELS } = await import('@devdigest/shared');
+    const def = FEATURE_MODELS.find((f) => f.id === 'risk_brief');
+    expect(def?.label).toBe('PR Brief');
+    expect(def?.defaultProvider).toBe('openrouter');
+    expect(def?.defaultModel).toBe('deepseek/deepseek-v4-flash');
+  });
+});
+
+describe('PR Brief contract', () => {
+  const brief = {
+    head_sha: 'abc123',
+    generated_at: '2026-12-15T10:00:00.000Z',
+    summary: 'Adds the brief.',
+    risks: [
+      {
+        kind: 'security',
+        title: 'Token read',
+        explanation: 'Reads a token.',
+        severity: 'high',
+        files: ['src/a.ts'],
+      },
+    ],
+    review_focus: [{ path: 'src/a.ts', reason: 'Core change', line: 12 }],
+    gaps: [
+      { kind: 'no_intent' },
+      { kind: 'files_cut', given: 40, total: 60 },
+      { kind: 'findings_outdated', outdated: 1, total: 3 },
+    ],
+    based_on: { intent: false, files: 40, findings: 2 },
+    provider: 'openrouter',
+    model: 'deepseek/deepseek-v4-flash',
+    tokens_in: 100,
+    tokens_out: 50,
+    cost_usd: null,
+  };
+
+  it('parses a full brief and a brief without risks', async () => {
+    const { PrBrief } = await import('@devdigest/shared');
+    expect(PrBrief.safeParse(brief).success).toBe(true);
+    expect(PrBrief.safeParse({ ...brief, risks: [] }).success).toBe(true);
+  });
+
+  it('parses PrBriefState with and without a brief', async () => {
+    const { PrBriefState } = await import('@devdigest/shared');
+    const base = { generating: false, last_failure: null, outdated_reasons: [] };
+    expect(PrBriefState.safeParse({ ...base, brief: null }).success).toBe(true);
+    expect(
+      PrBriefState.safeParse({
+        generating: true,
+        last_failure: { reason: 'timeout', at: '2026-12-15T10:00:00.000Z' },
+        outdated_reasons: ['new_commits', 'new_review'],
+        brief,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuses an unknown risk kind, gap kind and failure reason', async () => {
+    const { PrBrief, PrBriefState } = await import('@devdigest/shared');
+    expect(
+      PrBrief.safeParse({ ...brief, risks: [{ ...brief.risks[0], kind: 'magic' }] }).success,
+    ).toBe(false);
+    expect(PrBrief.safeParse({ ...brief, gaps: [{ kind: 'weird' }] }).success).toBe(false);
+    expect(
+      PrBriefState.safeParse({
+        generating: false,
+        last_failure: { reason: 'nope', at: 'x' },
+        outdated_reasons: [],
+        brief: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      PrBriefState.safeParse({
+        generating: false,
+        last_failure: null,
+        outdated_reasons: ['new_moon'],
+        brief: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('refuses a files_cut gap without numbers', async () => {
+    const { PrBrief } = await import('@devdigest/shared');
+    expect(PrBrief.safeParse({ ...brief, gaps: [{ kind: 'files_cut' }] }).success).toBe(false);
+  });
+
+  it('parses PrBriefStarted', async () => {
+    const { PrBriefStarted } = await import('@devdigest/shared');
+    expect(PrBriefStarted.parse({ status: 'generating' })).toEqual({ status: 'generating' });
   });
 });

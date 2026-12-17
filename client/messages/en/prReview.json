@@ -184,6 +184,7 @@
   },
   "diff": {
     "postError": "Couldn't post the comment to GitHub.",
+    "fileNotInDiff": "File not in this PR's diff",
     "hideComments": "Hide comments ({count})",
     "showComments": "Show comments ({count})",
     "title": "Files changed · {count} files",

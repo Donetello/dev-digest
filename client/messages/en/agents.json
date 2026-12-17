@@ -46,6 +46,7 @@
     "tabs": {
       "config": "Config",
       "skills": "Skills",
+      "context": "Context",
       "evals": "Evals",
       "stats": "Stats",
       "ci": "CI"
@@ -112,6 +113,15 @@
     "listLabel": "Skills",
     "noMatch": "No skills match “{query}”.",
     "filterLabel": "Filter skills"
+  },
+  "context": {
+    "title": "Project context",
+    "badge": "{attached} of {total} attached",
+    "intro": "Documents of {repo}. Order matters — earlier docs appear earlier in the assembled ## Project context block. Toggle to attach.",
+    "hint": {
+      "map-reduce": "This agent sends one request per changed file. These documents are sent with each of them.",
+      "auto": "On PRs with more than 400 changed lines in several files this agent sends one request per changed file. These documents are sent with each of them."
+    }
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

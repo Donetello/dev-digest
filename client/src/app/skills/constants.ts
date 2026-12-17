@@ -2,7 +2,7 @@
 import type { SkillType } from "@devdigest/shared";
 
 /** Tabs of a skill, in display order; the active one lives in `?tab=`. */
-export const SKILL_TABS = ["config", "preview", "evals", "stats", "versions"] as const;
+export const SKILL_TABS = ["config", "context", "preview", "evals", "stats", "versions"] as const;
 export type SkillTab = (typeof SKILL_TABS)[number];
 export const DEFAULT_SKILL_TAB: SkillTab = "config";
 

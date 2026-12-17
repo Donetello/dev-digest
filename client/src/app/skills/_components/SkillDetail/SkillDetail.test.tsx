@@ -17,6 +17,26 @@ vi.mock("@/lib/hooks/skills", () => ({
   useRestoreSkillVersion: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+vi.mock("@/lib/hooks/project-context", () => ({
+  useContextDocuments: () => ({
+    data: { status: "ready", commit: "abc", tokens_total: 0, documents: [] },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useAttachedContext: () => ({
+    data: { attached: [{ path: "specs/a.md", state: "ok", tokens: 5 }], tokens_total: 5 },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useSetAttachedContext: () => ({ mutate: vi.fn() }),
+}));
+vi.mock("@/lib/repo-context", () => ({
+  useActiveRepo: () => ({ activeRepo: { id: "r1", full_name: "acme/api" }, reposLoaded: true }),
+}));
+
+import contextMessages from "../../../../../messages/en/context.json";
 import { SkillsLabProvider } from "../SkillsLabContext";
 import { SkillDetail } from "./SkillDetail";
 
@@ -26,7 +46,7 @@ const SKILL = detailOf(SKILLS[0]!);
 
 function ui(tab: SkillTab, onTabChange: (tab: SkillTab) => void = () => {}) {
   return (
-    <NextIntlClientProvider locale="en" messages={{ skills: messages }}>
+    <NextIntlClientProvider locale="en" messages={{ skills: messages, context: contextMessages }}>
       <ToastProvider>
         <SkillsLabProvider>
           <SkillDetail skill={SKILL} tab={tab} onTabChange={onTabChange} enabled onToggleEnabled={() => {}} />
@@ -44,6 +64,17 @@ describe("SkillDetail", () => {
     expect(run).toBeEnabled();
     fireEvent.click(run);
     expect(onTabChange).toHaveBeenCalledWith("evals");
+  });
+
+  it("has a Context tab after Config with its own title, badge and no strategy hint or From skills", () => {
+    render(ui("context"));
+    const tabs = screen.getAllByRole("button").map((x) => x.textContent?.trim());
+    expect(tabs.indexOf("Context")).toBe(tabs.indexOf("Config") + 1);
+    expect(screen.getByRole("heading", { name: "Project context to use" })).toBeInTheDocument();
+    expect(screen.getByText("1 attached")).toBeInTheDocument();
+    expect(screen.getByText("Documents of acme/api. Any agent using this skill inherits these documents.")).toBeInTheDocument();
+    expect(screen.queryByText("From skills")).toBeNull();
+    expect(screen.queryByText(/one request per changed file/)).toBeNull();
   });
 
   it("keeps unsaved Config edits when the user looks at another tab and comes back", () => {

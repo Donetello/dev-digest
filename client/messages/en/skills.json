@@ -51,10 +51,16 @@
   },
   "tabs": {
     "config": "Config",
+    "context": "Context",
     "preview": "Preview",
     "evals": "Evals",
     "stats": "Stats",
     "versions": "Versions"
+  },
+  "context": {
+    "title": "Project context to use",
+    "badge": "{attached} attached",
+    "intro": "Documents of {repo}. Any agent using this skill inherits these documents."
   },
   "config": {
     "title": "Configuration",

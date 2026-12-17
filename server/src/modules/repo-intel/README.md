@@ -18,13 +18,22 @@ flowchart LR
   CLONE["git clone / fetch"] --> WALK["walk.ts<br/>discover source files"]
   WALK --> AST["ast-grep adapter<br/>symbols + references"]
   AST --> EDGES["import graph<br/>(dependency-cruiser)"]
+  EDGES --> CALLS["reexports.ts<br/>call → declaring file"]
   EDGES --> RANK["rank.ts<br/>PageRank + git hotness → file rank"]
   RANK --> MAP["repo-map.ts<br/>compact repo skeleton (cached)"]
   AST --> DB[("Postgres<br/>symbols · references · file_edges · file_rank · repo_map_cache")]
   EDGES --> DB
+  CALLS --> DB
   RANK --> DB
   MAP --> DB
 ```
+
+`references.decl_file` is the file that declares the called symbol. A symbol of a
+directly imported file is found by name; one that comes through
+`export … from './x'` (the `index.ts` of a package) by following the names the
+file really imports. Anything uncertain stays `NULL`, i.e. it is not a caller:
+two candidate files, a renamed symbol, a package outside the repository, a name
+taken out of a namespace by destructuring.
 
 Full vs incremental indexing lives in `pipeline/{full,incremental}.ts`; an
 unindexed or partially-indexed repo degrades gracefully (the facade returns empty

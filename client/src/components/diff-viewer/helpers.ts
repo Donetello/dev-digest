@@ -23,6 +23,12 @@ export interface DiffFinding {
   title: string;
 }
 
+/** A file (and a line of it) the user came to from outside the diff, e.g. from the PR brief. */
+export interface DiffTarget {
+  path: string;
+  line: number | null;
+}
+
 export interface Line {
   kind: "add" | "del" | "ctx" | "hunk";
   text: string;

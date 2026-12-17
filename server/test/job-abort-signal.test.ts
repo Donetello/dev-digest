@@ -149,6 +149,7 @@ function abortingParser(controller: AbortController) {
     parseReferences: () => [],
     parseImports: () => [],
     parseInvocationHeads: () => [],
+    parseModule: () => ({ imports: [], exports: [], calls: [] }),
   };
   return { parser, parsed };
 }

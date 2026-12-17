@@ -1,0 +1,20 @@
+{
+  "$comment": "Tests that fail on one platform before any change. scripts/run-checks.mjs reports them as known, not as a failure. Add an entry only for a failure proven on an unchanged tree and recorded in the package's INSIGHTS.md; never to make a change pass. `test` is the full name Vitest reports.",
+  "failures": [
+    {
+      "package": "server",
+      "platform": "win32",
+      "source": "server/INSIGHTS.md, the entry on the 8 unit tests that fail on Windows",
+      "tests": [
+        { "file": "test/git-adapter-safety.test.ts", "test": "SimpleGitClient.clonePathFor maps owner/name under cloneDir" },
+        { "file": "test/git-adapter-safety.test.ts", "test": "SimpleGitClient.clone clones with a token configured, without writing the token into .git/config" },
+        { "file": "test/indexer-pipeline.test.ts", "test": "runFullIndex walks, parses, persists, and stamps status=\"full\" with INDEXER_VERSION" },
+        { "file": "test/indexer-pipeline.test.ts", "test": "runIncremental no state row → delegates to runFullIndex" },
+        { "file": "test/indexer-pipeline.test.ts", "test": "runIncremental indexer-version mismatch → delegates to runFullIndex" },
+        { "file": "test/indexer-pipeline.test.ts", "test": "runIncremental reparses changed slice and bumps counters" },
+        { "file": "test/indexer-pipeline.test.ts", "test": "runIncremental large diff (> threshold) → delegates to runFullIndex" },
+        { "file": "test/indexer-pipeline.test.ts", "test": "runIncremental diff failure → falls back to full index" }
+      ]
+    }
+  ]
+}

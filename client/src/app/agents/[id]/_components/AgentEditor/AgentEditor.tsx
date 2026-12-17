@@ -1,5 +1,6 @@
-/* AgentEditor — agent editor tabs: Config (model + system prompt) and Skills
-   (linked skills in prompt order). Later milestones add Evals/Stats/CI.
+/* AgentEditor — agent editor tabs: Config (model + system prompt), Skills
+   (linked skills in prompt order) and Context (project documents attached to the agent).
+   Later milestones add Evals/Stats/CI.
    Tab state still lives in ?tab= for forward-compatibility. */
 "use client";
 
@@ -7,6 +8,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Tabs } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
+import { ContextTab } from "@/components/project-context";
 import { ConfigTab } from "./_components/ConfigTab";
 import { SkillsTab } from "./_components/SkillsTab";
 import { TABS } from "./constants";
@@ -23,6 +25,15 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
       <div style={s.body}>
         {tab === "skills" ? (
           <SkillsTab key={agent.id} agent={agent} />
+        ) : tab === "context" ? (
+          <ContextTab
+            key={agent.id}
+            owner={{ kind: "agent", id: agent.id }}
+            title={t("context.title")}
+            intro={(repo) => t("context.intro", { repo })}
+            badge={(attached, total) => t("context.badge", { attached, total })}
+            hint={agent.strategy === "single-pass" ? undefined : t(`context.hint.${agent.strategy}`)}
+          />
         ) : (
           // key: a different agent remounts the form, so its draft starts from that agent.
           <ConfigTab key={agent.id} agent={agent} />

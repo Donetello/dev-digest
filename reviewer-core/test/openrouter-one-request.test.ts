@@ -1,0 +1,154 @@
+import { describe, it, expect } from 'vitest';
+import { z } from 'zod';
+import { OpenRouterProvider, unusableAnswerUsage } from '../src/index.js';
+
+/**
+ * AC-34, AC-41, AC-44 — OpenRouterProvider with an injected `fetch` and a
+ * deadline. No network: the SDK talks to a fake.
+ */
+
+const Answer = z.object({ ok: z.boolean() });
+const req = {
+  model: 'deepseek/deepseek-v4-flash',
+  schema: Answer,
+  schemaName: 'Answer',
+  messages: [{ role: 'user' as const, content: 'hi' }],
+  maxRetries: 0,
+};
+
+function completion(content: string, usage?: Record<string, unknown>): Response {
+  return new Response(
+    JSON.stringify({
+      id: 'x',
+      object: 'chat.completion',
+      created: 1,
+      model: req.model,
+      choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }],
+      ...(usage ? { usage } : {}),
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } },
+  );
+}
+
+interface Seen {
+  url: string;
+  headers: Headers;
+  signal: AbortSignal | undefined;
+}
+
+function fake(handler: (seen: Seen) => Response | Promise<Response>) {
+  const seen: Seen[] = [];
+  const fn = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const s: Seen = { url, headers: new Headers(init?.headers), signal: init?.signal ?? undefined };
+    seen.push(s);
+    return handler(s);
+  }) as typeof fetch;
+  return { fn, seen };
+}
+
+function make(f: typeof fetch, extra: { deadlineMs?: number } = {}) {
+  return new OpenRouterProvider('not-a-real-key', {
+    fetch: f,
+    maxRetries: 0,
+    estimateCost: () => null,
+    ...extra,
+  });
+}
+
+describe('OpenRouterProvider with an injected fetch', () => {
+  it('sends the key and the usage flag through the injected fetch, once', async () => {
+    const f = fake(() =>
+      completion('{"ok":true}', { prompt_tokens: 5, completion_tokens: 2, cost: 0.001 }),
+    );
+    const res = await make(f.fn).completeStructured(req);
+    expect(res.data).toEqual({ ok: true });
+    expect(res.tokensIn).toBe(5);
+    expect(res.costUsd).toBe(0.001);
+    expect(f.seen).toHaveLength(1);
+    expect(f.seen[0]!.headers.get('authorization')).toBe('Bearer not-a-real-key');
+    expect(f.seen[0]!.url).toContain('/chat/completions');
+  });
+
+  it('accepts a valid object inside a code fence or prose', async () => {
+    const f = fake(() => completion('Here you go:\n```json\n{"ok":true}\n```'));
+    const res = await make(f.fn).completeStructured(req);
+    expect(res.data).toEqual({ ok: true });
+  });
+
+  it('marks an answer without any JSON with the reported usage', async () => {
+    const f = fake(() => completion('no json here', { prompt_tokens: 7, completion_tokens: 3 }));
+    const err = await make(f.fn)
+      .completeStructured(req)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(unusableAnswerUsage(err)).toEqual({ tokensIn: 7, tokensOut: 3, costUsd: null });
+    expect(f.seen).toHaveLength(1);
+  });
+
+  it('marks a wrong shape with the reported usage', async () => {
+    const f = fake(() =>
+      completion('{"ok":"yes"}', { prompt_tokens: 4, completion_tokens: 1, cost: 0.5 }),
+    );
+    const err = await make(f.fn)
+      .completeStructured(req)
+      .catch((e: unknown) => e);
+    expect(unusableAnswerUsage(err)).toEqual({ tokensIn: 4, tokensOut: 1, costUsd: 0.5 });
+  });
+
+  it('no choices: marked only when the body has usage (A-7)', async () => {
+    const withUsage = fake(
+      () =>
+        new Response(JSON.stringify({ usage: { prompt_tokens: 9, completion_tokens: 0 } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const e1 = await make(withUsage.fn)
+      .completeStructured(req)
+      .catch((e: unknown) => e);
+    expect(unusableAnswerUsage(e1)).toEqual({ tokensIn: 9, tokensOut: 0, costUsd: null });
+
+    const without = fake(
+      () =>
+        new Response(JSON.stringify({ error: { message: 'moderated' } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const e2 = await make(without.fn)
+      .completeStructured(req)
+      .catch((e: unknown) => e);
+    expect(e2).toBeInstanceOf(Error);
+    expect(unusableAnswerUsage(e2)).toBeNull();
+  });
+
+  it('a body that never ends: TimeoutError at the deadline, signal aborted', async () => {
+    const f = fake(
+      (s) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              s.signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const err = await make(f.fn, { deadlineMs: 50 })
+      .completeStructured(req)
+      .catch((e: unknown) => e);
+    expect((err as Error).name).toBe('TimeoutError');
+    expect(f.seen).toHaveLength(1);
+    expect(f.seen[0]!.signal?.aborted).toBe(true);
+  });
+
+  it('an ordinary error is not marked and not a TimeoutError', async () => {
+    const f = fake(() => new Response('{}', { status: 400 }));
+    const err = await make(f.fn, { deadlineMs: 5_000 })
+      .completeStructured(req)
+      .catch((e: unknown) => e);
+    expect((err as Error).name).not.toBe('TimeoutError');
+    expect(unusableAnswerUsage(err)).toBeNull();
+  });
+});

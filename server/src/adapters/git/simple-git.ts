@@ -10,7 +10,13 @@ import type {
 } from '@devdigest/shared';
 import { normalizeRepoPath } from '@devdigest/reviewer-core';
 import { parseUnifiedDiff } from '../../platform/diff-parser.js';
-import type { AbortableCloneOptions, AbortableGitClient, GitRefReader } from '../../platform/ports.js';
+import { headStateOf } from './run-git.js';
+import type {
+  AbortableCloneOptions,
+  AbortableGitClient,
+  DefaultBranchReader,
+  GitRefReader,
+} from '../../platform/ports.js';
 
 /**
  * Depth fetched by `sync()`. Deeper than the shallow clone (CLONE_DEPTH=1) so the
@@ -126,8 +132,10 @@ function isPlainSegment(s: string): boolean {
  *    the remote URL, so it never lands in the clone's `.git/config`, and it is
  *    scoped to github.com so a redirect cannot carry it to another host.
  */
-export class SimpleGitClient implements AbortableGitClient, GitRefReader {
+export class SimpleGitClient implements AbortableGitClient, GitRefReader, DefaultBranchReader {
   private readonly root: string;
+  /** The last `clone()` of each folder; the next one waits for it. */
+  private readonly cloneQueue = new Map<string, Promise<void>>();
 
   constructor(
     cloneDir: string,
@@ -199,20 +207,49 @@ export class SimpleGitClient implements AbortableGitClient, GitRefReader {
     }
   }
 
+  /**
+   * Calls for the same folder run one after another: a second refresh must never delete a checkout
+   * that the first one is still writing. The abort signal is checked again once the turn comes.
+   */
   async clone(repo: RepoRef, url: string, opts?: AbortableCloneOptions): Promise<{ path: string }> {
+    const dest = this.clonePathFor(repo);
+    opts?.signal?.throwIfAborted();
+    const previous = this.cloneQueue.get(dest) ?? Promise.resolve();
+    const turn = previous.then(() => this.cloneNow(repo, url, opts));
+    const tail = turn.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.cloneQueue.set(dest, tail);
+    void tail.then(() => {
+      if (this.cloneQueue.get(dest) === tail) this.cloneQueue.delete(dest);
+    });
+    return turn;
+  }
+
+  /** A clone is complete only with a commit at HEAD and `.git/index`, which git writes last. */
+  private async isCompleteClone(dest: string): Promise<boolean> {
+    if (!(await this.exists(join(dest, '.git', 'index')))) return false;
+    const head = await headStateOf(join(dest, '.git'));
+    // git could not run or timed out: nothing is known about the clone, so it is never deleted
+    if (head.state === 'unavailable') throw new Error('git is not available: the clone was not checked');
+    return head.state === 'commit';
+  }
+
+  private async cloneNow(repo: RepoRef, url: string, opts?: AbortableCloneOptions): Promise<{ path: string }> {
     const dest = this.clonePathFor(repo);
     const signal = opts?.signal;
     // Already cancelled (job timed out while queued behind I/O): do nothing.
     signal?.throwIfAborted();
     await mkdir(join(this.root, repo.owner), { recursive: true });
-    if (await this.exists(join(dest, '.git'))) {
+    if (await this.isCompleteClone(dest)) {
       // already cloned → fetch latest
       await this.scrubRemote(dest, repo);
       await (await this.netGit(dest, signal)).fetch();
       return { path: dest };
     }
-    // A prior clone may have timed out mid-write, leaving a partial dir without
-    // a .git — git clone refuses a non-empty dest, so clear it first.
+    // A prior clone may have timed out mid-write, leaving a partial dir (no .git, no commit at
+    // HEAD or no index) — git clone refuses a non-empty dest, so clear it first.
     if (await this.exists(dest)) await rm(dest, { recursive: true, force: true });
     // `core.symlinks=false`: a symlink committed to the (untrusted) repo is
     // checked out as a small text file holding its target, not a live link
@@ -245,10 +282,31 @@ export class SimpleGitClient implements AbortableGitClient, GitRefReader {
     // full reindex when it isn't.
     const dest = this.clonePathFor(repo);
     await this.scrubRemote(dest, repo);
+    if (branch.startsWith('-')) throw new Error(`Refusing branch name '${branch}'`);
     await (await this.netGit(dest)).fetch(['origin', branch, '--depth', String(RESYNC_FETCH_DEPTH)]);
     const g = this.git(repo);
-    await g.reset(['--hard', `origin/${branch}`]);
+    // `FETCH_HEAD`, not `origin/<branch>`: a shallow clone tracks only its first
+    // branch, so the remote-tracking ref of another branch does not exist.
+    await g.reset(['--hard', 'FETCH_HEAD']);
     return { head: (await g.revparse(['HEAD'])).trim() };
+  }
+
+  /**
+   * The branch the remote's HEAD points to (`ls-remote --symref origin HEAD`).
+   * Network call: used by a sync only. `null` when it cannot be told.
+   */
+  async remoteDefaultBranch(repo: RepoRef): Promise<string | null> {
+    try {
+      const dest = this.clonePathFor(repo);
+      await this.scrubRemote(dest, repo);
+      const raw = await (await this.netGit(dest)).raw(['ls-remote', '--symref', 'origin', 'HEAD']);
+      const m = /^ref: refs\/heads\/([^\t\r\n]+)\tHEAD\s*$/m.exec(raw);
+      const name = m?.[1];
+      if (!name || name.startsWith('-')) return null;
+      return name;
+    } catch {
+      return null;
+    }
   }
 
   async currentHead(repo: RepoRef): Promise<string> {

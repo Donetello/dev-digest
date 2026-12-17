@@ -4,6 +4,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiError } from "../api";
 import { queryKeys } from "./query-keys";
+import { invalidateProjectContext } from "./project-context";
 import type {
   Agent,
   AgentListItem,
@@ -87,6 +88,8 @@ export function useDeleteAgent() {
       // left to garbage-collect: removing it while the editor still observes it refetches a 404.
       qc.setQueryData<AgentListItem[]>(queryKeys.agents(), (list) => list?.filter((a) => a.id !== id));
       qc.invalidateQueries({ queryKey: queryKeys.agents() });
+      // Its documents no longer count for "Used by" and from-skills lists.
+      void invalidateProjectContext(qc);
     },
   });
 }
@@ -142,6 +145,7 @@ export function useSetAgentSkills(options: { onError?: (error: ApiError) => void
         qc.invalidateQueries({ queryKey: queryKeys.agents() }),
         qc.invalidateQueries({ queryKey: queryKeys.skills() }),
         qc.invalidateQueries({ queryKey: queryKeys.skillAll() }),
+        invalidateProjectContext(qc),
       ]);
     },
   });

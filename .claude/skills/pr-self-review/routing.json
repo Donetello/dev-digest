@@ -4,6 +4,7 @@
   "baseBranch": "main",
   "batch": { "maxFiles": 15, "maxAddedLines": 1500 },
   "confirmAboveBatches": 12,
+  "tokensPerBatch": 100000,
   "codeExtensions": ["ts", "tsx", "js", "jsx", "mjs", "cjs", "css", "sql", "sh", "yml", "yaml"],
   "ignore": [
     "**/node_modules/**",
@@ -28,6 +29,12 @@
       "pair": ["client/src/vendor/shared/", "server/src/vendor/shared/"],
       "review": true,
       "why": "CLAUDE.md do-not-touch: the two copies of vendor/shared may only change together"
+    },
+    {
+      "kind": "sidebar-menu",
+      "paths": ["client/src/vendor/ui/nav.ts"],
+      "review": true,
+      "why": "Owner exception 2026-12-15: a new sidebar item can only be added here (vendored Sidebar.tsx imports NAV from it). Reviewed as normal code. Must stay above the vendored rule: the first match wins"
     },
     {
       "kind": "vendored",
@@ -138,6 +145,8 @@
     },
     { "skill": "mermaid-diagram", "review": false },
     { "skill": "engineering-insights", "review": false },
+    { "skill": "ux-states-a11y", "review": false },
+    { "skill": "implement", "review": false },
     { "skill": "pr-self-review", "review": false }
   ]
 }

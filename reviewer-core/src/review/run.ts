@@ -9,6 +9,7 @@ import type {
 import { Review as ReviewSchema } from '@devdigest/shared';
 import {
   assemblePrompt,
+  type ProjectDocument,
   type PromptIntent,
   type PromptSectionStat,
   type TokenCounter,
@@ -68,8 +69,8 @@ export interface ReviewInput {
   skills?: string[];
   /** Curated memory items. */
   memory?: string[];
-  /** Project-context spec chunks (untrusted; delimiter-wrapped downstream). */
-  specs?: string[];
+  /** Project documents (path + full text; untrusted, delimiter-wrapped downstream). */
+  specs?: ProjectDocument[];
   /**
    * Optional callers-of-changed-symbols digest (T1.3). Untrusted; rendered
    * before the diff section. Empty/undefined → section omitted.

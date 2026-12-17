@@ -1,5 +1,5 @@
 /** FileCard — files with findings get a dot, open by default and mark the finding lines. */
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { PrFile } from "@/lib/types";
@@ -84,5 +84,49 @@ describe("FileCard — finding cards", () => {
     renderCard([FINDING]);
     expect(screen.queryByText(/^card /)).not.toBeInTheDocument();
     expect(screen.queryByText(/outside the diff/)).not.toBeInTheDocument();
+  });
+});
+
+describe("FileCard - target (the PR brief)", () => {
+  const renderTarget = (target: { path: string; line: number | null } | null, file: PrFile = BIG) =>
+    render(
+      <NextIntlClientProvider locale="en" messages={{ shell: shellMessages }}>
+        <FileCard file={file} target={target} />
+      </NextIntlClientProvider>,
+    );
+
+  it("opens a large collapsed file, gives it the blue border and the focus, and scrolls to it (AC-43)", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { container } = renderTarget({ path: "src/big.ts", line: null });
+    expect(screen.getByText("const key = 'sk_live';")).toBeInTheDocument();
+    const card = container.querySelector("[data-target-file]") as HTMLElement;
+    expect(card).toHaveStyle({ border: "1px solid var(--accent)" });
+    expect(card).toHaveFocus();
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it("marks the row of the line, and only the file when the line is not in the diff (EC-9)", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const first = renderTarget({ path: "src/big.ts", line: 2 });
+    const marked = first.container.querySelectorAll("[data-brief-target-line]");
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveTextContent("export default key;");
+    cleanup();
+    const second = renderTarget({ path: "src/big.ts", line: 99 });
+    expect(second.container.querySelectorAll("[data-brief-target-line]")).toHaveLength(0);
+    expect(second.container.querySelector("[data-target-file]")).not.toBeNull();
+  });
+
+  it("a card that is not the target stays as it is", () => {
+    const { container } = renderTarget({ path: "other.ts", line: 1 });
+    expect(container.querySelector("[data-target-file]")).toBeNull();
+    expect(screen.queryByText("const key = 'sk_live';")).not.toBeInTheDocument();
+  });
+
+  it("a binary file shows the 'no diff text' message (EC-8)", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    renderTarget({ path: "img.png", line: 3 }, { path: "img.png", additions: 0, deletions: 0, patch: null } as PrFile);
+    expect(screen.getByText(shellMessages.diffViewer.noDiffText)).toBeInTheDocument();
   });
 });

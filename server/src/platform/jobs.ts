@@ -20,7 +20,7 @@ import { TimeoutError, withRetry } from './resilience.js';
 export interface JobContext {
   jobId: string;
   /**
-   * Aborted when the attempt exceeds the runner's timeout. Cooperative only:
+   * Aborted when the attempt exceeds the job's timeout. Cooperative only:
    * a handler that does not watch the signal (or pass it on to the I/O it
    * starts) KEEPS RUNNING after the job is marked failed — JavaScript has no
    * way to force-stop a promise. The runner then releases the queue slot, so
@@ -33,10 +33,21 @@ export type JobHandler = (payload: unknown, ctx: JobContext) => Promise<void>;
 
 export interface JobRunnerOptions {
   concurrency?: number;
+  /** Limit per attempt for kinds registered without their own (default 120s). */
   timeoutMs?: number;
   retries?: number;
   /** Base of the exponential backoff between attempts (default 250ms). */
   retryBaseDelayMs?: number;
+}
+
+export interface JobKindOptions {
+  /** Limit per attempt for this kind only, instead of the runner's. */
+  timeoutMs?: number;
+}
+
+interface RegisteredJob {
+  handler: JobHandler;
+  timeoutMs: number;
 }
 
 export interface EnqueuedJob {
@@ -53,7 +64,7 @@ export const JOB_INTERRUPTED_ERROR = 'Interrupted: the server stopped before thi
 
 export class JobRunner {
   private queue: PQueue;
-  private handlers = new Map<string, JobHandler>();
+  private handlers = new Map<string, RegisteredJob>();
   private timeoutMs: number;
   private retries: number;
   private retryBaseDelayMs: number;
@@ -68,13 +79,13 @@ export class JobRunner {
     this.retryBaseDelayMs = opts.retryBaseDelayMs ?? 250;
   }
 
-  register(kind: string, handler: JobHandler): void {
-    this.handlers.set(kind, handler);
+  register(kind: string, handler: JobHandler, opts: JobKindOptions = {}): void {
+    this.handlers.set(kind, { handler, timeoutMs: opts.timeoutMs ?? this.timeoutMs });
   }
 
   async enqueue(workspaceId: string, kind: string, payload: unknown): Promise<EnqueuedJob> {
-    const handler = this.handlers.get(kind);
-    if (!handler) throw new Error(`No job handler registered for kind '${kind}'`);
+    const registered = this.handlers.get(kind);
+    if (!registered) throw new Error(`No job handler registered for kind '${kind}'`);
 
     const [row] = await this.db
       .insert(t.jobs)
@@ -99,7 +110,7 @@ export class JobRunner {
             // Recorded BEFORE the attempt so the row shows how many tries were
             // started, whether the job then succeeds, fails or the process dies.
             await this.db.update(t.jobs).set({ attempts: attempt }).where(eq(t.jobs.id, jobId));
-            await this.runAttempt(handler, payload, jobId);
+            await this.runAttempt(registered, payload, jobId);
           },
           { retries: this.retries, baseDelayMs: this.retryBaseDelayMs },
         );
@@ -133,16 +144,20 @@ export class JobRunner {
    * attempt rejects with TimeoutError right away — whether or not the handler
    * reacted (see JobContext.signal).
    */
-  private async runAttempt(handler: JobHandler, payload: unknown, jobId: string): Promise<void> {
+  private async runAttempt(
+    { handler, timeoutMs }: RegisteredJob,
+    payload: unknown,
+    jobId: string,
+  ): Promise<void> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
-      if (this.timeoutMs > 0) {
+      if (timeoutMs > 0) {
         timer = setTimeout(() => {
-          const err = new TimeoutError(this.timeoutMs);
+          const err = new TimeoutError(timeoutMs);
           controller.abort(err);
           reject(err);
-        }, this.timeoutMs);
+        }, timeoutMs);
       }
     });
     try {

@@ -188,6 +188,29 @@ describe('S-13 GitHub adapter', () => {
     expect(pr.commits).toHaveLength(120);
   });
 
+  it('getPullRequest maps the committer date of a commit; committed_at stays the author date (F-6)', async () => {
+    const { fn } = fakeFetch((call) => {
+      if (call.path.endsWith('/pulls/7')) return json(prPayload);
+      if (call.path.endsWith('/pulls/7/files')) return paged(call, 0, () => ({}));
+      if (call.path.endsWith('/pulls/7/commits')) {
+        return paged(call, 2, (i) => ({
+          sha: `sha${i}`,
+          commit: {
+            message: `c${i}`,
+            author: { name: 'dev', date: '2026-01-01T00:00:00Z' },
+            ...(i === 0 ? { committer: { name: 'dev', date: '2026-02-02T00:00:00Z' } } : {}),
+          },
+          author: { login: 'dev' },
+        }));
+      }
+      return json({ message: 'Not Found' }, 404);
+    });
+    const gh = new OctokitGitHubClient(TOKEN, { fetch: fn, retry: FAST_RETRY });
+    const pr = await gh.getPullRequest(REPO, 7);
+    expect(pr.commits[0]).toMatchObject({ committed_at: '2026-01-01T00:00:00Z', committer_date: '2026-02-02T00:00:00Z' });
+    expect(pr.commits[1]!.committer_date).toBeNull();
+  });
+
   it('listReviewComments returns more than 100 comments', async () => {
     const { fn } = fakeFetch((call) =>
       paged(call, 130, (i) => ({

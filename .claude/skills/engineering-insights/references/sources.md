@@ -34,7 +34,7 @@ Takeaway for us: short procedural body, description with explicit "Use when", de
 
 ## Hooks (implemented in `.claude/settings.json` + `.claude/hooks/`)
 Source: code.claude.com/docs/en/hooks, read in chunks (UserPromptSubmit and trust sections only via summary - re-check if behaviour surprises).
-- `UserPromptSubmit`: plain stdout on exit 0 is added as context (cap 10,000 chars) -> `insights-context.mjs` injects root + matched modules' INSIGHTS.md (~9,000 chars max).
+- `UserPromptSubmit`: plain stdout on exit 0 is added as context (cap 10,000 chars) -> `insights-context.mjs` lists the entry titles of the matched modules and the root with line numbers (9,500 chars max).
 - `Stop`: fires after **every** turn, not at session end; `{"decision":"block","reason":...}` continues the turn; `stop_hook_active` guard; 8 consecutive blocks are overridden by Claude Code -> `insights-stop.mjs` blocks at most once per session, only if `git status` shows non-INSIGHTS/non-`.claude/` changes.
 - `SessionEnd`: ~1.5 s timeout, no decision control -> not used.
 - Windows: exec form (`command` + `args`) needs a real executable (`node` works; `.cmd`/`.bat` do not). `${CLAUDE_PROJECT_DIR}` in `args` is shown in the docs' examples.

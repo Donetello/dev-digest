@@ -16,8 +16,6 @@ import type {
   Repo,
   PrMeta,
   PrDetail,
-  SpecFile,
-  IndexStatus,
 } from "../types";
 
 // ---- Settings (F1: GET/PUT /settings, POST /settings/test-connection) ----
@@ -65,10 +63,11 @@ export function useSecretsStatus() {
 }
 
 // ---- Repos (F1: GET/POST /repos, refresh, delete) ----
-export function useRepos() {
+export function useRepos(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.repos(),
     queryFn: () => api.get<Repo[]>("/repos"),
+    enabled: options.enabled ?? true,
   });
 }
 
@@ -87,6 +86,7 @@ export function useRefreshRepo() {
     onSuccess: (_d, repoId) => {
       qc.invalidateQueries({ queryKey: queryKeys.repos() });
       qc.invalidateQueries({ queryKey: queryKeys.pulls(repoId) });
+      qc.invalidateQueries({ queryKey: queryKeys.onboardingTour(repoId) });
     },
   });
 }
@@ -117,22 +117,5 @@ export function usePullDetail(prId: string | number | null | undefined) {
     queryKey: queryKeys.pull(prId),
     queryFn: () => api.get<PrDetail>(`/pulls/${prId}`),
     enabled: prId != null,
-  });
-}
-
-// ---- Project Context (A3 contract; safe to call once API exposes it) ----
-export function useContextFiles(repoId: string | null | undefined) {
-  return useQuery({
-    queryKey: queryKeys.context(repoId),
-    queryFn: () => api.get<SpecFile[]>(`/repos/${repoId}/context`),
-    enabled: !!repoId,
-  });
-}
-
-export function useReindexContext() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (repoId: string) => api.post<IndexStatus>(`/repos/${repoId}/context/reindex`),
-    onSuccess: (_d, repoId) => qc.invalidateQueries({ queryKey: queryKeys.context(repoId) }),
   });
 }

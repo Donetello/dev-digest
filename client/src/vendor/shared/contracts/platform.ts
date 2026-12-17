@@ -57,10 +57,10 @@ export const FEATURE_MODELS: FeatureModelDef[] = [
   },
   {
     id: 'risk_brief',
-    label: 'Risk Brief',
-    description: 'Assesses merge risks for a pull request.',
-    defaultProvider: 'openai',
-    defaultModel: 'gpt-4.1',
+    label: 'PR Brief',
+    description: 'Writes the summary, risk areas and review focus of a pull request.',
+    defaultProvider: 'openrouter',
+    defaultModel: 'deepseek/deepseek-v4-flash',
   },
   {
     id: 'conformance',
@@ -190,6 +190,7 @@ export const PrCommit = z.object({
   message: z.string(),
   author: z.string(),
   committed_at: z.string().nullish(),
+  committer_date: z.string().nullish(),
 });
 export type PrCommit = z.infer<typeof PrCommit>;
 
@@ -241,23 +242,6 @@ export const PrCommentInput = z.object({
   in_reply_to: z.number().int().optional(),
 });
 export type PrCommentInput = z.infer<typeof PrCommentInput>;
-
-// ---- Project Context ----
-export const SpecFile = z.object({
-  path: z.string(),
-  content: z.string().nullish(),
-  size: z.number().int().nullish(),
-  updated_at: z.string().nullish(),
-});
-export type SpecFile = z.infer<typeof SpecFile>;
-
-export const IndexStatus = z.object({
-  status: z.enum(['idle', 'cloning', 'parsing', 'embedding', 'done', 'error']),
-  pct: z.number().min(0).max(100),
-  message: z.string().nullish(),
-  chunks_indexed: z.number().int().nullish(),
-});
-export type IndexStatus = z.infer<typeof IndexStatus>;
 
 // ---- Run request (review trigger; owned by A2, contract lives here) ----
 export const RunRequest = z.object({

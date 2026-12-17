@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import type { PrFile } from "@/lib/types";
 import { type DiffCommentApi } from "../comments";
 import { type DiffFindingApi } from "../findings";
-import { type DiffFinding } from "../helpers";
+import { type DiffFinding, type DiffTarget } from "../helpers";
 import { s } from "../styles";
 import { FileCard } from "../FileCard";
 
@@ -18,7 +18,10 @@ export function DiffViewer({
   commenting,
   findings,
   findingCards,
+  target,
 }: {
+  /** The file (and line) to open, mark and scroll to; each new object is a new jump. */
+  target?: DiffTarget | null;
   files: PrFile[];
   commenting?: DiffCommentApi;
   /** Review findings to mark in the diff (files with findings open by default). */
@@ -33,7 +36,14 @@ export function DiffViewer({
   return (
     <div style={s.list}>
       {files.map((f) => (
-        <FileCard key={f.path} file={f} commenting={commenting} findings={findings} findingCards={findingCards} />
+        <FileCard
+          key={f.path}
+          file={f}
+          commenting={commenting}
+          findings={findings}
+          findingCards={findingCards}
+          target={target}
+        />
       ))}
     </div>
   );

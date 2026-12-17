@@ -8,6 +8,7 @@ import {
   diffTotals,
   type DiffCommentApi,
   type DiffFindingApi,
+  type DiffTarget,
 } from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment, useFindingAction } from "@/lib/hooks/reviews";
 import { usePrSmartDiff } from "@/lib/hooks/smart-diff";
@@ -28,12 +29,30 @@ interface DiffTabProps {
   findings?: FindingRecord[];
   /** A review ran on this PR: group headers may show finding counts. */
   reviewed?: boolean;
+  /** The file (and line) the user came to, from the address or the PR brief: opened, marked, scrolled to. */
+  target?: DiffTarget | null;
 }
 
 type Order = "smart" | "original";
 
-export function DiffTab({ prId, filesCount, files, canComment, findings = [], reviewed = false }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, canComment, findings = [], reviewed = false, target = null }: DiffTabProps) {
   const t = useTranslations("prReview");
+  // A target that is not among the files: say so once, mark nothing, show the list from the top (AC-56).
+  const inDiff = !!target && files.some((f) => f.path === target.path);
+  const missing = !!target && !inDiff;
+  // The ref keeps a StrictMode double-run (and a re-render with the same target) from raising it twice.
+  const warnedFor = React.useRef<string | null>(null);
+  const targetKey = target ? `${target.path}:${target.line ?? ""}` : null;
+  React.useEffect(() => {
+    if (!missing) {
+      warnedFor.current = null;
+      return;
+    }
+    if (warnedFor.current === targetKey) return;
+    warnedFor.current = targetKey;
+    notify.warning(t("diff.fileNotInDiff"));
+  }, [missing, targetKey, t]);
+  const jump = inDiff ? target : null;
   const totals = diffTotals(files);
   // Dismissed findings are not marked; the rest carry the severity colour, icon and label.
   const diffFindings = React.useMemo(
@@ -92,7 +111,7 @@ export function DiffTab({ prId, filesCount, files, canComment, findings = [], re
   const showGroups = order === "smart" && groups != null;
 
   const viewer = (fs: PrFile[]) => (
-    <DiffViewer files={fs} commenting={commenting} findings={diffFindings} findingCards={findingCards} />
+    <DiffViewer files={fs} commenting={commenting} findings={diffFindings} findingCards={findingCards} target={jump} />
   );
 
   return (
@@ -146,7 +165,7 @@ export function DiffTab({ prId, filesCount, files, canComment, findings = [], re
           <Skeleton height={120} />
         </div>
       ) : showGroups ? (
-        <SmartDiffGroups groups={groups} showCounts={reviewed} renderFiles={viewer} />
+        <SmartDiffGroups groups={groups} showCounts={reviewed} renderFiles={viewer} target={jump} />
       ) : (
         viewer(files)
       )}

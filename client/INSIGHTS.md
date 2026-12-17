@@ -51,8 +51,26 @@ _Глухі кути й антипатерни: що пробували, чом�
   Працює: у `onSuccess` прибрати елемент із кешу списку (`setQueryData(list => list.filter(...))`) + інвалідувати список,
   деталь лишити збирачу сміття, і переходити одразу, без `await`. Доказ: `useDeleteAgent` у `lib/hooks/agents.ts`.
 
+- **Кнопка, що стає `disabled` від власного натискання, губить фокус клавіатури** · 2026-12-14 · confirmed
+  Стрілка «вгору» довела рядок до початку списку → отримала `disabled` → `document.activeElement` став `BODY`, і Tab починає
+  зі шапки. Що робити: `aria-disabled` + перевірка в `onClick`, а не `disabled`. Доказ: `ContextRow.tsx`, тест фокуса в
+  `ContextTab.test.tsx`, браузер. Той самий `disabled` лишився в `SkillsTab/_components/SkillRow/SkillRow.tsx:70,78`.
+  Update 2026-12-14: у `SkillRow.tsx` виправлено так само (тест у `SkillsTab.test.tsx`, браузер).
+
 ## Codebase Patterns
 _Конвенції й архітектурні рішення, яких немає в коді чи документації._
+
+- **Сторінку скролить внутрішній контейнер app-shell, а не `window`** · 2026-12-15 · confirmed
+  `window.scrollY` завжди 0, тож збереження/відновлення позиції через `window.scrollTo` нічого не робить: після Back з
+  Files changed у PR Brief фокус стояв на потрібній кнопці, але вона була на ~750 px вище видимої області. Що робити: брати
+  `scrollTop` найближчого предка з `overflow-y: auto|scroll`, а після фокусу — `scrollIntoView({block:"nearest"})`. jsdom
+  цього не бачить (тест хука був зелений), знайшов лише браузер. Доказ: `PrDetailView/useBriefJump.ts` (`scrollParent`).
+
+- **`vendor/ui` при reduced motion гасить усі анімації до 0.01 ms через `!important`** · 2026-12-15 · confirmed
+  `client/src/vendor/ui/styles.css:287-292` ставить `animation-duration: 0.01ms !important` на `*`, тож «статична» підсвітка
+  на 2 с при reduced motion зникає миттєво. Браузерна панель Claude звітує `prefers-reduced-motion: reduce`, тож там (і на
+  записі демо з неї) це видно завжди. Що робити: тривалість власного правила теж з `!important` на класі (клас сильніший за
+  `*`), vendor/ui не чіпати. Доказ: `getComputedStyle(.brief-target-line).animationDuration` = `1e-05s`.
 
 - **Ключі запитів — лише з `lib/hooks/query-keys.ts`, спільні мапи маршруту — поруч із `page.tsx`** · 2026-12-07 · confirmed
   `queryKeys.*` — єдине джерело ключів TanStack Query (у barrel `lib/hooks` не реекспортується). Мапи й хелпери, спільні для
@@ -87,6 +105,16 @@ _Конвенції й архітектурні рішення, яких нем�
   Чипи ендпоінтів Blast Radius за планом мали бути `var(--info)` і вийшли сірими. Синій (як у дизайні) — `--accent-text`/
   `--accent-bg`; жовтий — `--warn`/`--warn-bg`. Доказ: `src/vendor/ui/styles.css:14-32`, `BlastSymbolGroup.tsx`, браузер.
 
+- **UI-кит сам не проходить WCAG AA: `--text-muted` як текст, `--warn`/`--ok` у світлій темі, поля без фокуса** · 2026-12-13 · confirmed
+  `--text-muted` дає 2.9-3.7:1 в обох темах (треба 4.5), `--warn` у світлій — 2.9-3.2, білий на `--accent` у темній — 3.7;
+  `TextInput`/`SelectInput`/`Textarea` мають inline `outline: none`, `Modal`/`Drawer` не закриваються на Escape. Кит
+  вендорений, тож фіча обирає інший токен або виносить питання власнику. Найтихіший текст, що проходить, —
+  `--text-secondary`. Доказ: обчислено зі `src/vendor/ui/styles.css`; повна таблиця — `.claude/skills/ux-states-a11y/SKILL.md`.
+  Update 2026-12-14: `--crit` на `--crit-bg` (червоний бейдж) у світлій темі теж не проходить: 4,27:1. Працює
+  `color-mix(in srgb, var(--crit) 70%, var(--text-primary))` — 6,45:1 і більше в обох темах (`OVER_CAP_TEXT` у `ContextTab.tsx`).
+  Update 2026-12-14 (Onboarding Tour): крапка `--warn` у бейджі на `--bg-hover` у світлій темі — 2,85:1 (для графіки треба 3);
+  на `--bg-surface` — 3,05. `--text-secondary` і `--accent-text` пройшли на всій сторінці (мінімум 5,88:1, заміряно в браузері).
+
 - **Глобальний `MutationCache.onError` тостить кожну помилку мутації, навіть показану в полі** · 2026-12-08 · confirmed
   Модалка «Import from URL» показувала причину під полем, а знизу ще з'являвся тост «Import failed». Мутація, що сама
   показує помилку на місці, ставить `meta: { ...INLINE_ERROR_META }` (`lib/mutation-errors.ts`), і `providers.tsx` тоді
@@ -100,6 +128,12 @@ _Квірки залежностей, інструментів, версій, О
   `# Title` виглядає як звичайний текст, у `- item` немає маркерів: Tailwind preflight скидає `h1–h3`/`ul`, а для `.dd-md`
   стилів немає. Стилізувати через власний клас-обгортку в `app/globals.css` (зразок — `.skill-preview`), не через `.dd-md`,
   щоб не змінити інші екрани. vitest це не ловить (`css: false`), лише браузер. Доказ: вкладка Preview у Skills Lab.
+
+- **mermaid малює діаграму величезною й порожньою, коли в ОС увімкнено «зменшити рух»** · 2026-12-14 · confirmed
+  viewBox 2202 x 5226 замість 290 x 288, коробки розміром із крихту. Кит у `prefers-reduced-motion` ставить
+  `transition-duration: 0.01ms` на `*`, а `transition-property` типово `all`, тож зміна ширини `foreignObject` стає переходом і
+  mermaid міряє старі 2000 x 2000. Виправлено правилом `transition: none` для `#dd-mermaid-*` і тимчасового `#ddd-mermaid-*` в
+  `app/globals.css`. Те саме чекає будь-яку бібліотеку, що міряє одразу після зміни розміру. Тести (jsdom) цього не бачать.
 
 - **Один відсутній імпорт кладе весь `next dev`, а не лише свій маршрут** · 2026-12-08 · confirmed
   `index.ts`-заглушка, що реекспортує неіснуючий файл (`AgentEditor/_components/SkillsTab`), дає 500 на `/`, `/skills` і

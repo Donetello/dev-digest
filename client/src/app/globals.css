@@ -23,6 +23,23 @@
   }
 }
 
+/* Files changed, arriving from the PR brief: the line is marked once for about 2 seconds. With reduced motion
+   the mark appears and disappears at once, without a fade. */
+@keyframes briefTargetLine {
+  0%, 70% { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+  100% { box-shadow: inset 3px 0 0 transparent; }
+}
+@keyframes briefTargetLineStatic {
+  0% { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+  100% { box-shadow: none; }
+}
+.brief-target-line { animation: briefTargetLine 2s ease-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  /* vendor/ui forces animation-duration: 0.01ms !important on * here; a class selector beats * when both are
+     !important, so the mark stays visible the full 2 s. */
+  .brief-target-line { animation: briefTargetLineStatic 2s step-end 1; animation-duration: 2s !important; }
+}
+
 /* Skills Lab → Preview: headings and lists of a skill body, as in the design.
    Scoped to the Preview card so other markdown views keep their look. */
 .skill-preview h1 { font-size: 20px; font-weight: 700; margin: 0 0 12px; }
@@ -31,3 +48,37 @@
 .skill-preview ul { list-style: disc; padding-left: 22px; margin: 0 0 10px; }
 .skill-preview ol { list-style: decimal; padding-left: 22px; margin: 0 0 10px; }
 .skill-preview li { margin: 3px 0; color: var(--text-secondary); }
+
+/* Project Context: the formatted text of a repository document (DocumentMarkdown). */
+.project-doc { font-size: 14px; line-height: 1.6; color: var(--text-primary); overflow-wrap: anywhere; }
+.project-doc h1 { font-size: 22px; font-weight: 700; margin: 0 0 14px; }
+.project-doc h2 { font-size: 17px; font-weight: 700; margin: 20px 0 8px; }
+.project-doc h3 { font-size: 15px; font-weight: 700; margin: 16px 0 6px; }
+.project-doc h4, .project-doc h5, .project-doc h6 { font-size: 14px; font-weight: 700; margin: 12px 0 6px; }
+.project-doc p { margin: 0 0 10px; }
+.project-doc ul { list-style: disc; padding-left: 22px; margin: 0 0 10px; }
+.project-doc ol { list-style: decimal; padding-left: 22px; margin: 0 0 10px; }
+.project-doc li { margin: 3px 0; }
+.project-doc a { color: var(--accent-text); text-decoration: underline; }
+.project-doc blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid var(--border-strong); color: var(--text-secondary); }
+.project-doc code { font-family: var(--font-mono, monospace); font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(--bg-hover); }
+.project-doc pre { margin: 0 0 12px; padding: 12px 14px; overflow-x: auto; background: var(--code-bg); border-radius: 6px; }
+.project-doc pre code { padding: 0; background: transparent; }
+.project-doc hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+.project-doc-scroll { overflow-x: auto; margin: 0 0 12px; }
+.project-doc table { border-collapse: collapse; font-size: 13px; }
+.project-doc th, .project-doc td { border: 1px solid var(--border); padding: 5px 10px; text-align: left; }
+.project-doc th { background: var(--bg-elevated); }
+
+/* Onboarding Tour: the contents stand beside the cards and follow the scroll; below 900 px they stand above them. */
+.tour-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: start; }
+.tour-aside { position: sticky; top: 16px; }
+@media (max-width: 900px) {
+  .tour-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .tour-aside { position: static; }
+}
+/* Onboarding Tour diagram. With "reduce motion" the kit sets `transition-duration: 0.01ms` on every element, and the
+   default `transition-property: all` then starts a transition of the width and height of each foreignObject.
+   mermaid measures the old size (2000 x 2000) and draws a huge empty area. No transition inside the drawing and
+   inside its temporary element (`ddd-mermaid-N` is the id mermaid makes for `dd-mermaid-N`). */
+[id^="ddd-mermaid-"], [id^="ddd-mermaid-"] *, [id^="dd-mermaid-"], [id^="dd-mermaid-"] * { transition: none !important; }

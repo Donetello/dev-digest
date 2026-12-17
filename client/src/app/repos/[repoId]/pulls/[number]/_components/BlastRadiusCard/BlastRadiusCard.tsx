@@ -7,11 +7,11 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Card, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
 import { usePrBlast } from "@/lib/hooks/blast";
+import { useResyncThenRefresh } from "@/lib/hooks/resync-then-refresh";
 import { usePrContext } from "../../pr-context";
 import { BlastSymbolGroup } from "./_components/BlastSymbolGroup";
 import { NO_RESYNC_REASONS } from "./constants";
 import { callerHref } from "./helpers";
-import { useResyncThenRefresh } from "./useResyncThenRefresh";
 import { s } from "./styles";
 
 interface BlastRadiusCardProps {

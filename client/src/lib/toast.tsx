@@ -5,7 +5,7 @@
 
 import React from "react";
 
-type ToastKind = "success" | "error" | "info";
+type ToastKind = "success" | "error" | "info" | "warning";
 interface Toast {
   id: number;
   kind: ToastKind;
@@ -17,6 +17,7 @@ interface ToastApi {
   success: (m: string) => void;
   error: (m: string) => void;
   info: (m: string) => void;
+  warning: (m: string) => void;
 }
 
 const ToastCtx = React.createContext<ToastApi | null>(null);
@@ -36,12 +37,14 @@ export const notify = {
   success: (m: string) => activePusher?.(m, "success"),
   error: (m: string) => activePusher?.(m, "error"),
   info: (m: string) => activePusher?.(m, "info"),
+  warning: (m: string) => activePusher?.(m, "warning"),
 };
 
 const COLORS: Record<ToastKind, { bg: string; border: string; icon: string }> = {
   success: { bg: "var(--ok-bg, #052e1c)", border: "var(--ok)", icon: "✓" },
   error: { bg: "var(--crit-bg, #2e0a0a)", border: "var(--crit)", icon: "✕" },
   info: { bg: "var(--bg-elevated)", border: "var(--border-strong)", icon: "ℹ" },
+  warning: { bg: "var(--bg-elevated)", border: "var(--warn)", icon: "⚠" },
 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -61,6 +64,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       success: (m) => push(m, "success"),
       error: (m) => push(m, "error"),
       info: (m) => push(m, "info"),
+      warning: (m) => push(m, "warning"),
     }),
     [push],
   );

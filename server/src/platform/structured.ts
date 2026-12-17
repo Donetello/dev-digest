@@ -7,6 +7,9 @@ export {
   toJsonSchema,
   extractJson,
   parseWithRepair,
+  markUnusableAnswer,
+  unusableAnswerUsage,
+  type AnswerUsage,
   type JsonSchema,
   type ParseResult,
 } from '@devdigest/reviewer-core';

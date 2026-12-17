@@ -8,15 +8,11 @@
     "client": "2569c1bfdb5bf244"
   },
   "contracts/knowledge.ts": {
-    "server": "41269b1b0ad9bd81",
-    "client": "e6ec3ccae3015915"
+    "server": "9ae51d50db381965",
+    "client": "4aec71aacdf0cfdc"
   },
   "contracts/productionize.ts": {
     "server": "ee894993590482b0",
     "client": "21f243736783da04"
-  },
-  "contracts/trace.ts": {
-    "server": "b3a3d271601a8310",
-    "client": "780cabcbcea04002"
   }
 }

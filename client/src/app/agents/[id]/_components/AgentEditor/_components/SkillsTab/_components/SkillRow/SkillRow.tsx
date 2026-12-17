@@ -31,6 +31,9 @@ export function SkillRow({
   const t = useTranslations("agents");
   const name = row.skill.name;
   const checked = isChecked(row);
+  // ↑/↓ at the end of the list use aria-disabled (not disabled) so a focused button keeps the focus.
+  const atTop = linkedIndex === 0;
+  const atBottom = linkedIndex === linkedCount - 1;
   const dragProps = row.linked
     ? {
         draggable: true,
@@ -67,16 +70,22 @@ export function SkillRow({
               size="sm"
               icon="ArrowUp"
               aria-label={t("skills.moveUp", { name })}
-              disabled={linkedIndex === 0}
-              onClick={() => onMove(linkedIndex - 1)}
+              aria-disabled={atTop || undefined}
+              style={atTop ? s.inert : undefined}
+              onClick={() => {
+                if (!atTop) onMove(linkedIndex - 1);
+              }}
             />
             <Button
               kind="ghost"
               size="sm"
               icon="ArrowDown"
               aria-label={t("skills.moveDown", { name })}
-              disabled={linkedIndex === linkedCount - 1}
-              onClick={() => onMove(linkedIndex + 1)}
+              aria-disabled={atBottom || undefined}
+              style={atBottom ? s.inert : undefined}
+              onClick={() => {
+                if (!atBottom) onMove(linkedIndex + 1);
+              }}
             />
           </>
         )}

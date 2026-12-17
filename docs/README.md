@@ -2,3 +2,5 @@
 Глибока документація, якій не місце в CLAUDE.md (архітектурні нотатки, ADR, діаграми). Не вантажиться в контекст автоматично: на неї посилаються з CLAUDE.md і README.
 
 Уже тут: [agent-prompts/](agent-prompts/README.md) — системні промпти вбудованих рев'юерів.
+
+Також: [retro/ledger.md](retro/ledger.md) — журнал ретроспектив workflow; його пише скіл `workflow-retro`, лише коли власник запускає `/workflow-retro`.

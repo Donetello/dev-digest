@@ -20,12 +20,14 @@ import { PrContextProvider } from "../../pr-context";
 import { PrDetailHeader } from "../PrDetailHeader";
 import { OverviewTab } from "../OverviewTab";
 import { IntentCard } from "../IntentCard";
+import { PrBriefCard } from "../PrBriefCard";
 import { BlastRadiusCard } from "../BlastRadiusCard";
 import { FindingsTab } from "../FindingsTab";
 import { DiffTab } from "../DiffTab";
 import { RunTraceDrawer } from "../RunTraceDrawer";
 import { TAB_RUNS } from "../../constants";
-import { latestFindingsPerAgent, resolveTab } from "../../helpers";
+import { latestFindingsPerAgent, readFileTarget, resolveTab } from "../../helpers";
+import { useBriefJump } from "./useBriefJump";
 import { useElementHeight } from "./useElementHeight";
 import { s, type WithCssVars } from "./styles";
 
@@ -59,13 +61,30 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
   // ?tab=findings (or the design's "runs") → Agent runs; resolveTab maps aliases.
   const tab = resolveTab(search.get("tab"));
   const traceRunId = search.get("trace");
+  // A press on a file of the PR brief opens it in Files changed; Back returns to the same place (AC-41, AC-54).
+  const jump = useBriefJump({ files: pr?.files ?? [], repoId, number, tab });
   const setParam = (key: string, val: string | null) => {
     const sp = new URLSearchParams(search.toString());
     if (val == null) sp.delete(key);
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (next: string) => setParam("tab", next);
+  // A tab change by the user leaves the file and the line out of the address (EC-31) and forgets the way back.
+  const setTab = (next: string) => {
+    jump.discard();
+    const sp = new URLSearchParams(search.toString());
+    sp.set("tab", next);
+    sp.delete("file");
+    sp.delete("line");
+    router.replace(`/repos/${repoId}/pulls/${number}?${sp.toString()}`);
+  };
+  // The file a press in the brief (or a shared address) names; a new object only when the address changes.
+  const fileParam = search.get("file");
+  const lineParam = search.get("line");
+  const fileTarget = React.useMemo(
+    () => readFileTarget({ get: (name) => (name === "file" ? fileParam : lineParam) }),
+    [fileParam, lineParam],
+  );
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -141,7 +160,16 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
         />
 
         <div style={contentStyle}>
-          {tab === "overview" && <OverviewTab prBody={pr.body} intent={<IntentCard prId={prId} />} blast={<BlastRadiusCard prId={prId} repoId={repoId} />} />}
+          {tab === "overview" && (
+            <OverviewTab
+              prBody={pr.body}
+              brief={
+                <PrBriefCard prId={prId} openRisk={jump.openRisk} onToggleRisk={jump.setOpenRisk} onOpenFile={jump.open} />
+              }
+              intent={<IntentCard prId={prId} />}
+              blast={<BlastRadiusCard prId={prId} repoId={repoId} />}
+            />
+          )}
 
           {tab === TAB_RUNS && (
             <FindingsTab
@@ -162,6 +190,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
               canComment={pr.status === "open"}
               findings={diffFindings}
               reviewed={runs.length > 0}
+              target={fileTarget}
             />
           )}
         </div>

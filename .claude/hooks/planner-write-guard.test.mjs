@@ -5,12 +5,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const GUARD = join(HERE, 'planner-write-guard.mjs');
+const AGENT = 'implementation-planner';
+const AGENT_FILE = join(HERE, '..', 'agents', `${AGENT}.md`);
 
 function runRaw(stdin) {
   const r = spawnSync(process.execPath, [GUARD], { input: stdin, encoding: 'utf8', cwd: ROOT });
@@ -30,7 +33,7 @@ function expectAllowed(r, label) {
 }
 function expectBlocked(r, label) {
   assert.equal(r.status, 2, `${label}: expected exit 2, got ${r.status}`);
-  assert.match(r.stderr, /\[planner guard\]/, `${label}: a blocked call must explain itself on stderr`);
+  assert.match(r.stderr, /\[implementation-planner guard\]/, `${label}: a blocked call must explain itself on stderr`);
 }
 
 // ---------- Bash: the bypass this file was written for ----------
@@ -145,7 +148,7 @@ const ALLOWLIST_HOLES = [
   'cat <<EOF > x\nhello\nEOF',
 ];
 
-// ---------- Bash: what planner.md allows ----------
+// ---------- Bash: what implementation-planner.md allows ----------
 const ALLOWED = [
   // git history and state
   'git log --oneline -5',
@@ -245,9 +248,19 @@ test('bash blocked: a command the check cannot parse fails closed', () => {
 test('Write specs/x/plan.md is allowed', () => expectAllowed(file('Write', 'specs/x/plan.md'), 'plan'));
 test('Write specs/x/plan-v2.md is allowed', () => expectAllowed(file('Write', 'specs/x/plan-v2.md'), 'plan suffix'));
 test('Write of a plan by absolute path is allowed', () => expectAllowed(file('Write', join(ROOT, 'specs', 'x', 'plan.md')), 'absolute'));
+for (const pkg of ['server', 'client', 'reviewer-core', 'mcp']) {
+  test(`Write ${pkg}/specs/x/plan.md is allowed`, () => expectAllowed(file('Write', `${pkg}/specs/x/plan.md`), pkg));
+}
+for (const path of ['e2e/specs/x/plan.md', 'server/src/specs/x/plan.md', 'server/clones/acme/specs/x/plan.md', 'server/specs/plan.md', 'server/specs/x/spec.md']) {
+  test(`Write ${path} is blocked`, () => expectBlocked(file('Write', path), path));
+}
 test('Edit specs/x/plan.md is allowed', () => expectAllowed(file('Edit', 'specs/x/plan.md'), 'edit plan'));
 test('Write server/src/app.ts is blocked', () => expectBlocked(file('Write', 'server/src/app.ts'), 'code'));
 test('Write specs/x/spec.md is blocked', () => expectBlocked(file('Write', 'specs/x/spec.md'), 'spec'));
+// Specifications belong to spec-creator: no tool, file name or folder lets the planner touch one.
+for (const path of ['specs/x/spec.md', 'specs/x/ui.md', 'specs/x/spec-v2.md', 'client/specs/x/spec.md', 'client/specs/x/ui.md', 'specs/x/plan/../spec.md', 'specs/README.md']) {
+  for (const tool of ['Write', 'Edit']) test(`${tool} ${path} is blocked (specification)`, () => expectBlocked(file(tool, path), path));
+}
 test('Write specs/plan.md (no feature folder) is blocked', () => expectBlocked(file('Write', 'specs/plan.md'), 'no feature'));
 test('Write INSIGHTS.md is blocked', () => expectBlocked(file('Write', 'INSIGHTS.md'), 'insights'));
 test('Write outside the repository is blocked', () => expectBlocked(file('Write', '../outside/specs/x/plan.md'), 'outside'));
@@ -259,9 +272,18 @@ test('another agent is not affected', () => {
   expectAllowed(bash('./scripts/e2e.sh', { agent_type: 'implementer' }), 'implementer bash');
   expectAllowed(file('Write', 'server/src/app.ts', { agent_type: 'implementer' }), 'implementer write');
 });
-test('agent_type planner is checked', () => {
-  expectBlocked(bash('./scripts/e2e.sh', { agent_type: 'planner' }), 'planner bash');
-  expectAllowed(bash('git status', { agent_type: 'planner' }), 'planner git status');
+test(`agent_type ${AGENT} is checked`, () => {
+  expectBlocked(bash('./scripts/e2e.sh', { agent_type: AGENT }), 'planner bash');
+  expectBlocked(file('Write', 'specs/x/spec.md', { agent_type: AGENT }), 'planner spec');
+  expectAllowed(file('Write', 'specs/x/plan.md', { agent_type: AGENT }), 'planner plan');
+  expectAllowed(bash('git status', { agent_type: AGENT }), 'planner git status');
+});
+// The guard compares agent_type with the agent's name: after a rename on one side only it would pass everything.
+test('the agent file exists under the name the guard checks and wires this guard', () => {
+  assert.ok(existsSync(AGENT_FILE), `${AGENT_FILE} must exist`);
+  const text = readFileSync(AGENT_FILE, 'utf8');
+  assert.match(text, new RegExp(`^name: ${AGENT}\\r?$`, 'm'));
+  assert.match(text, /\.claude\/hooks\/planner-write-guard\.mjs/);
 });
 test('a tool the guard does not cover passes', () => expectAllowed(run({ tool_name: 'Read', tool_input: { file_path: 'server/src/app.ts' } }), 'Read'));
 

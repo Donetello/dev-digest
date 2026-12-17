@@ -52,6 +52,7 @@ export const s = {
   muted: { opacity: 0.55 } satisfies CSSProperties,
   note: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   push: { marginLeft: "auto", display: "flex", alignItems: "center", gap: 4 } satisfies CSSProperties,
+  inert: { opacity: 0.6, cursor: "not-allowed" } satisfies CSSProperties,
   tokens: { fontSize: 12.5, color: "var(--text-secondary)", marginTop: 12 } satisfies CSSProperties,
   empty: { fontSize: 13, color: "var(--text-muted)", padding: "10px 0" } satisfies CSSProperties,
 } as const;

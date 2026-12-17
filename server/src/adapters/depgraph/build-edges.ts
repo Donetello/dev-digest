@@ -1,0 +1,106 @@
+/**
+ * The import graph itself — dependency-cruiser wrapper. Synchronous for most of
+ * its run, so it belongs in worker.ts; everything else goes through index.ts.
+ * Throws when cruise does; index.ts turns that into "no edges".
+ *
+ * Paths in/out are REPO-RELATIVE POSIX (matching symbols.path / file_edges.from_file).
+ * cruise gets the repo-relative files plus `baseDir: root`: it stats every input
+ * as `join(baseDir, input)`, so absolute inputs never resolve (ENOENT). Output
+ * paths are normalised back to repo-relative POSIX, so the result is independent
+ * of the server's cwd and of the OS separator.
+ * A tsconfig is passed PARSED (4th cruise arg, as the depcruise CLI does);
+ * `options.tsConfig.fileName` alone leaves path aliases (`@/…`) unresolved.
+ *
+ * Imports cruise cannot place in the clone are tried as workspace package names
+ * (see workspace-packages.ts). That includes a name found in a `node_modules`
+ * ABOVE the clone: clones live under server/, so its dependencies are on the
+ * lookup path. Hence no `exclude` here; it would drop such an import unseen.
+ */
+import { cruise } from 'dependency-cruiser';
+import extractTSConfig from 'dependency-cruiser/config-utl/extract-ts-config';
+import { existsSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { SUPPORTED_EXT } from '../../platform/source-scope.js';
+
+import type { FileEdge } from '../../platform/ports.js';
+import { WorkspacePackages } from './workspace-packages.js';
+
+/** Minimal shape we read off cruise's JSON output (avoids coupling to its types). */
+interface CruiseDependency {
+  /** The specifier as written in the import. */
+  module?: string;
+  resolved?: string;
+  coreModule?: boolean;
+  couldNotResolve?: boolean;
+  dependencyTypes?: string[];
+}
+interface CruiseModule {
+  source: string;
+  dependencies?: CruiseDependency[];
+}
+
+const SUPPORTED_SET: ReadonlySet<string> = new Set(SUPPORTED_EXT);
+
+function hasSupportedExt(relPath: string): boolean {
+  const dot = relPath.lastIndexOf('.');
+  if (dot < 0) return false;
+  return SUPPORTED_SET.has(relPath.slice(dot).toLowerCase());
+}
+
+export async function buildEdges(root: string, files: string[]): Promise<FileEdge[]> {
+  const fileSet = new Set(files);
+  const tsConfigPath = join(root, 'tsconfig.json');
+  const hasTsConfig = existsSync(tsConfigPath);
+  const options = {
+    baseDir: root,
+    doNotFollow: { path: 'node_modules' },
+    ...(hasTsConfig ? { tsConfig: { fileName: tsConfigPath } } : {}),
+  };
+  const transpileOptions = hasTsConfig ? { tsConfig: extractTSConfig(tsConfigPath) } : {};
+
+  // cruise is sync in some versions, async in others — tolerate both.
+  const raw = await Promise.resolve(
+    cruise(files, options as Parameters<typeof cruise>[1], {}, transpileOptions),
+  );
+  const output = (raw as { output: unknown }).output;
+  const parsed = (typeof output === 'string' ? JSON.parse(output) : output) as {
+    modules?: CruiseModule[];
+  };
+  const modules = parsed.modules ?? [];
+  const workspace = await WorkspacePackages.load(root, fileSet);
+
+  const edges = new Map<string, FileEdge>();
+  for (const mod of modules) {
+    const from = toRel(root, mod.source);
+    if (!fileSet.has(from)) continue;
+    for (const dep of mod.dependencies ?? []) {
+      if (dep.coreModule) continue;
+      const resolved = dep.couldNotResolve || !dep.resolved ? null : toRel(root, dep.resolved);
+      // Local files only: npm packages are neither in the clone nor a
+      // workspace name, and the fileSet membership check rejects the rest.
+      const to =
+        resolved === null || isExternal(resolved)
+          ? workspace.resolve(dep.module ?? '')
+          : resolved;
+      if (to === null || to === from) continue;
+      if (!fileSet.has(to)) continue;
+      if (!hasSupportedExt(to)) continue;
+      const key = JSON.stringify([from, to]);
+      const edge = edges.get(key) ?? { from, to, specifiers: [] };
+      edges.set(key, edge);
+      if (dep.module && !edge.specifiers.includes(dep.module)) edge.specifiers.push(dep.module);
+    }
+  }
+  return [...edges.values()];
+}
+
+/** Outside the clone, or an installed package. */
+function isExternal(rel: string): boolean {
+  return isAbsolute(rel) || rel.split('/').some((part) => part === '..' || part === 'node_modules');
+}
+
+/** Normalise a cruise path (absolute or baseDir-relative) to repo-relative POSIX. */
+function toRel(root: string, p: string): string {
+  const abs = isAbsolute(p) ? p : resolve(root, p);
+  return relative(root, abs).split(sep).join('/');
+}

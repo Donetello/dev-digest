@@ -34,6 +34,7 @@ export const VERDICT_META: Record<
  */
 export const TAB_RUNS = "findings";
 export const TAB_DEFAULT = "overview";
+export const TAB_DIFF = "diff";
 /** Other ?tab values that open an existing tab. */
 export const TAB_ALIASES: Record<string, string> = { runs: TAB_RUNS };
 

@@ -34,4 +34,4 @@ TypeScript (ESM, NodeNext) · `@modelcontextprotocol/sdk` 1.32.2 (точна в�
 - `dist/` — артефакт збірки (у `.gitignore`).
 
 ## Далі читати
-- **Перед роботою** прочитай [INSIGHTS.md](INSIGHTS.md) цього модуля. [README.md](README.md) · `../specs/mcp-server/plan.md`
+- **Перед роботою** прочитай [INSIGHTS.md](INSIGHTS.md) цього модуля. [README.md](README.md) · [specs/](specs/README.md) · `../specs/mcp-server/plan.md`

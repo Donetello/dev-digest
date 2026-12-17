@@ -106,14 +106,28 @@ describe("SkillsTab", () => {
 
   it("up/down move linked skills; unlinked ones have no order controls", () => {
     renderTab();
-    expect(screen.getByRole("button", { name: "Move pr-quality-rubric up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move phantom-api-gate down" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move pr-quality-rubric up" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Move phantom-api-gate down" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("button", { name: "Move secret-leakage-gate up" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Move pr-quality-rubric down" }));
     expect(savedLinks().links).toEqual([
       { skill_id: "s3", enabled: true },
       { skill_id: "s1", enabled: true },
     ]);
+  });
+
+  it("up/down at the ends of the list stay focusable and ignore presses", () => {
+    renderTab();
+    const up = screen.getByRole("button", { name: "Move pr-quality-rubric up" });
+    const down = screen.getByRole("button", { name: "Move phantom-api-gate down" });
+    for (const button of [up, down]) {
+      button.focus();
+      expect(button).not.toBeDisabled(); // a disabled button would drop the keyboard focus
+      fireEvent.click(button);
+      expect(button).toHaveFocus();
+    }
+    expect(mutate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Move pr-quality-rubric down" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("dragging a linked row onto another moves it there; dropping on an unlinked row does nothing", () => {

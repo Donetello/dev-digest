@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { FindingRecord, ReviewRecord } from "@devdigest/shared";
 import {
+  briefFileHref,
+  readFileTarget,
   eventsToLog,
   findingsByRun,
   latestFindingsPerAgent,
@@ -18,6 +20,37 @@ describe("resolveTab", () => {
     expect(resolveTab("findings")).toBe(TAB_RUNS);
     expect(resolveTab("runs")).toBe(TAB_RUNS);
     expect(resolveTab("diff")).toBe("diff");
+  });
+});
+
+describe("briefFileHref (AC-53)", () => {
+  it("names the tab, the encoded path and the line", () => {
+    expect(briefFileHref("r1", "12", "src/a b.ts", 61)).toBe("/repos/r1/pulls/12?tab=diff&file=src%2Fa%20b.ts&line=61");
+  });
+  it("leaves the line out when there is none", () => {
+    expect(briefFileHref("r1", "12", "src/a.ts", null)).toBe("/repos/r1/pulls/12?tab=diff&file=src%2Fa.ts");
+  });
+  it("a path with & or # stays one value", () => {
+    const href = briefFileHref("r1", "12", "a&b#c.ts", 2);
+    expect(readFileTarget(new URL(href, "http://x").searchParams)).toEqual({ path: "a&b#c.ts", line: 2 });
+  });
+});
+
+describe("readFileTarget (AC-56)", () => {
+  const read = (q: string) => readFileTarget(new URLSearchParams(q));
+  it("no file: nothing, also with a line", () => {
+    expect(read("tab=diff")).toBeNull();
+    expect(read("tab=diff&line=3")).toBeNull();
+    expect(read("tab=diff&file=")).toBeNull();
+  });
+  it("a file with a whole line from 1 up", () => {
+    expect(read("file=a.ts&line=61")).toEqual({ path: "a.ts", line: 61 });
+    expect(read("file=a.ts")).toEqual({ path: "a.ts", line: null });
+  });
+  it("a line that is 0, negative, fractional or not a number is ignored, the file stays", () => {
+    for (const bad of ["0", "-3", "1.5", "x", "", "1e3", "99999999999999999999"]) {
+      expect(read(`file=a.ts&line=${bad}`)).toEqual({ path: "a.ts", line: null });
+    }
   });
 });
 

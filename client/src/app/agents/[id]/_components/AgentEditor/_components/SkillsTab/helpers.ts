@@ -4,15 +4,8 @@ import { estimateTokens } from "@/lib/estimate-tokens";
 /** One linked skill as the tab shows it; `enabled` is the agent's switch, not the skill's. */
 export type LinkedRow = { skill: SkillListItem; enabled: boolean };
 
-/** Return a copy of `list` with the item at `from` moved to `to` (clamped). */
-export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
-  const next = [...list];
-  if (from < 0 || from >= next.length) return next;
-  const target = Math.max(0, Math.min(next.length - 1, to));
-  const [item] = next.splice(from, 1);
-  next.splice(target, 0, item as T);
-  return next;
-}
+/** Moved to lib/ (the Context tab uses it too); re-exported for this tab. */
+export { moveItem } from "@/lib/move-item";
 
 /** Links in prompt order, joined with their skills; a link whose skill is gone is dropped. */
 export function joinLinks(links: readonly AgentSkillLink[], skills: readonly SkillListItem[]): LinkedRow[] {

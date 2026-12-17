@@ -28,7 +28,13 @@ interface Basics {
 }
 
 /** Build a service with a stubbed repository (no DB) + a MockGitClient. */
-function makeService(opts: { basics: Basics | null; state?: IndexState | null; git: MockGitClient }) {
+function makeService(opts: {
+  basics: Basics | null;
+  state?: IndexState | null;
+  git: MockGitClient;
+  /** What GitHub says the default branch is; null = could not be told. */
+  remoteBranch?: string | null;
+}) {
   let state = opts.state ?? null;
   const touched = { n: 0 };
   const repo = {
@@ -42,6 +48,7 @@ function makeService(opts: { basics: Basics | null; state?: IndexState | null; g
 
   const container = {
     git: opts.git,
+    defaultBranchReader: { remoteDefaultBranch: async () => opts.remoteBranch ?? null },
     db: {}, // never queried — service.repo is overridden below
     depgraph: { buildEdges: async () => [] },
     tokenizer: { count: (text: string) => Math.ceil(text.length / 4) },
@@ -82,6 +89,28 @@ describe('RepoIntelService.resyncRepo', () => {
     // …and the incremental pass ran (sha unchanged → touched, no error).
     expect(result.reason).toBe('sha_unchanged');
     expect(touched.n).toBe(1);
+  });
+
+  it('follows the branch GitHub reports and falls back to the stored one', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service } = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
+      state: stateAt('sha-1'),
+      git,
+      remoteBranch: 'trunk',
+    });
+    await service.resyncRepo('r1');
+    expect(git.syncs.map((s) => s.branch)).toEqual(['trunk']);
+
+    const git2 = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const second = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
+      state: stateAt('sha-1'),
+      git: git2,
+      remoteBranch: null,
+    });
+    await second.service.resyncRepo('r1');
+    expect(git2.syncs.map((s) => s.branch)).toEqual(['main']);
   });
 
   it('degrades to no_clone WITHOUT fetching when the repo is not cloned', async () => {

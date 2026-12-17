@@ -6,14 +6,15 @@
  *   2. parse (ast-grep, parallel via p-queue, per-file watchdog) + facts
  *   3. delete-and-rewrite the cached symbols/references for this repo
  *      (idempotent — re-running is safe; UNIQUE constraint guards dup rows)
- *   4. [T3] graph (dependency-cruiser) → resolve decl_file → rank (PageRank)
+ *   4. [T3] graph (dependency-cruiser) → resolve decl_file, also through
+ *      re-exports (pipeline/reexports.ts) → rank (PageRank)
  *      → repo-map render → file_facts
  *   5. upsert `repo_index_state` (status='full' on a clean pass)
  *
- * Soft budget self-watch: JobRunner wraps the handler in
- * `withTimeout(120s)` and rejects → `failed`+retry on hit.
- * The handler can't catch its own outer timeout, so we self-monitor
- * `INDEX_SOFT_BUDGET_MS ≈ 110s` and finish 'partial' BEFORE the hard cap.
+ * Time limits: the hard one is the job's (INDEX_JOB_TIMEOUT_MS in service.ts);
+ * on a hit the job is `failed`, without a retry. `INDEX_SOFT_BUDGET_MS` is only
+ * compared while files are being queued, which takes milliseconds, so it does
+ * not limit the parsing itself.
  *
  * Option B: rank = PageRank only, hotness=0 (clone is shallow). The T3
  * block is skipped when the soft budget trips, leaving status 'partial'.
@@ -23,6 +24,7 @@ import { cpus } from 'node:os';
 import { readContainedFile } from '../../../platform/contained-read.js';
 import PQueue from 'p-queue';
 import type { RepoRef } from '@devdigest/shared';
+import type { FileEdge, ParsedModule } from '../../../platform/ports.js';
 import type { Container } from '../../../container.js';
 import { withTimeout } from '../../../platform/resilience.js';
 import { extractEndpoints, extractCrons } from '../../../platform/code-extract.js';
@@ -33,7 +35,6 @@ import {
   MAX_PARSE_MS_PER_FILE,
 } from '../constants.js';
 import type {
-  IndexerEdgeRow,
   IndexerFileFactsRow,
   IndexerReferenceRow,
   IndexerSymbolRow,
@@ -42,6 +43,7 @@ import type {
 import type { IndexResult, IndexStatus } from '../types.js';
 import { walkClone } from './walk.js';
 import { computeFileRank } from './rank.js';
+import { resolveCalls } from './reexports.js';
 import { renderRepoMap } from './repo-map.js';
 
 export interface IndexPayload {
@@ -129,6 +131,7 @@ export async function runFullIndex(
   const symbolsBuf: IndexerSymbolRow[] = [];
   const refsBuf: IndexerReferenceRow[] = [];
   const factsBuf: IndexerFileFactsRow[] = [];
+  const modules = new Map<string, ParsedModule>();
   const parseDegraded: ParseDegradedEntry[] = [];
   let filesIndexed = 0;
   let filesSkipped = walk.stats.skippedTooLarge;
@@ -174,6 +177,7 @@ export async function runFullIndex(
           Promise.resolve().then(() => ({
             symbols: parser.parseSymbols(relPath, source),
             references: parser.parseReferences(relPath, source),
+            module: parser.parseModule(relPath, source),
           })),
           MAX_PARSE_MS_PER_FILE,
         );
@@ -199,6 +203,7 @@ export async function runFullIndex(
             contentHash,
           });
         }
+        modules.set(relPath, parsed.module);
         // Per-file facts (endpoints/crons) so blast reads from file_facts
         // instead of re-parsing the clone (T3 blast migration).
         const endpoints = extractEndpoints(source);
@@ -230,22 +235,25 @@ export async function runFullIndex(
   // Skipped when the soft budget tripped: we're already over time, and the
   // graph build would blow past the hard cap. status then stays 'partial'.
   let graphFailed: string | undefined;
-  let edgeRows: IndexerEdgeRow[] = [];
+  let edges: FileEdge[] = [];
   let rankCount = 0;
   if (!softBudgetReached) {
     signal?.throwIfAborted();
     try {
-      const edges = await container.depgraph.buildEdges(repo.clonePath, walk.files);
-      edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
+      edges = await container.depgraph.buildEdges(repo.clonePath, walk.files);
     } catch (err) {
       graphFailed = asMessage(err);
     }
     signal?.throwIfAborted();
+    const edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
     await repository.replaceEdges(repoId, edgeRows);
 
     // Resolve references.decl_file via the fresh graph. Full index inserts
     // rows with NULL decl_file, so no reset is needed (step 5).
-    await repository.resolveReferences(repoId, { reset: false });
+    await repository.resolveReferences(repoId, {
+      reset: false,
+      calls: resolveCalls(modules, edges),
+    });
 
     // Rank (PageRank only; hotness=0 — Option B).
     const rankRows = computeFileRank(walk.files, edgeRows);
@@ -279,7 +287,7 @@ export async function runFullIndex(
     filesSeen: walk.files.length,
     symbolsWritten: symbolsBuf.length,
     referencesWritten: refsBuf.length,
-    edgesWritten: edgeRows.length,
+    edgesWritten: edges.length,
     ranked: rankCount,
     factsWritten: factsBuf.length,
     hotnessAvailable: false, // Option B — rank = pagerank only

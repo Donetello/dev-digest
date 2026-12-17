@@ -46,9 +46,41 @@ export interface ParsedInvocationHead {
   kind: 'call' | 'new' | 'jsx';
 }
 
+/** A binding this file takes from another module (type-only ones left out). */
+export interface ModuleImport {
+  /** The name used in this file. */
+  local: string;
+  /** The name in the other module: an export, `default`, or `*` for the whole namespace. */
+  imported: string;
+  source: string;
+}
+
+/**
+ * A name other modules can import from this file: either a binding of this file
+ * (declared or imported here), or one passed on by `export … from`. A bare
+ * `export * from` has the name `*`; `export * as ns from` imports `*` as `ns`.
+ */
+export type ModuleExport =
+  | { name: string; local: string }
+  | { name: string; imported: string; source: string };
+
+/** A call through an imported binding: `ns.sub.go()` has the path `ns`, `sub`, `go`. */
+export interface ModuleCall {
+  path: string[];
+  /** 1-based, the same line as in `ParsedReference`. */
+  line: number;
+}
+
+/** How one file is tied to the others: what resolving through re-exports needs. */
+export interface ParsedModule {
+  imports: ModuleImport[];
+  exports: ModuleExport[];
+  calls: ModuleCall[];
+}
+
 /**
  * In-memory source parser. Every method is synchronous and does no I/O; a file
- * the parser does not support yields `[]`.
+ * the parser does not support yields nothing (`[]`, or an empty module).
  */
 export interface CodeParser {
   /** True when `file`'s extension is one this parser handles. */
@@ -57,6 +89,7 @@ export interface CodeParser {
   parseReferences(file: string, source: string): ParsedReference[];
   parseImports(file: string, source: string): ParsedImport[];
   parseInvocationHeads(file: string, source: string): ParsedInvocationHead[];
+  parseModule(file: string, source: string): ParsedModule;
 }
 
 // ---------- DepGraph (file-level import graph) ----------
@@ -64,6 +97,8 @@ export interface CodeParser {
 export interface FileEdge {
   from: string;
   to: string;
+  /** The import strings in `from` that lead to `to`, as written: `./x`, `@scope/pkg`. */
+  specifiers: string[];
 }
 
 export interface DepGraph {
@@ -124,6 +159,50 @@ export interface GitRefReader {
    * missing, not a regular file, too big, any git error). Never throws.
    */
   readFileAtRef(repo: RepoRef, ref: string, path: string, opts: { maxBytes: number }): Promise<string | null>;
+}
+
+/** One committed file under a document root. `content` is null unless `state` is `ok`. */
+export interface CommittedFile {
+  path: string;
+  state: 'ok' | 'too_large' | 'unreadable';
+  content: string | null;
+}
+
+/** Reads the committed files of a clone at its HEAD commit — never the working tree. */
+export interface CommittedFileReader {
+  /**
+   * The files under `roots` for which `accept(path)` holds, as committed at HEAD of the clone at
+   * `clonePath`. Null when there is no clone there. Rejects on a git failure or after 30 s.
+   */
+  readCommitted(
+    clonePath: string,
+    opts: { roots: readonly string[]; accept: (path: string) => boolean; maxBytes: number },
+  ): Promise<{ commit: string; files: CommittedFile[] } | null>;
+}
+
+/** One regular file of a commit (modes 100644 and 100755). `path` always uses `/`. */
+export interface SnapshotFile {
+  path: string;
+  size: number;
+  oid: string;
+}
+
+/** Reads the tree, the files and the history of ONE commit of a clone - never the working tree. */
+export interface RepoSnapshotReader {
+  /** The commit at HEAD, or null: no `.git` or no commit at HEAD. Never throws. */
+  headCommit(clonePath: string): Promise<string | null>;
+  /** Regular files of `commit` (modes 100644, 100755 only; symlinks and submodules are absent). */
+  listFiles(clonePath: string, commit: string): Promise<SnapshotFile[]>;
+  /** Text of the files that are at most `maxBytes` long and not binary; any other file is absent from the map. */
+  readFiles(clonePath: string, files: SnapshotFile[], maxBytes: number): Promise<Map<string, string>>;
+  /** Number of commits that changed each path (no merge commits, no commit that is listed in `.git/shallow`). */
+  touchCounts(clonePath: string, commit: string): Promise<Map<string, number>>;
+}
+
+/** The repository's default branch as GitHub reports it (the remote's HEAD). */
+export interface DefaultBranchReader {
+  /** Branch name, or null when it could not be told (unreachable, no clone, odd name). */
+  remoteDefaultBranch(repo: RepoRef): Promise<string | null>;
 }
 
 /** GitHub's own record of which issues a pull request closes. */

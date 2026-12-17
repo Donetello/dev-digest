@@ -128,6 +128,32 @@ describe('reviewPullRequest (engine)', () => {
     expect(without.assembly.intent ?? null).toBeNull();
   });
 
+  it('map-reduce: every per-file prompt has the identical project section; call count is unchanged', async () => {
+    const diff = await new MockGitClient().diff();
+    const two = {
+      ...diff,
+      files: [
+        { ...diff.files[0]!, path: 'a.ts' },
+        { ...diff.files[0]!, path: 'b.ts' },
+        { ...diff.files[0]!, path: 'c.ts' },
+      ],
+    };
+    const specs = [{ path: 'docs/p.md', text: 'PROJECT-TEXT' }];
+    const sectionOf = (llm: MockLLMProvider, i: number) => {
+      const u = (llm.calls[i]!.req as { messages: { content: string }[] }).messages[1]!.content;
+      return u.slice(u.indexOf('## Project context'), u.indexOf('## Diff to review'));
+    };
+    const withDocs = new MockLLMProvider('openai', { structured: fixture });
+    await reviewPullRequest({ systemPrompt: 's', model: 'm', diff: two, llm: withDocs, strategy: 'map-reduce', specs });
+    const without = new MockLLMProvider('openai', { structured: fixture });
+    await reviewPullRequest({ systemPrompt: 's', model: 'm', diff: two, llm: without, strategy: 'map-reduce' });
+    expect(withDocs.calls).toHaveLength(without.calls.length);
+    expect(withDocs.calls).toHaveLength(3);
+    const first = sectionOf(withDocs, 0);
+    expect(first).toContain('### docs/p.md');
+    for (let i = 1; i < 3; i++) expect(sectionOf(withDocs, i)).toBe(first);
+  });
+
   it('forwards sessionId to every LLM call (OpenRouter session grouping)', async () => {
     const seen: (string | undefined)[] = [];
     const recorder: LLMProvider = {

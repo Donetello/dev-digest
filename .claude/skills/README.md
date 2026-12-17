@@ -14,12 +14,15 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [react-best-practices](react-best-practices/SKILL.md) | Frontend | React anti-patterns, state management, hooks rules |
 | [frontend-ui-architecture](frontend-ui-architecture/SKILL.md) | Frontend | Where React / Next.js code lives and how to split it: placement by scope, import direction, component and logic boundaries, server/client and data-access boundaries (v1.0.0; sources in its [README](frontend-ui-architecture/README.md)) |
 | [react-testing-library](react-testing-library/SKILL.md) | Frontend | General-purpose React Testing Library guide with Vitest |
+| [ux-states-a11y](ux-states-a11y/SKILL.md) | Frontend | Requirements for a screen before it is built: which states it needs, accessibility with numbers (WCAG 2.2 A/AA), what the DevDigest UI kit already does and where it falls short. Read by the `spec-creator` agent; not a review skill |
 | [zod](zod/SKILL.md) | Full-stack | Zod schema validation, parsing, error handling, type inference |
 | [typescript-expert](typescript-expert/SKILL.md) | Full-stack | Type-level programming, performance, tooling, migrations |
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 | [pr-self-review](pr-self-review/SKILL.md) | Shared | Manual-only (`/pr-self-review`), read-only review of all local changes before a PR: routes changed files to the matching skills above via [routing.json](pr-self-review/routing.json), one confirmed critical = `BLOCKED`; enforced by `.claude/hooks/pr-review-gate.mjs` |
+| [implement](implement/SKILL.md) | Shared | `/implement <plan.md>`: the main session's procedure for an approved Implementation Plan - implementer passes, one check run, parallel reviews, up to three fix rounds with re-review. Not a review skill |
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Records dead ends, recurring errors, quirks and open questions into the module's `INSIGHTS.md` |
+| [workflow-retro](workflow-retro/SKILL.md) | Shared | Manual-only (`/workflow-retro`, `/workflow-retro deep [<session-id> ...]`): looks back at how the work went - agents, skills, hand-overs, wasted steps, cost - and proposes changes; report in the chat plus an entry in [docs/retro/ledger.md](../../docs/retro/ledger.md). Changes nothing else without the owner's yes. Not a review skill |
 
 ## What Are Skills?
 

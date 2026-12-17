@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PrDetail, PrMeta } from '@devdigest/shared';
-import type { Db } from '../../db/client.js';
+import type { Db, DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { PullLookupRepo } from './ports.js';
+import type { PullLookupRepo, PullRefreshRepo } from './ports.js';
 
 /**
  * pulls data-access layer: every query the PR list, PR detail and the manual
@@ -27,7 +27,7 @@ export interface LatestReview {
 
 const toDate = (iso: string | null | undefined): Date | null => (iso ? new Date(iso) : null);
 
-export class PullsRepository implements PullLookupRepo {
+export class PullsRepository implements PullLookupRepo, PullRefreshRepo {
   constructor(private db: Db) {}
 
   /** Read-only lookup of a stored PR by number; scoped by workspace and repo. */
@@ -166,6 +166,34 @@ export class PullsRepository implements PullLookupRepo {
         .from(t.pullRequests)
         .where(eq(t.pullRequests.id, prId))
         .for('update');
+      await this.writeDetail(tx, prId, detail);
+    });
+  }
+
+  /**
+   * The refresh of a PR brief: what `replaceDetail` writes, plus the head commit and the title, in one
+   * transaction that first locks the PR row. False: the PR is gone and nothing is written.
+   */
+  async refreshFromGitHub(prId: string, detail: PrDetail): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ id: t.pullRequests.id })
+        .from(t.pullRequests)
+        .where(eq(t.pullRequests.id, prId))
+        .for('update');
+      if (!locked) return false;
+      await this.writeDetail(tx, prId, detail);
+      await tx
+        .update(t.pullRequests)
+        .set({ headSha: detail.head_sha, title: detail.title })
+        .where(eq(t.pullRequests.id, prId));
+      return true;
+    });
+  }
+
+  /** Files, commits, body and diff stats of a PR; the caller holds the row lock. */
+  private async writeDetail(tx: DbOrTx, prId: string, detail: PrDetail): Promise<void> {
+    {
       await tx.delete(t.prFiles).where(eq(t.prFiles.prId, prId));
       if (detail.files.length > 0) {
         await tx.insert(t.prFiles).values(
@@ -201,7 +229,7 @@ export class PullsRepository implements PullLookupRepo {
           filesCount: detail.files_count,
         })
         .where(eq(t.pullRequests.id, prId));
-    });
+    }
   }
 
   async listFiles(prId: string): Promise<PrFileRow[]> {

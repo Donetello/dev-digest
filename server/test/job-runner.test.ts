@@ -28,7 +28,7 @@ function fakeDb(opts: { failAttemptsWrite?: boolean } = {}) {
 }
 
 const transient = () => Object.assign(new Error('upstream 503'), { status: 503 });
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Collect unhandled rejections raised while `fn` runs (plus one macrotask). */
 async function unhandledDuring(fn: () => Promise<void>): Promise<unknown[]> {
@@ -127,6 +127,22 @@ describe('JobRunner', () => {
     // be running, so a retry could start a second concurrent copy of the work.
     expect(calls).toBe(1);
     expect(row.attempts).toBe(1);
+  });
+
+  it('a kind registered with its own timeout may run past the shared limit', async () => {
+    const { db, row } = fakeDb();
+    const jobs = new JobRunner(db, { timeoutMs: 30 });
+    jobs.register('heavy', () => sleep(90), { timeoutMs: 5_000 });
+    await (await jobs.enqueue('ws', 'heavy', {})).done;
+    expect(row.status).toBe('done');
+  });
+
+  it('a kind with its own timeout is still stopped when it exceeds that one', async () => {
+    const { db, row } = fakeDb();
+    const jobs = new JobRunner(db, { timeoutMs: 5_000 });
+    jobs.register('quick', () => sleep(1_000), { timeoutMs: 30 });
+    await expect((await jobs.enqueue('ws', 'quick', {})).done).rejects.toThrow(/timed out after 30ms/);
+    expect(row.status).toBe('failed');
   });
 
   it('does not abort the signal of a handler that finishes in time', async () => {

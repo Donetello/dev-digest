@@ -2,6 +2,7 @@
  * DiffTab — Smart order by default (groups, counters, finding cards under the line, Accept), Original order,
  * and the fallbacks (review not run yet, smart-diff does not cover pr.files). Real QueryClient; fetch is stubbed.
  */
+import * as React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -86,6 +87,90 @@ function setup(over: { smart?: SmartDiffResponse; reviewed?: boolean; findings?:
   );
   return calls;
 }
+
+describe("DiffTab - arriving from the PR brief (AC-43, AC-56, EC-10)", () => {
+  const toasts = vi.hoisted(() => ({ warning: vi.fn() }));
+  vi.mock("@/lib/toast", () => ({ notify: { error: vi.fn(), warning: toasts.warning, success: vi.fn(), info: vi.fn() } }));
+
+  const BIG_FILE: PrFile = {
+    path: "src/big.ts",
+    additions: 300,
+    deletions: 0,
+    patch: "@@ -0,0 +1,2 @@\n+const huge = 1;\n+export default huge;",
+  };
+  const DOC: PrFile = { path: "docs/guide.md", additions: 1, deletions: 0, patch: "@@ -0,0 +1,1 @@\n+# Guide text" };
+  const ALL = [...FILES, BIG_FILE, DOC];
+  const SMART_ALL: SmartDiffResponse = {
+    groups: [
+      { role: "core", files: [sf("src/app.ts"), sf("src/big.ts")] },
+      { role: "docs", files: [sf("docs/guide.md")] },
+      { role: "boilerplate", files: [sf("pnpm-lock.yaml")] },
+    ],
+    split_suggestion: { too_big: false, total_lines: 4, proposed_splits: [] },
+  };
+
+  function renderTarget(
+    target: { path: string; line: number | null } | null,
+    smart: () => Promise<Response> | Response,
+    strict = false,
+  ) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const path = new URL(url).pathname;
+        if (path === "/pulls/p1/smart-diff") return smart();
+        if (path === "/pulls/p1/comments") return Response.json([]);
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    Element.prototype.scrollIntoView = vi.fn();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = (
+      <QueryClientProvider client={qc}>
+        <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
+          <DiffTab prId="p1" filesCount={ALL.length} files={ALL} findings={[]} reviewed target={target} />
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+    return render(strict ? <React.StrictMode>{tree}</React.StrictMode> : tree);
+  }
+
+  it("opens the collapsed Docs group and a large file, and marks the target (AC-43)", async () => {
+    const view = renderTarget({ path: "docs/guide.md", line: 1 }, () => Response.json(SMART_ALL));
+    expect(await screen.findByText("# Guide text")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Docs/ })).toHaveAttribute("aria-expanded", "true");
+    expect(view.container.querySelectorAll("[data-brief-target-line]")).toHaveLength(1);
+    cleanup();
+    renderTarget({ path: "src/big.ts", line: null }, () => Response.json(SMART_ALL));
+    expect(await screen.findByText("const huge = 1;")).toBeInTheDocument();
+  });
+
+  it("a target that is not in the files: a warning toast, nothing marked (AC-56)", async () => {
+    toasts.warning.mockClear();
+    const view = renderTarget({ path: "src/gone.ts", line: 3 }, () => Response.json(SMART_ALL));
+    await screen.findByRole("button", { name: /Core/ });
+    expect(toasts.warning).toHaveBeenCalledWith("File not in this PR's diff");
+    expect(view.container.querySelector("[data-target-file]")).toBeNull();
+    expect(view.container.querySelector("[data-brief-target-line]")).toBeNull();
+  });
+
+  it("the not-in-diff warning is raised once even under StrictMode (AC-56)", async () => {
+    toasts.warning.mockClear();
+    renderTarget({ path: "nope/missing2.ts", line: null }, () => Response.json(SMART_ALL), true);
+    await screen.findByRole("button", { name: /Core/ });
+    expect(toasts.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it("while the Smart order loads, the jump happens once the list is there (EC-10)", async () => {
+    let release!: (r: Response) => void;
+    const gate = new Promise<Response>((r) => (release = r));
+    const view = renderTarget({ path: "src/big.ts", line: 2 }, () => gate);
+    expect(view.container.querySelector("[data-target-file]")).toBeNull();
+    release(Response.json(SMART_ALL));
+    await waitFor(() => expect(view.container.querySelector("[data-target-file]")).not.toBeNull());
+    expect(view.container.querySelector("[data-brief-target-line]")).toHaveTextContent("export default huge;");
+  });
+});
 
 describe("DiffTab", () => {
   it("Smart order: groups, counter, the finding card under its line, Accept, and the comments toggle", async () => {

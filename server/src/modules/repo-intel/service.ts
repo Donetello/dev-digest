@@ -36,6 +36,7 @@ import type {
   BlastResult,
   DegradedReason,
   FileRankRow,
+  IndexGraph,
   IndexResult,
   IndexState,
   RefRow,
@@ -53,6 +54,13 @@ import {
 import { capCallersPerSymbol } from './domain.js';
 import { runFullIndex,type IndexPayload } from './pipeline/full.js';
 import { runIncremental } from './pipeline/incremental.js';
+
+/**
+ * Time limit of the repo-intel jobs, instead of the JobRunner's shared 120s: a
+ * full index of MAX_INDEXED_FILES files takes 80-120s on a developer machine.
+ * That file cap bounds the work, so this only has to catch a hung run.
+ */
+const INDEX_JOB_TIMEOUT_MS = 10 * 60_000;
 
 /**
  * GLOBALS allowlist — common JS/TS builtins + runtime that appear as bare
@@ -149,7 +157,10 @@ export class RepoIntelService implements RepoIntel {
     }
     const ref: RepoRef = { owner: repo.owner, name: repo.name };
     try {
-      await this.container.git.sync(ref, repo.defaultBranch);
+      // GitHub's real default branch wins; the stored name is the fallback
+      // (`repos.default_branch` itself is not changed).
+      const branch = (await this.container.defaultBranchReader.remoteDefaultBranch(ref)) ?? repo.defaultBranch;
+      await this.container.git.sync(ref, branch);
     } catch (err) {
       return {
         status: 'degraded',
@@ -172,17 +183,21 @@ export class RepoIntelService implements RepoIntel {
    *
    * Each handler passes the job's abort signal on: when the attempt times out
    * the indexer stops at the next file / phase boundary and writes nothing more.
+   *
+   * All three get the long limit: refresh and resync turn into a full index when
+   * the indexer version moved, the diff base is gone or the diff is large.
    */
   registerIndexJobHandlers(): void {
+    const limits = { timeoutMs: INDEX_JOB_TIMEOUT_MS };
     this.container.jobs.register(INDEX_JOB_KIND, async (payload, ctx) => {
       await this.indexRepo((payload as IndexPayload).repoId, ctx.signal);
-    });
+    }, limits);
     this.container.jobs.register(REFRESH_JOB_KIND, async (payload, ctx) => {
       await this.refreshIndex((payload as IndexPayload).repoId, ctx.signal);
-    });
+    }, limits);
     this.container.jobs.register(RESYNC_JOB_KIND, async (payload, ctx) => {
       await this.resyncRepo((payload as IndexPayload).repoId, ctx.signal);
-    });
+    }, limits);
   }
 
   /**
@@ -640,6 +655,20 @@ export class RepoIntelService implements RepoIntel {
     }
 
     return out;
+  }
+
+  /**
+   * Ranks (PageRank), import links, routes and declaring files of the repo, read in one transaction.
+   * Degraded contract: empty lists with the index switched off, without an index, or after a failed read.
+   */
+  async getIndexGraph(repoId: string): Promise<IndexGraph> {
+    const empty: IndexGraph = { ranks: [], edges: [], routes: [], declaring: [] };
+    if (!this.container.config.repoIntelEnabled) return empty;
+    try {
+      return await this.repo.readIndexGraph(repoId);
+    } catch {
+      return empty;
+    }
   }
 
   /** Top-N files by rank, minus tests/configs/migrations — conventions sample. */

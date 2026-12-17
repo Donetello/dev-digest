@@ -30,7 +30,7 @@ describe('DepCruiseGraph paths', () => {
 
     const edges = await new DepCruiseGraph().buildEdges(root, ['lib/a.ts', 'lib/util/b.ts']);
 
-    expect(edges).toEqual([{ from: 'lib/a.ts', to: 'lib/util/b.ts' }]);
+    expect(edges).toEqual([{ from: 'lib/a.ts', to: 'lib/util/b.ts', specifiers: ['./util/b'] }]);
   }, 30_000);
 
   it('resolves tsconfig path aliases when the repo has a tsconfig.json', async () => {
@@ -46,6 +46,6 @@ describe('DepCruiseGraph paths', () => {
 
     const edges = await new DepCruiseGraph().buildEdges(root, ['app/page.tsx', 'lib/b.ts']);
 
-    expect(edges).toEqual([{ from: 'app/page.tsx', to: 'lib/b.ts' }]);
+    expect(edges).toEqual([{ from: 'app/page.tsx', to: 'lib/b.ts', specifiers: ['@/lib/b'] }]);
   }, 30_000);
 });

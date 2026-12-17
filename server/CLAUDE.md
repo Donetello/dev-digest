@@ -6,7 +6,7 @@
 Fastify 5 (helmet, cors, rate-limit, `fastify-sse-v2`) · Drizzle ORM · `postgres` · Zod + `fastify-type-provider-zod` · pino · vitest + testcontainers. pnpm.
 
 ## Команди
-- `pnpm dev` — API на :3001 (tsx watch) · `pnpm build` / `pnpm typecheck` (охоплює й `test/`, через `tsconfig.test.json`)
+- `pnpm dev` — API на :3001 (`scripts/dev-watch.mjs`: перезапуск лише коли змінився вміст `src/` чи `reviewer-core/src`) · `pnpm build` / `pnpm typecheck` (охоплює й `test/`, через `tsconfig.test.json`)
 - `pnpm lint` — ESLint (`eslint.config.mjs`); межі як помилки, без винятків: `platform`/`adapters`/`db` не імпортують `modules` і корінь композиції (`container.ts`, `app.ts`); модуль не імпортує сусідній модуль (лише `_shared`) і не імпортує `adapters` — адаптер приходить через контейнер як порт.
 - `pnpm db:generate` — нова міграція зі змін `src/db/schema/` · `pnpm db:migrate` · `pnpm db:seed` (ідемпотентний)
 - `pnpm test`; лише hermetic: `pnpm exec vitest run --exclude '**/*.it.test.ts'`; лише з БД: `pnpm exec vitest run .it.test` (потрібен Docker)

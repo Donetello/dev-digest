@@ -1,19 +1,67 @@
 {
-  "block": {
+  "title": "PR Brief",
+  "age": "{age, select, now {just now} other {{age} ago}}",
+  "generated": "Generated {when}",
+  "generate": "Generate brief",
+  "regenerate": "Regenerate",
+  "regenerating": "Regenerating…",
+  "loadError": "Couldn't load the brief for this pull request.",
+  "retry": "Retry",
+  "empty": {
+    "title": "No brief yet",
+    "body": "Generate a Why+Risk brief for this PR."
+  },
+  "generating": "Generating the brief… You can leave this page.",
+  "announce": {
+    "ready": "The brief is ready.",
+    "failed": "The brief could not be generated."
+  },
+  "risks": {
+    "title": "Risk areas",
+    "none": "No notable risks flagged.",
+    "why": "Why this is a risk: {title}",
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    }
+  },
+  "focus": {
+    "title": "Review focus — read these first",
+    "reason": "— {reason}"
+  },
+  "openFile": "Open {path} in Files changed",
+  "openFileLine": "Open {path}:{line} in Files changed",
+  "source": {
+    "line": "Based on {facts} · {model} · {tokens} · {cost}",
     "intent": "Intent",
     "blast": "Blast radius",
-    "risks": "Risks",
-    "history": "PR history"
+    "files": "{count, plural, one {# file} other {# files}}",
+    "findings": "{count, plural, =0 {no findings} one {# finding} other {# findings}}",
+    "tokens": "{count} tokens",
+    "tokensUnknown": "tokens unknown",
+    "costUnknown": "cost unknown"
   },
-  "noRisks": "No notable risks flagged.",
-  "noHistory": "No prior PRs overlap these files.",
-  "overlap": "{count} overlap",
-  "unavailable": "Brief not available yet.",
-  "unavailableHint": "Run a review or open the PR to compute it.",
-  "why": {
-    "title": "git-why",
-    "blame": "blame",
-    "noHistory": "No history available for this line.",
-    "noCommits": "No commits found for this line."
+  "notices": {
+    "failureRegeneration": "The last regeneration failed {when}: {reason} You see the previous brief.",
+    "failureGeneration": "The last generation failed {when}: {reason}",
+    "openSettings": "Open Settings",
+    "newCommits": "This PR has new commits since the brief was generated. Regenerate to update it.",
+    "newIntent": "The intent changed since the brief was generated. Regenerate to update it.",
+    "newReview": "A newer review is not in this brief. Regenerate to include its findings.",
+    "noIntent": "The intent of this PR was not available, so the brief was made without it.",
+    "blastIncomplete": "The blast radius was incomplete when the brief was made. Some callers may be missing.",
+    "filesNotRefreshed": "GitHub could not be reached. The brief uses the files stored earlier.",
+    "filesCut": "Based on {given} of {total} files. The rest was not considered.",
+    "findingsOutdated": "{outdated} of {total} findings may be outdated: the PR may have commits newer than their review. They may already be fixed. Run a new review, then regenerate.",
+    "findingsOutdatedOne": "The finding used here may be outdated: the PR may have commits newer than its review. It may already be fixed. Run a new review, then regenerate.",
+    "reasons": {
+      "no_key": "There is no API key for the chosen model.",
+      "no_files": "This PR has no changed files that DevDigest knows of.",
+      "model_error": "The model request failed.",
+      "timeout": "The model did not answer in 90 seconds.",
+      "invalid_output": "The model gave an answer that could not be used.",
+      "internal": "DevDigest could not make the brief."
+    }
   }
 }

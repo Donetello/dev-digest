@@ -21,6 +21,26 @@ vi.mock("@/lib/hooks/agents", () => ({
   useProviderModels: () => ({ data: [{ id: "gpt-4.1", provider: "openai" }] }),
 }));
 
+vi.mock("@/lib/hooks/project-context", () => ({
+  useContextDocuments: () => ({
+    data: { status: "ready", commit: "abc", tokens_total: 0, documents: [] },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useAttachedContext: () => ({
+    data: { attached: [], tokens_total: 0, inherited: [] },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useSetAttachedContext: () => ({ mutate: vi.fn() }),
+}));
+vi.mock("@/lib/repo-context", () => ({
+  useActiveRepo: () => ({ activeRepo: { id: "r1", full_name: "acme/api" }, reposLoaded: true }),
+}));
+
+import contextMessages from "../../../../../../messages/en/context.json";
 import { AgentEditor } from "./AgentEditor";
 
 afterEach(() => {
@@ -51,6 +71,38 @@ function renderWithIntl(ui: React.ReactElement) {
     </NextIntlClientProvider>,
   );
 }
+
+describe("Agent Editor, Context tab", () => {
+  const renderContext = (agent: Agent) =>
+    render(
+      <NextIntlClientProvider locale="en" messages={{ agents: messages, context: contextMessages }}>
+        <ToastProvider>
+          <AgentEditor agent={agent} tab="context" onTab={() => {}} />
+        </ToastProvider>
+      </NextIntlClientProvider>,
+    );
+  const MAP_REDUCE_HINT = "This agent sends one request per changed file. These documents are sent with each of them.";
+
+  it("stands after Skills and shows the repository and the badge", () => {
+    renderContext(AGENT);
+    const tabs = screen.getAllByRole("button").map((x) => x.textContent?.trim());
+    expect(tabs.indexOf("Context")).toBe(tabs.indexOf("Skills") + 1);
+    expect(screen.getByRole("heading", { name: "Project context" })).toBeInTheDocument();
+    expect(screen.getByText(/^Documents of acme\/api\./)).toBeInTheDocument();
+    expect(screen.getByText("0 of 0 attached")).toBeInTheDocument();
+  });
+
+  it("shows the strategy hint for map-reduce and auto, none for single-pass", () => {
+    renderContext(AGENT);
+    expect(screen.queryByText(MAP_REDUCE_HINT)).toBeNull();
+    cleanup();
+    renderContext({ ...AGENT, strategy: "map-reduce" });
+    expect(screen.getByText(MAP_REDUCE_HINT)).toBeInTheDocument();
+    cleanup();
+    renderContext({ ...AGENT, strategy: "auto" });
+    expect(screen.getByText(/On PRs with more than 400 changed lines/)).toBeInTheDocument();
+  });
+});
 
 describe("A2 Agent Editor (smoke)", () => {
   it("renders the Config tab fields", () => {

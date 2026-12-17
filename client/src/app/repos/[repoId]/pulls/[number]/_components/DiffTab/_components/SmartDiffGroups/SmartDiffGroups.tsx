@@ -21,7 +21,10 @@ export function SmartDiffGroups({
   groups,
   showCounts,
   renderFiles,
+  target,
 }: {
+  /** A jump to a file (PR brief): the group that holds it opens. Each new object is a new jump. */
+  target?: { path: string } | null;
   groups: SmartDiffFileGroup[];
   /** False before the first review: no `● N` on the headers. */
   showCounts: boolean;
@@ -31,7 +34,7 @@ export function SmartDiffGroups({
   return (
     <div style={s.list}>
       {groups.map((g) => (
-        <RoleGroup key={g.role} group={g} showCounts={showCounts} renderFiles={renderFiles} />
+        <RoleGroup key={g.role} group={g} showCounts={showCounts} renderFiles={renderFiles} target={target} />
       ))}
     </div>
   );
@@ -41,13 +44,19 @@ function RoleGroup({
   group,
   showCounts,
   renderFiles,
+  target,
 }: {
   group: SmartDiffFileGroup;
   showCounts: boolean;
   renderFiles: (files: PrFile[]) => React.ReactNode;
+  target?: { path: string } | null;
 }) {
   const t = useTranslations("prReview");
-  const [open, setOpen] = React.useState(!COLLAPSED_BY_DEFAULT.has(group.role));
+  const holdsTarget = !!target && group.files.some((f) => f.path === target.path);
+  const [open, setOpen] = React.useState(holdsTarget || !COLLAPSED_BY_DEFAULT.has(group.role));
+  React.useEffect(() => {
+    if (holdsTarget) setOpen(true);
+  }, [holdsTarget, target]);
   const withFindings = t("smartDiff.filesWithFindings", { count: group.filesWithFindings });
 
   return (

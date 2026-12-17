@@ -121,6 +121,21 @@ export interface FileRankRow {
   percentile: number;
 }
 
+/**
+ * The whole import graph of a repo in one consistent read (onboarding tour). Empty lists without an
+ * index, with the index switched off or after a failed read.
+ */
+export interface IndexGraph {
+  /** `file_rank.pagerank` (not `rank`). */
+  ranks: { path: string; pagerank: number }[];
+  /** Importer -> imported. */
+  edges: { from: string; to: string }[];
+  /** Files that declare HTTP endpoints, with their number. */
+  routes: { path: string; count: number }[];
+  /** Files with a symbol of the kind function or class. */
+  declaring: string[];
+}
+
 export interface RepoMapResult {
   text: string;
   tokens: number;
@@ -169,4 +184,14 @@ export interface RepoIntel {
     opts?: { exclude?: string[] },
   ): Promise<string[]>;
   getCriticalPaths(repoId: string): Promise<string[][]>;
+  /** Ranks, import links, routes and declaring files, read together (onboarding tour). */
+  getIndexGraph(repoId: string): Promise<IndexGraph>;
+}
+
+/** A call whose symbol is declared in `declFile`, found by following re-exports. */
+export interface ResolvedCallRow {
+  fromPath: string;
+  toSymbol: string;
+  line: number;
+  declFile: string;
 }

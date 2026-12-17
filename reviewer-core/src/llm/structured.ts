@@ -47,6 +47,31 @@ export function extractJson(text: string): string {
   return trimmed.slice(start);
 }
 
+/**
+ * What a provider reported for an answer it could not use (no JSON, wrong
+ * shape, no choices): the request was made and billed, the caller still needs
+ * the numbers. `costUsd` is null when the price is unknown.
+ */
+export interface AnswerUsage {
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
+}
+
+const UNUSABLE_ANSWERS = new WeakMap<object, AnswerUsage>();
+
+/** Attach the reported usage to the error thrown for an unusable answer; class and message stay. */
+export function markUnusableAnswer<E extends Error>(err: E, usage: AnswerUsage): E {
+  UNUSABLE_ANSWERS.set(err, { ...usage });
+  return err;
+}
+
+/** The usage carried by `markUnusableAnswer`, or null when `err` is not an unusable answer. */
+export function unusableAnswerUsage(err: unknown): AnswerUsage | null {
+  if (typeof err !== 'object' || err === null) return null;
+  return UNUSABLE_ANSWERS.get(err) ?? null;
+}
+
 export type ParseResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; repromptMessage: string };

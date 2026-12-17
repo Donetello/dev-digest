@@ -18,8 +18,11 @@ export function CodeLine({
   commenting,
   finding = null,
   findingLabel = true,
+  isTarget = false,
   children,
 }: {
+  /** The line the user came to from the PR brief: marked once, for about 2 seconds. */
+  isTarget?: boolean;
   ln: Line;
   path: string;
   threads: CommentThread[];
@@ -53,7 +56,11 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={{ ...lineRowFor(ln.kind), position: "relative" }}>
+      <div
+        className={isTarget ? "brief-target-line" : undefined}
+        data-brief-target-line={isTarget ? "true" : undefined}
+        style={{ ...lineRowFor(ln.kind), position: "relative" }}
+      >
         {finding && <span title={finding.title} style={s.findingBar(finding.color)} />}
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (

@@ -26,6 +26,7 @@ import { AnthropicProvider } from './adapters/llm/anthropic.js';
 import { OpenAIEmbedder } from './adapters/embedder/openai.js';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
 import { estimateCost } from './adapters/llm/pricing.js';
+import { singleDispatch } from './adapters/llm/single-dispatch.js';
 import { PriceBook } from './platform/price-book.js';
 import { ConfigError } from './platform/errors.js';
 import { AgentsRepository } from './modules/agents/repository.js';
@@ -43,24 +44,47 @@ import { SettingsRepository } from './modules/settings/repository.js';
 import { IntentRepository } from './modules/reviews/repository/intent.repo.js';
 import { SmartDiffRepository } from './modules/reviews/repository/smart-diff.repo.js';
 import { RunResultRepository } from './modules/reviews/repository/run-result.repo.js';
-import type { IntentRepo, RunResultRepo, SmartDiffRepo } from './modules/reviews/ports.js';
+import { BriefRepository } from './modules/reviews/repository/brief.repo.js';
+import type { BriefDeps, BriefRepo, IntentRepo, RunResultRepo, SmartDiffRepo } from './modules/reviews/ports.js';
 import { BlastRepository } from './modules/blast/repository.js';
+import { BlastService } from './modules/blast/service.js';
 import type { BlastRepo } from './modules/blast/ports.js';
+import { OnboardingTourRepository } from './modules/onboarding-tour/repository.js';
+import type { OnboardingTourRepo } from './modules/onboarding-tour/ports.js';
+import { ProjectContextRepository } from './modules/project-context/repository.js';
+import type { ProjectContextRepo, RunDocumentResolver } from './modules/project-context/ports.js';
+import { ProjectContextService } from './modules/project-context/service.js';
 import { PullsRepository } from './modules/pulls/repository.js';
-import type { PullLookupRepo } from './modules/pulls/ports.js';
+import type { PullLookupRepo, PullRefreshRepo } from './modules/pulls/ports.js';
 import type {
   AbortableGitClient,
   ClosingIssueReader,
   CodeParser,
+  CommittedFileReader,
+  DefaultBranchReader,
   DepGraph,
   FeatureModelSettings,
   GitRefReader,
+  RepoSnapshotReader,
   Tokenizer,
   UrlFetcher,
 } from './platform/ports.js';
+import { GitCommittedFileReader } from './adapters/git/committed-files.js';
+import { GitRepoSnapshotReader } from './adapters/git/snapshot.js';
 
 /** Used when a test injects a `GitClient` mock but no ref reader: no document is ever found, no disk is read. */
 const NO_REF_READER: GitRefReader = { readFileAtRef: async () => null };
+/** Used when a test injects a `GitClient` mock but no committed-file reader: there is no clone to read. */
+const NO_COMMITTED_FILES: CommittedFileReader = { readCommitted: async () => null };
+/** Used when a test injects a `GitClient` mock but no snapshot reader: there is no clone to read. */
+const NO_SNAPSHOTS: RepoSnapshotReader = {
+  headCommit: async () => null,
+  listFiles: async () => [],
+  readFiles: async () => new Map(),
+  touchCounts: async () => new Map(),
+};
+/** Used when a test injects a `GitClient` mock but no default-branch reader: GitHub's branch cannot be told. */
+const NO_DEFAULT_BRANCH: DefaultBranchReader = { remoteDefaultBranch: async () => null };
 /** Used when a test injects a `GitHubClient` mock but no closing-issue reader: GitHub reports none. */
 const NO_CLOSING_ISSUES: ClosingIssueReader = { closingIssueRefs: async () => [] };
 
@@ -71,6 +95,9 @@ const NO_CLOSING_ISSUES: ClosingIssueReader = { closingIssueRefs: async () => []
  * Tests construct a container with `overrides` to inject mock adapters; the
  * Services depend on these interfaces, not the concrete classes.
  */
+/** Deadline of the one request of `llmOnce` (headers and body), ms. */
+const ONCE_DEADLINE_MS = 90_000;
+
 export interface ContainerOverrides {
   secrets?: SecretsProvider;
   auth?: AuthProvider;
@@ -80,6 +107,8 @@ export interface ContainerOverrides {
   embedder?: Embedder;
   /** Pre-built providers by id (skip key lookup). */
   llm?: Partial<Record<'openai' | 'anthropic' | 'openrouter', LLMProvider>>;
+  /** Transport of `llmOnce` (tests inject a fake); `llmOnce` ignores `llm`. */
+  llmFetch?: typeof fetch;
   /** repo-intel facade (T1.1+) — tests inject mock RepoIntel implementations. */
   repoIntel?: RepoIntel;
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
@@ -95,6 +124,12 @@ export interface ContainerOverrides {
   conventions?: ConventionsRepo;
   /** Reads a file at a commit (intent layer documents) — tests inject an in-memory reader. */
   gitRefReader?: GitRefReader;
+  /** Reads committed files of a clone at HEAD (project context) — tests inject an in-memory reader. */
+  committedFiles?: CommittedFileReader;
+  /** Reads one commit of a clone (onboarding tour) — tests inject an in-memory reader. */
+  repoSnapshots?: RepoSnapshotReader;
+  /** The remote's default branch (sync) — tests inject a fixed answer. */
+  defaultBranchReader?: DefaultBranchReader;
   /** GitHub's closing-issue links for a PR (intent layer) — tests inject a fixed answer. */
   closingIssues?: ClosingIssueReader;
   /** Per-workspace feature model overrides — tests inject an in-memory port. */
@@ -109,6 +144,18 @@ export interface ContainerOverrides {
   blast?: BlastRepo;
   /** Read-only PR lookup by number — tests inject an in-memory port. */
   pullLookup?: PullLookupRepo;
+  /** PR brief persistence (`pr_brief` and the facts it reads) — tests inject an in-memory port. */
+  briefs?: BriefRepo;
+  /** The refresh of a PR from GitHub, written as one unit (PR brief) — tests inject an in-memory port. */
+  pullRefresh?: PullRefreshRepo;
+  /** The blast-radius map of a PR as the PR brief reads it — tests inject a fixed answer. */
+  blastView?: BriefDeps['blastView'];
+  /** Onboarding-tour persistence (`onboarding`, `jobs`) — tests inject an in-memory port. */
+  onboardingTours?: OnboardingTourRepo;
+  /** Project-context persistence (attached sets) — tests inject an in-memory port. */
+  projectContextRepo?: ProjectContextRepo;
+  /** Documents of a review run - tests inject a fixed answer. */
+  projectContext?: RunDocumentResolver;
 }
 
 export class Container {
@@ -121,12 +168,20 @@ export class Container {
 
   private _git?: SimpleGitClient;
   private _github?: OctokitGitHubClient;
+  private _committedFiles?: CommittedFileReader;
+  private _repoSnapshots?: RepoSnapshotReader;
   private _featureModels?: FeatureModelSettings;
   private _intents?: IntentRepo;
   private _smartDiff?: SmartDiffRepo;
   private _runResults?: RunResultRepo;
   private _blast?: BlastRepo;
   private _pullLookup?: PullLookupRepo;
+  private _briefs?: BriefRepo;
+  private _pullRefresh?: PullRefreshRepo;
+  private _blastView?: BriefDeps['blastView'];
+  private _onboardingTours?: OnboardingTourRepo;
+  private _projectContextRepo?: ProjectContextRepo;
+  private _projectContext?: ProjectContextService;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
   private llmCache = new Map<string, LLMProvider>();
@@ -172,6 +227,27 @@ export class Container {
     return this.simpleGit;
   }
 
+  /** Committed documents of a clone (project context). */
+  get committedFiles(): CommittedFileReader {
+    if (this.overrides.committedFiles) return this.overrides.committedFiles;
+    if (this.overrides.git) return NO_COMMITTED_FILES;
+    return (this._committedFiles ??= new GitCommittedFileReader());
+  }
+
+  /** One commit of a clone: tree, files, history (onboarding tour). */
+  get repoSnapshots(): RepoSnapshotReader {
+    if (this.overrides.repoSnapshots) return this.overrides.repoSnapshots;
+    if (this.overrides.git) return NO_SNAPSHOTS;
+    return (this._repoSnapshots ??= new GitRepoSnapshotReader());
+  }
+
+  /** The real default branch of the remote, asked on a sync only. */
+  get defaultBranchReader(): DefaultBranchReader {
+    if (this.overrides.defaultBranchReader) return this.overrides.defaultBranchReader;
+    if (this.overrides.git) return NO_DEFAULT_BRANCH;
+    return this.simpleGit;
+  }
+
   /** Persistence of the intent layer (`pr_intent` and the PR facts it reads). */
   get intents(): IntentRepo {
     if (this.overrides.intents) return this.overrides.intents;
@@ -200,6 +276,42 @@ export class Container {
   get pullLookup(): PullLookupRepo {
     if (this.overrides.pullLookup) return this.overrides.pullLookup;
     return (this._pullLookup ??= new PullsRepository(this.db));
+  }
+
+  /** Stored brief and the facts the PR brief reads (`pr_brief`, `pr_files`, reviews, `pr_intent`). */
+  get briefs(): BriefRepo {
+    if (this.overrides.briefs) return this.overrides.briefs;
+    return (this._briefs ??= new BriefRepository(this.db));
+  }
+
+  /** The refresh of a PR from GitHub as one transaction (files, commits, head commit, title). */
+  get pullRefresh(): PullRefreshRepo {
+    if (this.overrides.pullRefresh) return this.overrides.pullRefresh;
+    return (this._pullRefresh ??= new PullsRepository(this.db));
+  }
+
+  /** The blast-radius map of a PR (a facade over the blast use case). */
+  get blastView(): BriefDeps['blastView'] {
+    if (this.overrides.blastView) return this.overrides.blastView;
+    return (this._blastView ??= new BlastService(this));
+  }
+
+  /** Stored tour and clone-job state of the onboarding tour. */
+  get onboardingTours(): OnboardingTourRepo {
+    if (this.overrides.onboardingTours) return this.overrides.onboardingTours;
+    return (this._onboardingTours ??= new OnboardingTourRepository(this.db));
+  }
+
+  /** Attached document sets of agents and skills (`*_context_documents`). */
+  get projectContextRepo(): ProjectContextRepo {
+    if (this.overrides.projectContextRepo) return this.overrides.projectContextRepo;
+    return (this._projectContextRepo ??= new ProjectContextRepository(this.db));
+  }
+
+  /** The documents of a review run (project context). One service serves the routes and the runs. */
+  get projectContext(): RunDocumentResolver {
+    if (this.overrides.projectContext) return this.overrides.projectContext;
+    return (this._projectContext ??= new ProjectContextService(this));
   }
 
   /** Per-workspace feature model overrides, read from the settings table. */
@@ -316,6 +428,38 @@ export class Container {
     const provider = await this.buildLlm(id);
     this.llmCache.set(id, provider);
     return provider;
+  }
+
+  /**
+   * A provider that can send exactly ONE request (AC-34): a new instance per
+   * call (a new key applies at once), every retry layer 0, a deadline of 90 s
+   * for the whole request, static cost table. `requests()` counts what was sent.
+   * Ignores `overrides.llm`. Throws `ConfigError` without a key.
+   */
+  async llmOnce(
+    id: 'openai' | 'anthropic' | 'openrouter',
+  ): Promise<{ provider: LLMProvider; requests(): number }> {
+    const secretName =
+      id === 'openai' ? 'OPENAI_API_KEY' : id === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENROUTER_API_KEY';
+    const key = await this.secrets.get(secretName);
+    if (!key) throw new ConfigError(`${secretName} is not configured`);
+    const once = singleDispatch(this.overrides.llmFetch ?? globalThis.fetch);
+    const timeoutMs = ONCE_DEADLINE_MS;
+    let provider: LLMProvider;
+    if (id === 'openai') {
+      provider = new OpenAIProvider(key, { fetch: once.fetch, timeoutMs, retry: { retries: 0 } });
+    } else if (id === 'anthropic') {
+      provider = new AnthropicProvider(key, { fetch: once.fetch, timeoutMs, retry: { retries: 0 } });
+    } else {
+      provider = new OpenRouterProvider(key, {
+        fetch: once.fetch,
+        timeoutMs,
+        deadlineMs: timeoutMs,
+        maxRetries: 0,
+        estimateCost,
+      });
+    }
+    return { provider, requests: once.requests };
   }
 
   /**
