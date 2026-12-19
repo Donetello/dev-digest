@@ -67,6 +67,10 @@ adapter is written.
 - For an error, a delay or a different answer per call, write a small object in the test that implements `LLMProvider`.
 - Assert what our code did with the answer (a finding dropped, a verdict changed, a retry made), not that the fake
   returned the text you gave it.
+- When our code sends something back to the model (a retry with the rejected answer, a correction, a tool result),
+  assert that request too, not only the number of calls: for example, `llm.calls[1].messages` holds the rejected first
+  answer as an `assistant` message. A count alone stays green when the retry stops carrying the context. A
+  hand-written fake records its requests in an array for the same reason.
 
 ```ts
 const llm = new MockLLMProvider('openai', {

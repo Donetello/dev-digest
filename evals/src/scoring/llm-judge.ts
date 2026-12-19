@@ -13,7 +13,10 @@ const JUDGE_RUBRIC =
   "practice independently.\n" +
   "Rules: (1) exactly PASS or FAIL per practice, no scales. (2) PASS only when a direct " +
   "verbatim quote from the OUTPUT is evidence the practice was met — a keyword is not " +
-  "evidence. (3) Reply with ONLY minified JSON:\n" +
+  "evidence. A practice that says something is ABSENT (no X, neither X nor Y, not mocked, not " +
+  "changed) cannot be quoted: PASS it when the OUTPUT really contains no such thing, with " +
+  "evidence \"absent: <what you searched for>\"; FAIL it when you can quote the forbidden thing. " +
+  "(3) Reply with ONLY minified JSON:\n" +
   '{"results":[{"practice":"<text>","passed":true,"evidence":"<verbatim quote>"}]}';
 
 export interface Verdict {
