@@ -1,0 +1,25 @@
+diff --git a/server/src/modules/skills/service.ts b/server/src/modules/skills/service.ts
+--- a/server/src/modules/skills/service.ts
++++ b/server/src/modules/skills/service.ts
+@@ -28,6 +28,8 @@ import {
+   type SkillWithUsage,
+ } from './domain.js';
+ import type { SkillsDeps } from './ports.js';
++import type { Db } from '../../db/client.js';
++import { SkillsRepository } from './repository.js';
+
+ export type CreateSkill = Omit<NewSkill, 'source' | 'enabled' | 'vetted'> & {
+   enabled?: boolean;
+@@ -67,6 +69,12 @@ function readSkillFromZip(content: Buffer): { text: string; ignored: string[] } {
+ export class SkillsService {
+   constructor(private deps: SkillsDeps) {}
+
++  /** Number of skills in a workspace, for the settings badge. */
++  async countFor(db: Db, workspaceId: string): Promise<number> {
++    const repo = new SkillsRepository(db);
++    return (await repo.list(workspaceId)).length;
++  }
++
+   list(workspaceId: string): Promise<SkillWithUsage[]> {
+     return this.deps.skills.list(workspaceId);
+   }

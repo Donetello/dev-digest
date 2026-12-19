@@ -125,6 +125,8 @@
   `agent-guard.test.mjs`, шлях у `test-writer.allow`). Доказ: Open questions у `specs/mcp-server/plan.md`.
   Update 2026-12-11: для `mcp/` розв'язано (Task 1 плану): `mcp` у `RUN_FOLDERS` (tests, lint), у `test-writer` allow/createOnly
   і в `routing.json`; `node --test .claude/hooks/agent-guard.test.mjs` — 282 pass, 0 fail. Рецепт лишається для наступного пакета.
+  Update 2026-12-17: той самий стан для `evals/` (L06): його немає в `RUN_FOLDERS`, `routing.json` і ще в `PACKAGES` у
+  `scripts/run-checks.mjs` (четвертий список, у рецепті його бракувало). Пакет імпортовано, списки поки не змінено.
 
 ## Tool & Library Notes
 
@@ -252,12 +254,20 @@
   За хвилину `gh pr list --head <гілка> --state all` показав відкритий PR #3. Тіло й файли в нього були правильні. Що
   робити: після такої помилки не повторювати створення одразу. Спершу перевірити `gh pr list --head`, інакше можна
   отримати дубль. Доказ: Donetello/dev-digest#3.
+  Update 2026-12-19: інша помилка з тим самим правилом: `gh pr create` без `-R` у цьому checkout дав `No commits between
+  main and feat/evals-ci, Head ref must be a branch`, бо `gh repo set-default` не задано, а є remote `upstream`
+  (ai-agentic-engineering-neo/dev-digest), і gh цілився туди. Перевірка `gh pr list -R Donetello/dev-digest --head`
+  дублів не показала, і `gh pr create -R Donetello/dev-digest …` спрацював. Що робити: у цьому репо завжди передавати
+  `-R Donetello/dev-digest` у `gh pr`. Доказ: Donetello/dev-digest#6.
 
 - **Гейт `pr-review-gate.mjs` блокує `gh pr create` і в чужому репозиторії** · 2026-12-10 · confirmed
   Хук дивиться на `verdict.json` цього checkout'а, а не на репозиторій, куди йде PR. Тому тестовий PR у
   Donetello/pomrok (окремий клон у scratchpad) теж заблоковано, щойно INSIGHTS.md змінився після рев'ю. Що робити:
   перед відкриттям PR в іншому репо мати свіжий PASS тут, або попросити користувача пройти `/pr-self-review`. Доказ:
   блок «вердикт застарів» перед Donetello/pomrok#14.
+  Update 2026-12-19: гейт реагує на текст, а не на команду. `git commit -F - <<EOF`, у повідомленні якого згадано
+  «gh pr create», заблоковано як відкриття PR (регулярка шукає фразу в усьому рядку команди). Що робити: не писати цю
+  фразу в повідомленнях комітів і heredoc'ах; гейт тут ні до чого обходити. Доказ: коміт `44aac38` (перша спроба).
 
 - **Кадри для демо-відео — headless Chrome через CDP, а не скріншоти вбудованої панелі** · 2026-12-10 · confirmed
   Скріншот панелі браузера віддає 800×500 навіть з емуляцією 1440×900 — для відео замало. Працює
@@ -297,7 +307,71 @@
   стосується: перевірка `npx eslint . --ignore-pattern "clones/**"`. Кандидат: додати `clones/**` в `ignores` у `server/eslint.config.mjs`.
   Update 2026-12-14 (пізніше): зроблено, `clones/**` в `ignores`; `pnpm lint` у `server` проходить, хоча клон `express` на місці.
 
+- **Плагін `skill-creator`: старий CLI його не завантажує, а `run_eval.py` не працює на Windows** · 2026-12-17 · confirmed
+  `claude plugin marketplace add` на CLI 2.1.87 падає: `owner/repo` → SSH `Host key verification failed`, HTTPS-URL →
+  `marketplace.json: Invalid schema: plugins.301.source`. Бінарник застосунку (`$CLAUDE_CODE_EXECPATH`, 2.1.347) з HTTPS-URL
+  ставить плагін нормально, але старий CLI далі показує `failed to load` — його треба оновити (`claude update`).
+  Окремо: `scripts/run_eval.py` (перевірка тригера опису) робить `select.select` на pipe, а на Windows це `OSError`
+  (перевірено мінімальним прикладом, сам скрипт не запускався). Запускати його у WSL або міряти активацію через `evals/`.
+
+- **Порівняння «зі скілом / без»: субагент без скіла все одно бачить його опис** · 2026-12-17 · confirmed
+  Проєктний скіл є в переліку кожного субагента, і опис `unit-testing` сам називає правила — базовий варіант зіпсовано.
+  Що робити: на час прогонів прибрати теку скіла з `.claude/skills` (зі звіреною копією), варіанту зі скілом дати шлях до
+  копії без `evals/` (там критерії), а перед запуском пробним субагентом перевірити перелік: одразу після видалення скіл
+  ще був у ньому, за хвилину — вже ні. Окремі сесії через `claude -p` і `pnpm eval` тут не підуть без входу: `claude auth
+  status` → `loggedIn: false` (застосунок залогінений окремо). Доказ: дві проби 2026-12-17, `evals/results/unit-testing-workspace`.
+  Update 2026-12-19: приклад коду в SKILL.md агенти копіюють дослівно, разом зі слабкими місцями. Приклад про коментар
+  над відкладеним `expect` мав `advanceTimersByTimeAsync(3000)` одним кроком — один із 6 прогонів скопіював його в тест
+  backoff, і мутант «затримка не росте» вижив. Перевіряти приклади скіла так само, як тести. Доказ: `iteration-2`.
+  Update 2026-12-19: видалення теки допомагає не завжди. Пізніше в тій самій сесії дві проби підряд (кілька хвилин після
+  `rm`) усе ще бачили `unit-testing` з описом: перелік скілів, схоже, кешується на сесію. Надійно: базові прогони — з
+  окремої сесії, відкритої в теці поза репозиторієм (`start_session` з `cwd`; шлях — у `\`-формі, бо `/`-форму
+  застосунок відхиляє як «іншу назву теки»). Доказ: `iteration-3`.
+  Update 2026-12-19: підтверджено для `pnpm exec vitest run skills/unit-testing`: обидва кейси падають за ~1 с з текстом
+  `Not logged in · Please run /login` (у тесті це видно як провал grounding-гейту, а не як помилку входу).
+  `CLAUDE_CODE_OAUTH_TOKEN` у середовищі немає. Варіанти: `claude /login` (або `claude setup-token` → змінна), чи
+  `EVAL_BACKEND=openrouter` + `EVAL_MODEL`: ключ OpenRouter уже лежить у `~/.devdigest/secrets.json`.
+  Ще про перенесення кейсів skill-creator у `evals/`: `skillTask` іде без інструментів, тож grader'и «тести проходять»,
+  «тест < 500 мс», «тести падають, коли <мутант>» суддя з тексту не перевірить. Їх переписано як наявність відповідного
+  assert'а або прийому в тестовому файлі (`evals/skills/unit-testing/unit-testing.cases.ts`).
+  Update 2026-12-19: те саме для `agentTask` через `pnpm eval:repeat agents/test-writer -n 5 --label v1`: 5 прогонів по
+  ~0,3 с, `turns 1`, `tok_out 0`, підсумок `0/5` і збережений `results/repeat-v1.json` — виглядає як справжній baseline.
+  Перед `eval:delta` дивитися `tok_out` у підсумку repeat: 0 означає «не залогінено», а не «агент провалив кейс».
+  Update 2026-12-19 (пізніше): розв'язано так: власник зробив `claude /login` у своєму терміналі й запустив `eval:repeat`
+  звідти. Справжній v1: `tok_out` ≈ 3000, 2/5. Сесія застосунку при цьому сама прогони не запускає.
+
+- **Кейси евалів із шаблону L06 перевіряють чужий репозиторій** · 2026-12-19 · confirmed
+  У першому CI-прогоні `evals.yml` (PR #6) кейси `architecture-reviewer` і три trace-кейси `workflow`, що прийшли з
+  `upstream/l06-evals`, упали не через модель. Вони чекають правил `inward-only-dependencies` / `reviewer-core-zero-io` і
+  файлів `server/docs/api-contracts.md`, `reviewer-core/docs/pipeline.md`, `reviewer-core/insights/gotchas.md`, а в нас
+  цього немає. Наш агент на diff неіснуючих файлів чесно відповідає «Cannot review». Що робити: фікстура агента — diff
+  СПРАВЖНЬОГО файлу (перевірка `git apply --check`), правила — з наших SKILL.md/CLAUDE.md. `agentTask` знімає Bash, тож
+  промпт має сказати, що diff і є зміною. Trace-кейси націлювати на те, куди ведуть наші CLAUDE.md (`*/INSIGHTS.md`,
+  `reviewer-core/README.md`). Доказ: Actions run 50480976680, `evals/agents/architecture-reviewer/fixtures/`.
+  Update 2026-12-19: локально нові кейси проходять (3/3 агента, 6/6 workflow на `anthropic/claude-haiku-4.5`), але є дві
+  пастки. (1) З Bash сесії застосунку дочірній SDK бере авторизацію хоста зі змінних `CLAUDE_CODE_*`: кожен кейс за ~6 с
+  дає `401 Invalid API key: this is not an OpenRouter API key`, хоча ключ `sk-or-…`. Лік: перед прогоном `unset` усіх
+  `CLAUDE*` і `ANTHROPIC_BASE_URL`. (2) На Windows `filesRead` мав `\`, і trace-кейс «файл не прочитано» падав, хоча файл
+  прочитано. Виправлено в `run-claude.ts`: шлях нормалізується до `/`.
+
+- **Скіл-евал на deepseek: повтор не лікує стабільний промах, а пункти «чогось немає» — монетка** · 2026-12-19 · confirmed
+  `skill unit-testing`, кейс `pr-classifier-answer`, двічі поспіль у CI дав 0.78 < 0.8 (runs 50480976680, 50483375208).
+  Обидва рази провалено той самий пункт: «другий запит до моделі містить відхилену відповідь». Скіл казав тільки
+  «перевір, що повтор був», і deepseek писав `toHaveBeenCalledTimes(2)`. Другий промах щоразу був інший і з порожнім
+  evidence: рубрика судді вимагала дослівну цитату, а відсутність `vi.mock` процитувати неможливо. Виправлено: у
+  SKILL.md §4 — перевіряти й вміст запиту, який код відсилає моделі назад; у `llm-judge.ts` — правило для пунктів про
+  відсутність (`absent: …`). Після цього локально `pr-classifier-answer` пройшов 3/3. Перш ніж перезапускати червоний
+  скіл-евал, порівняй провалені пункти між прогонами: той самий пункт двічі означає прогалину, а не шум.
+  Відкрите: `pull-files-retry` на deepseek сам по собі ~1 з 5 дає 0.7: модель не крокує таймерами й не перевіряє
+  `Bearer`, хоча скіл про це каже. Це розкид моделі, і поріг 0.8 від нього не захищений.
+
 ## Recurring Errors & Fixes
+
+- **`pnpm eval:repeat` / `eval:benchmark` падають на Windows з `spawn pnpm ENOENT`** · 2026-12-19 · confirmed
+  `evals/src/run-vitest.ts` запускав `spawn("pnpm", ["exec", "vitest", …])` без shell, а на Windows `pnpm` — це `pnpm.cmd`.
+  Процес падав на першому прогоні, а `echo $?` після `;` показував 0. Виправлено: vitest запускається як
+  `process.execPath node_modules/vitest/vitest.mjs …`; `shell: true` не годиться, бо розбиває `-t` з пробілами.
+  Доказ: `countTests(['agents/test-writer/test-writer.eval.ts'])` → 1, `pnpm typecheck` → 0.
 
 - **`db:migrate` / `db:seed` мовчки нічого не роблять на Windows** · 2026-11-22 · confirmed
   `./scripts/dev.sh` пише успіх, але в БД немає таблиць, API віддає 500 (`Failed query … from "users"`).
