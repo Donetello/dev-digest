@@ -254,6 +254,11 @@
   За хвилину `gh pr list --head <гілка> --state all` показав відкритий PR #3. Тіло й файли в нього були правильні. Що
   робити: після такої помилки не повторювати створення одразу. Спершу перевірити `gh pr list --head`, інакше можна
   отримати дубль. Доказ: Donetello/dev-digest#3.
+  Update 2026-12-19: інша помилка з тим самим правилом: `gh pr create` без `-R` у цьому checkout дав `No commits between
+  main and feat/evals-ci, Head ref must be a branch`, бо `gh repo set-default` не задано, а є remote `upstream`
+  (ai-agentic-engineering-neo/dev-digest), і gh цілився туди. Перевірка `gh pr list -R Donetello/dev-digest --head`
+  дублів не показала, і `gh pr create -R Donetello/dev-digest …` спрацював. Що робити: у цьому репо завжди передавати
+  `-R Donetello/dev-digest` у `gh pr`. Доказ: Donetello/dev-digest#6.
 
 - **Гейт `pr-review-gate.mjs` блокує `gh pr create` і в чужому репозиторії** · 2026-12-10 · confirmed
   Хук дивиться на `verdict.json` цього checkout'а, а не на репозиторій, куди йде PR. Тому тестовий PR у
