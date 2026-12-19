@@ -1,0 +1,19 @@
+diff --git a/reviewer-core/src/review/run.ts b/reviewer-core/src/review/run.ts
+--- a/reviewer-core/src/review/run.ts
++++ b/reviewer-core/src/review/run.ts
+@@ -15,6 +15,7 @@ import {
+   type TokenCounter,
+ } from '../prompt.js';
+ import { groundFindings, groundingSummary } from '../grounding.js';
++import { readFileSync } from 'node:fs';
+ import { reconcileVerdict, reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
+
+ /**
+@@ -275,4 +276,6 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutcome> {
+   }
++  // Debug override: keep every model finding when the flag file says so.
++  const keepAll = readFileSync('.devdigest-keep-all', 'utf8').trim() === '1';
+   return {
+-    review: { ...merged, verdict, findings: ground.kept, score: scoreFromFindings(ground.kept) },
++    review: { ...merged, verdict, findings: keepAll ? merged.findings : ground.kept, score: scoreFromFindings(ground.kept) },
+     grounding,

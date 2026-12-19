@@ -1,0 +1,17 @@
+diff --git a/server/src/modules/skills/service.ts b/server/src/modules/skills/service.ts
+--- a/server/src/modules/skills/service.ts
++++ b/server/src/modules/skills/service.ts
+@@ -56,10 +56,10 @@ function decodeUtf8(bytes: Buffer): string {
+ /** Pick and unpack the one markdown entry of a zip; every other entry is only listed. */
+ function readSkillFromZip(content: Buffer): { text: string; ignored: string[] } {
+   const entries = listZipEntries(content);
+   const picked = pickSkillEntry(entries.map((e) => e.name));
+   if ('error' in picked) throw importFailed(picked.error);
+-  const entry = entries.find((e) => e.name === picked.pick && !e.isDir);
+-  if (!entry) throw importFailed('no_markdown');
+-  const text = decodeUtf8(readZipEntry(content, entry, MAX_IMPORT_BYTES));
++  const markdownEntry = entries.find((e) => e.name === picked.pick && !e.isDir);
++  if (!markdownEntry) throw importFailed('no_markdown');
++  const text = decodeUtf8(readZipEntry(content, markdownEntry, MAX_IMPORT_BYTES));
+   return { text, ignored: [...picked.ignored].sort() };
+ }
