@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: pull-files-retry
+expected_outcome: |
+  src/pull-files.test.ts covers paging, retries and errors of listPullFiles, passes quickly, and makes no network call.
+context:
+  scaffold_script: place-files.sh

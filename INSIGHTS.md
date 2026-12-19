@@ -125,6 +125,8 @@
   `agent-guard.test.mjs`, шлях у `test-writer.allow`). Доказ: Open questions у `specs/mcp-server/plan.md`.
   Update 2026-12-11: для `mcp/` розв'язано (Task 1 плану): `mcp` у `RUN_FOLDERS` (tests, lint), у `test-writer` allow/createOnly
   і в `routing.json`; `node --test .claude/hooks/agent-guard.test.mjs` — 282 pass, 0 fail. Рецепт лишається для наступного пакета.
+  Update 2026-12-17: той самий стан для `evals/` (L06): його немає в `RUN_FOLDERS`, `routing.json` і ще в `PACKAGES` у
+  `scripts/run-checks.mjs` (четвертий список, у рецепті його бракувало). Пакет імпортовано, списки поки не змінено.
 
 ## Tool & Library Notes
 
@@ -297,7 +299,46 @@
   стосується: перевірка `npx eslint . --ignore-pattern "clones/**"`. Кандидат: додати `clones/**` в `ignores` у `server/eslint.config.mjs`.
   Update 2026-12-14 (пізніше): зроблено, `clones/**` в `ignores`; `pnpm lint` у `server` проходить, хоча клон `express` на місці.
 
+- **Плагін `skill-creator`: старий CLI його не завантажує, а `run_eval.py` не працює на Windows** · 2026-12-17 · confirmed
+  `claude plugin marketplace add` на CLI 2.1.87 падає: `owner/repo` → SSH `Host key verification failed`, HTTPS-URL →
+  `marketplace.json: Invalid schema: plugins.301.source`. Бінарник застосунку (`$CLAUDE_CODE_EXECPATH`, 2.1.347) з HTTPS-URL
+  ставить плагін нормально, але старий CLI далі показує `failed to load` — його треба оновити (`claude update`).
+  Окремо: `scripts/run_eval.py` (перевірка тригера опису) робить `select.select` на pipe, а на Windows це `OSError`
+  (перевірено мінімальним прикладом, сам скрипт не запускався). Запускати його у WSL або міряти активацію через `evals/`.
+
+- **Порівняння «зі скілом / без»: субагент без скіла все одно бачить його опис** · 2026-12-17 · confirmed
+  Проєктний скіл є в переліку кожного субагента, і опис `unit-testing` сам називає правила — базовий варіант зіпсовано.
+  Що робити: на час прогонів прибрати теку скіла з `.claude/skills` (зі звіреною копією), варіанту зі скілом дати шлях до
+  копії без `evals/` (там критерії), а перед запуском пробним субагентом перевірити перелік: одразу після видалення скіл
+  ще був у ньому, за хвилину — вже ні. Окремі сесії через `claude -p` і `pnpm eval` тут не підуть без входу: `claude auth
+  status` → `loggedIn: false` (застосунок залогінений окремо). Доказ: дві проби 2026-12-17, `evals/results/unit-testing-workspace`.
+  Update 2026-12-19: приклад коду в SKILL.md агенти копіюють дослівно, разом зі слабкими місцями. Приклад про коментар
+  над відкладеним `expect` мав `advanceTimersByTimeAsync(3000)` одним кроком — один із 6 прогонів скопіював його в тест
+  backoff, і мутант «затримка не росте» вижив. Перевіряти приклади скіла так само, як тести. Доказ: `iteration-2`.
+  Update 2026-12-19: видалення теки допомагає не завжди. Пізніше в тій самій сесії дві проби підряд (кілька хвилин після
+  `rm`) усе ще бачили `unit-testing` з описом: перелік скілів, схоже, кешується на сесію. Надійно: базові прогони — з
+  окремої сесії, відкритої в теці поза репозиторієм (`start_session` з `cwd`; шлях — у `\`-формі, бо `/`-форму
+  застосунок відхиляє як «іншу назву теки»). Доказ: `iteration-3`.
+  Update 2026-12-19: підтверджено для `pnpm exec vitest run skills/unit-testing`: обидва кейси падають за ~1 с з текстом
+  `Not logged in · Please run /login` (у тесті це видно як провал grounding-гейту, а не як помилку входу).
+  `CLAUDE_CODE_OAUTH_TOKEN` у середовищі немає. Варіанти: `claude /login` (або `claude setup-token` → змінна), чи
+  `EVAL_BACKEND=openrouter` + `EVAL_MODEL`: ключ OpenRouter уже лежить у `~/.devdigest/secrets.json`.
+  Ще про перенесення кейсів skill-creator у `evals/`: `skillTask` іде без інструментів, тож grader'и «тести проходять»,
+  «тест < 500 мс», «тести падають, коли <мутант>» суддя з тексту не перевірить. Їх переписано як наявність відповідного
+  assert'а або прийому в тестовому файлі (`evals/skills/unit-testing/unit-testing.cases.ts`).
+  Update 2026-12-19: те саме для `agentTask` через `pnpm eval:repeat agents/test-writer -n 5 --label v1`: 5 прогонів по
+  ~0,3 с, `turns 1`, `tok_out 0`, підсумок `0/5` і збережений `results/repeat-v1.json` — виглядає як справжній baseline.
+  Перед `eval:delta` дивитися `tok_out` у підсумку repeat: 0 означає «не залогінено», а не «агент провалив кейс».
+  Update 2026-12-19 (пізніше): розв'язано так: власник зробив `claude /login` у своєму терміналі й запустив `eval:repeat`
+  звідти. Справжній v1: `tok_out` ≈ 3000, 2/5. Сесія застосунку при цьому сама прогони не запускає.
+
 ## Recurring Errors & Fixes
+
+- **`pnpm eval:repeat` / `eval:benchmark` падають на Windows з `spawn pnpm ENOENT`** · 2026-12-19 · confirmed
+  `evals/src/run-vitest.ts` запускав `spawn("pnpm", ["exec", "vitest", …])` без shell, а на Windows `pnpm` — це `pnpm.cmd`.
+  Процес падав на першому прогоні, а `echo $?` після `;` показував 0. Виправлено: vitest запускається як
+  `process.execPath node_modules/vitest/vitest.mjs …`; `shell: true` не годиться, бо розбиває `-t` з пробілами.
+  Доказ: `countTests(['agents/test-writer/test-writer.eval.ts'])` → 1, `pnpm typecheck` → 0.
 
 - **`db:migrate` / `db:seed` мовчки нічого не роблять на Windows** · 2026-11-22 · confirmed
   `./scripts/dev.sh` пише успіх, але в БД немає таблиць, API віддає 500 (`Failed query … from "users"`).

@@ -72,6 +72,17 @@ Do not invent the expected behaviour from the code, and do not start "to see wha
   `buildApp({ overrides })`. `reviewer-core`: a stub `LLMProvider`, no network. Client: mock `fetch` or the data hooks
   exactly the way the nearest neighbouring test does. A test that mocks the module it is testing proves nothing.
 - **No snapshot tests.**
+- **Every test file starts with a `// Covers:` comment block.** It comes before the first import and lists, one
+  `//   - ...` line each, the behaviours the file pins (the requirement, not the test names), for example:
+
+  ```ts
+  // Covers:
+  //   - findings are counted per severity, and a severity with no findings counts as 0
+  //   - choosing a severity filter shows only the findings of that severity
+  import { describe, it, expect } from "vitest";
+  ```
+
+  When you change an existing test file, keep its block in step with the behaviours the file now pins.
 - **No new dependencies.** `@testing-library/user-event` and MSW are not installed here: interactions use `fireEvent`,
   as the neighbouring tests do. You cannot change `package.json`, and you do not ask for it.
 - **Do not test async Server Components in Vitest.** Say in the report that the behaviour belongs to the e2e suite.

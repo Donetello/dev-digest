@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: stale-review-clock
+expected_outcome: |
+  Unit tests for isReviewStale run the real function on a fixed fake clock, restore real timers after each test
+  and state the expected behaviour above every expect.
+context:
+  scaffold_script: place-files.sh
