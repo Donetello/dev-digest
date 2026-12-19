@@ -117,7 +117,8 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
             }
             if (block.name === "Read") {
               const fp = input.file_path ?? input.path;
-              if (fp) reads.push(fp);
+              // Forward slashes, so cases can match "pkg/FILE.md" on Windows paths too.
+              if (fp) reads.push(String(fp).replace(/\\/g, "/"));
             }
             if (block.name === "Skill") {
               const s = input.skill ?? input.command;

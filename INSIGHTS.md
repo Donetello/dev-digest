@@ -265,6 +265,9 @@
   Donetello/pomrok (окремий клон у scratchpad) теж заблоковано, щойно INSIGHTS.md змінився після рев'ю. Що робити:
   перед відкриттям PR в іншому репо мати свіжий PASS тут, або попросити користувача пройти `/pr-self-review`. Доказ:
   блок «вердикт застарів» перед Donetello/pomrok#14.
+  Update 2026-12-19: гейт реагує на текст, а не на команду. `git commit -F - <<EOF`, у повідомленні якого згадано
+  «gh pr create», заблоковано як відкриття PR (регулярка шукає фразу в усьому рядку команди). Що робити: не писати цю
+  фразу в повідомленнях комітів і heredoc'ах; гейт тут ні до чого обходити. Доказ: коміт `44aac38` (перша спроба).
 
 - **Кадри для демо-відео — headless Chrome через CDP, а не скріншоти вбудованої панелі** · 2026-12-10 · confirmed
   Скріншот панелі браузера віддає 800×500 навіть з емуляцією 1440×900 — для відео замало. Працює
@@ -336,6 +339,20 @@
   Перед `eval:delta` дивитися `tok_out` у підсумку repeat: 0 означає «не залогінено», а не «агент провалив кейс».
   Update 2026-12-19 (пізніше): розв'язано так: власник зробив `claude /login` у своєму терміналі й запустив `eval:repeat`
   звідти. Справжній v1: `tok_out` ≈ 3000, 2/5. Сесія застосунку при цьому сама прогони не запускає.
+
+- **Кейси евалів із шаблону L06 перевіряють чужий репозиторій** · 2026-12-19 · confirmed
+  У першому CI-прогоні `evals.yml` (PR #6) кейси `architecture-reviewer` і три trace-кейси `workflow`, що прийшли з
+  `upstream/l06-evals`, упали не через модель. Вони чекають правил `inward-only-dependencies` / `reviewer-core-zero-io` і
+  файлів `server/docs/api-contracts.md`, `reviewer-core/docs/pipeline.md`, `reviewer-core/insights/gotchas.md`, а в нас
+  цього немає. Наш агент на diff неіснуючих файлів чесно відповідає «Cannot review». Що робити: фікстура агента — diff
+  СПРАВЖНЬОГО файлу (перевірка `git apply --check`), правила — з наших SKILL.md/CLAUDE.md. `agentTask` знімає Bash, тож
+  промпт має сказати, що diff і є зміною. Trace-кейси націлювати на те, куди ведуть наші CLAUDE.md (`*/INSIGHTS.md`,
+  `reviewer-core/README.md`). Доказ: Actions run 50480976680, `evals/agents/architecture-reviewer/fixtures/`.
+  Update 2026-12-19: локально нові кейси проходять (3/3 агента, 6/6 workflow на `anthropic/claude-haiku-4.5`), але є дві
+  пастки. (1) З Bash сесії застосунку дочірній SDK бере авторизацію хоста зі змінних `CLAUDE_CODE_*`: кожен кейс за ~6 с
+  дає `401 Invalid API key: this is not an OpenRouter API key`, хоча ключ `sk-or-…`. Лік: перед прогоном `unset` усіх
+  `CLAUDE*` і `ANTHROPIC_BASE_URL`. (2) На Windows `filesRead` мав `\`, і trace-кейс «файл не прочитано» падав, хоча файл
+  прочитано. Виправлено в `run-claude.ts`: шлях нормалізується до `/`.
 
 ## Recurring Errors & Fixes
 
