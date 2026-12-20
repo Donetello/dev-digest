@@ -3,6 +3,7 @@ import { render, screen, cleanup, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { EvalExpectationInput } from "@devdigest/shared";
 import messages from "../../../../messages/en/eval.json";
+import { markedLines } from "@/test/eval-fixtures";
 import { DiffPreview } from "./DiffPreview";
 
 afterEach(cleanup);
@@ -44,13 +45,7 @@ const exp = (over: Partial<EvalExpectationInput>): EvalExpectationInput => ({
   ...over,
 });
 
-function marked(container: HTMLElement): Record<string, string> {
-  const out: Record<string, string> = {};
-  container.querySelectorAll<HTMLElement>("[data-mark]").forEach((row) => {
-    out[row.getAttribute("data-new-no") ?? "?"] = within(row).getAllByText(/find|no flag/)[0]!.textContent ?? "";
-  });
-  return out;
-}
+const marked = () => markedLines(screen.getByRole("region", { name: "Diff preview" }));
 
 function renderPreview(expectations: EvalExpectationInput[]) {
   const ui = (e: EvalExpectationInput[]) => (
@@ -64,25 +59,24 @@ function renderPreview(expectations: EvalExpectationInput[]) {
 
 describe("DiffPreview (AC-92)", () => {
   it("marks must_find 10-11 and must_not_flag 20 and nothing else", () => {
-    const { container } = renderPreview([
+    renderPreview([
       exp({ kind: "must_find", start_line: 10, end_line: 11 }),
       exp({ kind: "must_not_flag", start_line: 20, end_line: 20 }),
     ]);
-    expect(marked(container)).toEqual({ "10": "find", "11": "find", "20": "no flag" });
+    expect(marked()).toEqual({ "10": "find", "11": "find", "20": "no flag" });
   });
 
   it("marks a context line inside the range, never a deleted line", () => {
-    const { container } = renderPreview([exp({ start_line: 9, end_line: 12 })]);
-    expect(Object.keys(marked(container))).toEqual(["9", "10", "11", "12"]);
-    // line 9 is context, the deleted line between 11 and 12 has no number and no mark
-    expect(container.querySelectorAll("[data-mark]")).toHaveLength(4);
+    renderPreview([exp({ start_line: 9, end_line: 12 })]);
+    // line 9 is context; the deleted line between 11 and 12 has no number and no mark
+    expect(marked()).toEqual({ "9": "find", "10": "find", "11": "find", "12": "find" });
   });
 
   it("ignores an expectation of another file and moves the mark when the lines change", () => {
-    const { container, again } = renderPreview([exp({ file: "README.md" })]);
-    expect(marked(container)).toEqual({});
+    const { again } = renderPreview([exp({ file: "README.md" })]);
+    expect(marked()).toEqual({});
     again([exp({ start_line: 12, end_line: 12 })]);
-    expect(marked(container)).toEqual({ "12": "find" });
+    expect(marked()).toEqual({ "12": "find" });
   });
 
   it("shows the diff as plain text in a named, keyboard-scrollable region", () => {

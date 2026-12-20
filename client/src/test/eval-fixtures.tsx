@@ -1,7 +1,7 @@
 /* Fixtures and a fetch stub for the eval components' tests (a real QueryClient, only fetch is faked). */
 import React from "react";
 import { vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { EvalCase, EvalRun } from "@devdigest/shared";
@@ -138,6 +138,17 @@ export const ALL_MESSAGES = {
   skills: skillsMessages,
   prReview: prReviewMessages,
 };
+
+/** The marked lines of a diff preview as the user reads them: new-side line number -> mark label. */
+export function markedLines(region: HTMLElement): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const row of within(region).queryAllByRole("row")) {
+    const cells = within(row).queryAllByRole("cell");
+    const label = cells[2]?.textContent ?? "";
+    if (label !== "") out[cells[0]?.textContent ?? "?"] = label;
+  }
+  return out;
+}
 
 /** Renders with a fresh QueryClient and every namespace the eval tree reads. */
 export function renderEval(ui: React.ReactElement) {

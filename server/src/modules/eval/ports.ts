@@ -110,6 +110,20 @@ export interface RunFinish {
   finishedAt: Date;
 }
 
+/** Metrics written onto a cancelled run: no quality metrics, the counts and the cost of what was stored. */
+export interface CancelledMetrics {
+  recall: null;
+  precision: null;
+  groundingPassRate: null;
+  invalidCitations: number;
+  unlabelled: number;
+  casesTotal: number;
+  casesPassed: number;
+  casesError: number;
+  costUsd: number | null;
+  durationMs: number;
+}
+
 export interface EvalRepo {
   // ---- cases and dataset ----
   ownerExists(workspaceId: string, owner: Owner): Promise<boolean>;
@@ -145,8 +159,10 @@ export interface EvalRepo {
   listResults(runId: string): Promise<TrialResultRecord[]>;
   /** Only while `running`; false when the run is no longer running. */
   finishRun(runId: string, patch: RunFinish): Promise<boolean>;
-  /** `UPDATE ... WHERE status = 'running'` to `cancelled`; metrics null, cost and case counts from stored results. */
+  /** `UPDATE ... WHERE status = 'running'` to `cancelled` with `finishedAt`; undefined when the run was not running. Writes no metrics. */
   cancelRun(workspaceId: string, runId: string): Promise<RunRecord | undefined>;
+  /** Write the metrics of a run that is already `cancelled` (the service computes them); returns the updated run. */
+  setCancelledMetrics(runId: string, values: CancelledMetrics): Promise<RunRecord | undefined>;
   /** Mark every `running` run `failed` with `error`; returns how many. */
   failRunning(error: string): Promise<number>;
 

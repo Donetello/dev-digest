@@ -418,6 +418,11 @@ describe('EvalRunService', () => {
     });
     expect(cancelled.finishedAt).not.toBeNull();
     expect(repo.results).toHaveLength(1);
+    // The service computed the metrics from the stored results and wrote them after the guarded cancel.
+    expect(cancelled).toMatchObject({ casesTotal: 3, casesError: 0, invalidCitations: 0 });
+    expect(cancelled.durationMs).toBe(cancelled.finishedAt!.getTime() - cancelled.startedAt.getTime());
+    expect(repo.runs.get(run.id)).toMatchObject({ costUsd: 0.01, casesPassed: 1, durationMs: cancelled.durationMs });
+    expect(repo.writes.slice(-2)).toEqual(['cancelRun', 'setCancelledMetrics']);
 
     // The abandoned trial answers late: nothing is written for it.
     second.release();

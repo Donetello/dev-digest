@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { NameTakenError } from '../../src/modules/eval/domain/errors.js';
-import { cancelledRunValues } from '../../src/modules/eval/domain/scoring.js';
 import type {
   CaseRecord,
   Owner,
@@ -10,6 +9,7 @@ import type {
 import type {
   AgentForRun,
   AgentSkillLink,
+  CancelledMetrics,
   CaseContentPatch,
   EvalRepo,
   FindingForDraft,
@@ -220,14 +220,15 @@ export class MemoryEvalRepo implements EvalRepo {
   async cancelRun(workspaceId: string, runId: string) {
     const run = this.runs.get(runId);
     if (!run || run.workspaceId !== workspaceId || run.status !== 'running') return undefined;
-    const results = this.results.filter((r) => r.runId === runId);
-    const now = new Date();
-    Object.assign(run, {
-      ...cancelledRunValues(results, run.trials),
-      status: 'cancelled',
-      finishedAt: now,
-      durationMs: now.getTime() - run.startedAt.getTime(),
-    });
+    this.writes.push('cancelRun');
+    Object.assign(run, { status: 'cancelled', finishedAt: new Date() });
+    return { ...run };
+  }
+  async setCancelledMetrics(runId: string, v: CancelledMetrics) {
+    const run = this.runs.get(runId);
+    if (!run || run.status !== 'cancelled') return undefined;
+    this.writes.push('setCancelledMetrics');
+    Object.assign(run, v);
     return { ...run };
   }
   async listRuns(workspaceId: string, owner: Owner, since?: Date) {

@@ -2,11 +2,11 @@ import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, lte, ne, 
 import type { Db, DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { NameTakenError } from './domain/errors.js';
-import { cancelledRunValues } from './domain/scoring.js';
 import type { CaseRecord, Owner, RunRecord, TrialResultRecord } from './domain/types.js';
 import type {
   AgentForRun,
   AgentSkillLink,
+  CancelledMetrics,
   CaseContentPatch,
   DashboardAgentRow,
   EvalRepo,
@@ -520,39 +520,27 @@ export class EvalRepository implements EvalRepo {
   }
 
   async cancelRun(workspaceId: string, runId: string): Promise<RunRecord | undefined> {
-    return this.db.transaction(async (tx) => {
-      const now = new Date();
-      const [cancelled] = await tx
-        .update(t.evalRuns)
-        .set({ status: 'cancelled', finishedAt: now })
-        .where(
-          and(
-            eq(t.evalRuns.workspaceId, workspaceId),
-            eq(t.evalRuns.id, runId),
-            eq(t.evalRuns.status, 'running'),
-          ),
-        )
-        .returning();
-      if (!cancelled) return undefined;
-      // No result can be written any more (recordTrialResult needs `running`): the count is final.
-      const results = (
-        await tx
-          .select()
-          .from(t.evalCaseResults)
-          .where(eq(t.evalCaseResults.runId, runId))
-          .orderBy(asc(t.evalCaseResults.finishedAt), asc(t.evalCaseResults.trial))
-      ).map(toResult);
-      const [row] = await tx
-        .update(t.evalRuns)
-        .set({
-          ...cancelledRunValues(results, cancelled.trials),
-          casesTotal: cancelled.casesTotal,
-          durationMs: now.getTime() - cancelled.startedAt.getTime(),
-        })
-        .where(eq(t.evalRuns.id, runId))
-        .returning();
-      return toRun(row!);
-    });
+    const [row] = await this.db
+      .update(t.evalRuns)
+      .set({ status: 'cancelled', finishedAt: new Date() })
+      .where(
+        and(
+          eq(t.evalRuns.workspaceId, workspaceId),
+          eq(t.evalRuns.id, runId),
+          eq(t.evalRuns.status, 'running'),
+        ),
+      )
+      .returning();
+    return row ? toRun(row) : undefined;
+  }
+
+  async setCancelledMetrics(runId: string, v: CancelledMetrics): Promise<RunRecord | undefined> {
+    const [row] = await this.db
+      .update(t.evalRuns)
+      .set(v)
+      .where(and(eq(t.evalRuns.id, runId), eq(t.evalRuns.status, 'cancelled')))
+      .returning();
+    return row ? toRun(row) : undefined;
   }
 
   async failRunning(error: string): Promise<number> {

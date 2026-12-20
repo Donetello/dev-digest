@@ -1,7 +1,7 @@
 import { EVAL_LIMITS } from '@devdigest/shared';
 import { AppError, ConfigError, NotFoundError } from '../../platform/errors.js';
 import { activeSkillLinks, evalSkillBlock } from './domain/prompt.js';
-import { aggregateRun } from './domain/scoring.js';
+import { aggregateRun, cancelledRunValues } from './domain/scoring.js';
 import type { CaseSnapshot, Owner, RunRecord } from './domain/types.js';
 import type { AgentForRun, EvalDeps, Log } from './ports.js';
 import { EvalRunExecutor } from './run-executor.js';
@@ -215,8 +215,16 @@ export class EvalRunService {
   async cancel(workspaceId: string, runId: string): Promise<RunRecord> {
     const run = await this.repo.getRun(workspaceId, runId);
     if (!run) throw new NotFoundError('Run not found');
-    const cancelled = await this.repo.cancelRun(workspaceId, runId);
-    if (!cancelled) throw new AppError('eval_run_not_running', 'This run is not running', 409);
+    const stopped = await this.repo.cancelRun(workspaceId, runId);
+    if (!stopped) throw new AppError('eval_run_not_running', 'This run is not running', 409);
+    // No result can be written any more (recordTrialResult needs `running`): the counts are final.
+    const results = await this.repo.listResults(runId);
+    const cancelled =
+      (await this.repo.setCancelledMetrics(runId, {
+        ...cancelledRunValues(results, stopped.trials),
+        casesTotal: stopped.casesTotal,
+        durationMs: (stopped.finishedAt ?? new Date()).getTime() - stopped.startedAt.getTime(),
+      })) ?? stopped;
     this.cancelled.add(runId);
     // The owner may start a new run at once; the abandoned trial's outcome is ignored.
     if (this.reserved.get(ownerKey(run.owner)) === runId) this.reserved.delete(ownerKey(run.owner));

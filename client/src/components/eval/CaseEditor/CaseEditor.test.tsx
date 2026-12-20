@@ -1,11 +1,9 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
-import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
-import { toastsMutationError } from "@/lib/mutation-errors";
-import { ToastProvider, notify } from "@/lib/toast";
-import { ALL_MESSAGES, apiError, DIFF, evalCase, renderEval, stubFetch } from "@/test/eval-fixtures";
+import { Providers } from "@/lib/providers";
+import { ALL_MESSAGES, apiError, DIFF, evalCase, markedLines, renderEval, stubFetch } from "@/test/eval-fixtures";
 import { CaseEditor } from "./CaseEditor";
 import { parseCaseDiff } from "../case-diff";
 import { appendSkeleton, diffFileStats, parseExpectedOutput } from "./helpers";
@@ -144,23 +142,13 @@ describe("CaseEditor - new case", () => {
   it("shows server errors under their field, moves focus there and sends no toast", async () => {
     const reply = vi.fn<() => Response>();
     const calls = stubFetch({ ...listRoute([]), "POST /eval-cases": () => reply() });
-    // the app's error wiring: a failed mutation raises a toast unless the screen shows it in place
-    const qc = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-      mutationCache: new MutationCache({
-        onError: (err, _vars, _ctx, mutation) => {
-          if (toastsMutationError(mutation.meta)) notify.error(err instanceof Error ? err.message : "error");
-        },
-      }),
-    });
+    // the app's real provider stack: its mutation cache raises a toast unless the screen shows the error in place
     render(
-      <QueryClientProvider client={qc}>
-        <NextIntlClientProvider locale="en" messages={ALL_MESSAGES}>
-          <ToastProvider>
-            <CaseEditor owner={OWNER} onClose={vi.fn()} onRun={vi.fn()} runBusy={false} />
-          </ToastProvider>
-        </NextIntlClientProvider>
-      </QueryClientProvider>,
+      <NextIntlClientProvider locale="en" messages={ALL_MESSAGES}>
+        <Providers>
+          <CaseEditor owner={OWNER} onClose={vi.fn()} onRun={vi.fn()} runBusy={false} />
+        </Providers>
+      </NextIntlClientProvider>,
     );
     fillNew();
 
@@ -190,14 +178,14 @@ describe("CaseEditor - new case", () => {
 
   it("Preview marks the lines of valid expectations and says why it cannot when the JSON is invalid", () => {
     stubFetch(listRoute([]));
-    const { container } = setup();
+    setup();
     fillNew(JSON.stringify([{ kind: "must_find", file: "src/config.ts", start_line: 11, end_line: 11 }]));
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
-    expect(container.ownerDocument.querySelectorAll("[data-mark]")).toHaveLength(1);
+    expect(markedLines(screen.getByRole("region", { name: "Diff preview" }))).toEqual({ "11": "find" });
     expect(screen.queryByText("Fix the expected output to see its lines.")).toBeNull();
 
     fireEvent.change(expectedArea(), { target: { value: "[" } });
-    expect(container.ownerDocument.querySelectorAll("[data-mark]")).toHaveLength(0);
+    expect(markedLines(screen.getByRole("region", { name: "Diff preview" }))).toEqual({});
     expect(screen.getByText("Fix the expected output to see its lines.")).toBeInTheDocument();
   });
 

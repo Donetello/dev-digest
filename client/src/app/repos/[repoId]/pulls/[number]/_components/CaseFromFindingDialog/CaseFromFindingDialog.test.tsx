@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import type { EvalCaseDraft } from "@devdigest/shared";
 import { ToastProvider } from "@/lib/toast";
-import { apiError, DIFF, evalCase, renderEval, stubFetch, type Route } from "@/test/eval-fixtures";
+import { apiError, DIFF, evalCase, markedLines, renderEval, stubFetch, type Route } from "@/test/eval-fixtures";
 import { CaseFromFindingDialog } from "./CaseFromFindingDialog";
 import { kebabName } from "./helpers";
 
@@ -50,8 +50,7 @@ const draftRoute = (draft: EvalCaseDraft = DRAFT) => ({
 });
 const saveButton = () => screen.getByRole("button", { name: "Save case" });
 const nameInput = () => screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement;
-const marked = () =>
-  [...document.querySelectorAll<HTMLElement>("[data-mark]")].map((r) => `${r.getAttribute("data-new-no")}:${r.getAttribute("data-mark")}`);
+const marked = () => markedLines(screen.getByRole("region", { name: "Diff preview" }));
 
 describe("kebabName", () => {
   it("makes a lower-case dashed name cut at 60 characters", () => {
@@ -198,11 +197,11 @@ describe("CaseFromFindingDialog", () => {
   it("AC-92: the preview marks the expectation's lines and moves the marks when the lines change", async () => {
     const { calls } = open({ ...draftRoute(), "POST /eval-cases": () => evalCase() });
     await screen.findByText("src/config.ts");
-    expect(marked()).toEqual(["11:find"]);
+    expect(marked()).toEqual({ "11": "find" });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Start line" }), { target: { value: "10" } });
-    expect(marked()).toEqual(["10:find", "11:find"]);
+    expect(marked()).toEqual({ "10": "find", "11": "find" });
     fireEvent.change(screen.getByRole("spinbutton", { name: "End line" }), { target: { value: "10" } });
-    expect(marked()).toEqual(["10:find"]);
+    expect(marked()).toEqual({ "10": "find" });
     fireEvent.click(saveButton());
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({

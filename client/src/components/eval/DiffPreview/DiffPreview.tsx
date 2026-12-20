@@ -47,8 +47,9 @@ export function DiffPreview({
         <div style={{ padding: 12, color: "var(--text-secondary)" }}>{t("common.diffPreview.empty")}</div>
       ) : (
         files.map((file, fi) => (
-          <div key={`${file.path}:${fi}`}>
+          <div key={`${file.path}:${fi}`} role="table" aria-label={file.path}>
             <div
+              role="row"
               className="mono"
               style={{
                 padding: "6px 12px",
@@ -60,7 +61,7 @@ export function DiffPreview({
                 top: 0,
               }}
             >
-              ▸ {file.path}
+              <span role="columnheader">▸ {file.path}</span>
             </div>
             {file.lines.map((line, li) => {
               const newNo = line.kind === "add" || line.kind === "ctx" ? line.newNo : undefined;
@@ -68,8 +69,7 @@ export function DiffPreview({
               return (
                 <div
                   key={li}
-                  data-new-no={newNo}
-                  data-mark={marks.length > 0 ? marks.join(" ") : undefined}
+                  role="row"
                   className="mono"
                   style={{
                     display: "grid",
@@ -80,13 +80,14 @@ export function DiffPreview({
                   }}
                 >
                   <span
+                    role="cell"
                     className="tnum"
                     style={{ textAlign: "right", padding: "0 8px", color: "var(--text-secondary)", userSelect: "none" }}
                   >
                     {newNo ?? ""}
                   </span>
-                  <span style={{ whiteSpace: "pre", paddingRight: 12 }}>{line.text}</span>
-                  <span style={{ padding: "0 10px", fontWeight: 600, whiteSpace: "nowrap" }}>
+                  <span role="cell" style={{ whiteSpace: "pre", paddingRight: 12 }}>{line.text}</span>
+                  <span role="cell" style={{ padding: "0 10px", fontWeight: 600, whiteSpace: "nowrap" }}>
                     {marks.map((m) => t(m === "find" ? "common.diffPreview.find" : "common.diffPreview.noFlag")).join(" · ")}
                   </span>
                 </div>
