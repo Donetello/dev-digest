@@ -5,9 +5,9 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Tabs } from "@devdigest/ui";
 import { DiffPreview } from "../DiffPreview/DiffPreview";
-import { diffFileStats, parseCaseDiff, type CaseDiffFile } from "../DiffPreview/helpers";
+import { parseCaseDiff, type CaseDiffFile } from "../case-diff";
 import { errorStyle, fieldStyle, labelStyle, monoArea } from "./constants";
-import type { ParsedExpectedOutput } from "./helpers";
+import { diffFileStats, type ParsedExpectedOutput } from "./helpers";
 import type { CaseFormValues, Tab, View } from "./types";
 
 export function InputSection({

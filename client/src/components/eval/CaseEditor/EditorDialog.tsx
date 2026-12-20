@@ -4,7 +4,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Modal, Skeleton } from "@devdigest/ui";
+import { Button, Modal, Skeleton } from "@devdigest/ui";
 import type { EvalCase } from "@devdigest/shared";
 import { DiscardDialog } from "./DiscardDialog";
 import { EditorFooter } from "./EditorFooter";
@@ -22,6 +22,8 @@ export function EditorDialog({
   existing,
   caseId,
   pending,
+  loadFailed,
+  onRetry,
   onClose,
   onRun,
   runBusy,
@@ -30,6 +32,8 @@ export function EditorDialog({
   existing: EvalCase | undefined;
   caseId: string | undefined;
   pending: boolean;
+  loadFailed: boolean;
+  onRetry: () => void;
   onClose: () => void;
   onRun: (caseId: string) => void;
   runBusy: boolean;
@@ -107,6 +111,13 @@ export function EditorDialog({
             <Skeleton height={36} />
             <Skeleton height={160} />
             <Skeleton height={100} />
+          </div>
+        ) : loadFailed ? (
+          <div role="alert" style={{ padding: 24, display: "grid", gap: 12, justifyItems: "start" }}>
+            <p style={{ color: "var(--text-primary)", margin: 0 }}>{t("caseEditor.loadError")}</p>
+            <Button kind="secondary" size="sm" onClick={onRetry}>
+              {t("caseEditor.retry")}
+            </Button>
           </div>
         ) : caseId && !existing ? (
           <p style={{ padding: 24, color: "var(--text-primary)" }}>{t("caseEditor.gone")}</p>

@@ -6,7 +6,8 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { EvalExpectationInput } from "@devdigest/shared";
-import { marksFor, parseCaseDiff, type CaseDiffLine, type CaseDiffMark } from "./helpers";
+import { parseCaseDiff, type CaseDiffLine } from "../case-diff";
+import { marksFor, type CaseDiffMark } from "./helpers";
 
 const TINT: Record<CaseDiffMark, string> = { find: "var(--ok-bg)", no_flag: "var(--warn-bg)" };
 

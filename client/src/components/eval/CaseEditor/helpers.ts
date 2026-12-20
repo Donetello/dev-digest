@@ -2,6 +2,8 @@
    the editor shows. The text of a message is built by the component from `issue` (next-intl). */
 import { EVAL_LIMITS, EvalExpectationInput } from "@devdigest/shared";
 import type { EvalCase } from "@devdigest/shared";
+import { ApiError } from "@/lib/api";
+import type { CaseDiffFile } from "../case-diff";
 import { formatUsd } from "../helpers";
 
 /** What "+ Finding skeleton" appends (the contract needs `kind` and `end_line`). */
@@ -63,6 +65,20 @@ export function appendSkeleton(text: string): string {
   const parsed = parseExpectedOutput(text);
   if (!parsed.ok) return text;
   return JSON.stringify([...parsed.items, FINDING_SKELETON], null, 2);
+}
+
+/** Whether a failed read says the thing does not exist (404 / `not_found`), as opposed to any other error. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.code === "not_found");
+}
+
+/** Added and removed line counts per file (the Case Editor's Files tab). */
+export function diffFileStats(files: readonly CaseDiffFile[]): { path: string; added: number; removed: number }[] {
+  return files.map((f) => ({
+    path: f.path,
+    added: f.lines.filter((l) => l.kind === "add").length,
+    removed: f.lines.filter((l) => l.kind === "del").length,
+  }));
 }
 
 /** "1.8" for 1800 ms; null when unknown. */

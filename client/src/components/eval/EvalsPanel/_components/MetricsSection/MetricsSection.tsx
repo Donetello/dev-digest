@@ -6,10 +6,10 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, EmptyState } from "@devdigest/ui";
 import type { AgentListItem, EvalRun } from "@devdigest/shared";
-import { formatRunTime, formatUsd } from "../../../helpers";
 import { MetricCards } from "../../../MetricCards/MetricCards";
 import { sectionTitle } from "../../styles";
 import type { EvalsPanelOwner } from "../../types";
+import { summaryLine } from "./helpers";
 
 export function MetricsSection({
   owner,
@@ -36,29 +36,6 @@ export function MetricsSection({
 }) {
   const t = useTranslations("eval");
   const headingId = React.useId();
-
-  function summaryLine(run: EvalRun): string {
-    const host = agentList.find((a) => a.id === run.host_agent_id);
-    return [
-      ...(owner.kind === "skill"
-        ? [
-            t("evalsTab.summary.skillHost", {
-              skill: run.skill_version ?? owner.version ?? 0,
-              host: host?.name ?? "—",
-              version: run.agent_version,
-            }),
-          ]
-        : []),
-      t("evalsTab.summary.dataset", { count: run.dataset_version }),
-      ...(owner.kind === "agent" ? [t("evalsTab.summary.agent", { count: run.agent_version })] : []),
-      run.model,
-      t("evalsTab.summary.trials", { count: run.trials }),
-      formatUsd(run.cost_usd),
-      formatRunTime(run.started_at),
-      t("evalsTab.summary.invalid", { count: run.invalid_citations }),
-      t("evalsTab.summary.unlabelled", { count: run.unlabelled }),
-    ].join(" · ");
-  }
 
   return (
     <section aria-labelledby={headingId} style={{ display: "grid", gap: 12 }}>
@@ -103,7 +80,7 @@ export function MetricsSection({
           <MetricCards latest={latest} previous={previous} />
           {!runningFull && (
             <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-              {latest ? summaryLine(latest) : t("evalsTab.noRuns")}
+              {latest ? summaryLine(t, latest, owner, agentList) : t("evalsTab.noRuns")}
             </div>
           )}
         </>

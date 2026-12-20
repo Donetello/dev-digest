@@ -6,6 +6,7 @@
 import React from "react";
 import { useEvalCases } from "@/lib/hooks/eval";
 import { EditorDialog } from "./EditorDialog";
+import { isNotFound } from "./helpers";
 import type { CaseEditorOwner } from "./types";
 
 export type { CaseEditorOwner } from "./types";
@@ -26,6 +27,8 @@ export function CaseEditor({
   const cases = useEvalCases(owner);
   const existing = caseId ? cases.data?.cases.find((c) => c.id === caseId) : undefined;
   const pending = !!caseId && !existing && (cases.isLoading || cases.isFetching);
+  // a failed read is not a deleted case: only a not-found answer means "gone"
+  const loadFailed = !!caseId && !existing && cases.isError && !isNotFound(cases.error);
   return (
     <EditorDialog
       // a different case (or "new", or the same case once loaded) starts from its own values
@@ -34,6 +37,8 @@ export function CaseEditor({
       existing={existing}
       caseId={caseId}
       pending={pending}
+      loadFailed={loadFailed}
+      onRetry={() => void cases.refetch()}
       onClose={onClose}
       onRun={onRun}
       runBusy={runBusy}

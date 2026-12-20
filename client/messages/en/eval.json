@@ -32,6 +32,8 @@
     "subtitle": "{owner} · simulate a PR and assert the expected output",
     "loading": "Loading the case…",
     "gone": "This case no longer exists.",
+    "loadError": "The case could not be loaded.",
+    "retry": "Retry",
     "nameLabel": "Name",
     "namePlaceholder": "stripe-key-leak",
     "inputLabel": "Input",

@@ -11,12 +11,42 @@ import {
   uniqueIndex,
   check,
 } from 'drizzle-orm/pg-core';
+import type { EvalExpectation } from '@devdigest/shared';
 import { now } from './_shared';
 import { workspaces } from './core';
 import { pullRequests } from './pulls';
 import { agents } from './agents';
 import { skills } from './skills';
 import { findings } from './reviews';
+
+// Element shapes of the jsonb columns below. `$type` is TypeScript-only (no SQL change). They are
+// declared here because `db/` must not import `modules/`; the eval domain types are structurally
+// identical, and the repository mapping is type-checked against them (no casts).
+type PrMetaJson = { title: string; description: string | null };
+type CaseSnapshotJson = {
+  id: string;
+  revision: number;
+  name: string;
+  input_diff: string;
+  pr_meta: PrMetaJson;
+  expectations: EvalExpectation[];
+};
+type ResultFindingJson = {
+  file: string;
+  start_line: number;
+  end_line: number;
+  severity: string;
+  category: string;
+  title: string;
+  matched_expectation_ids: string[];
+};
+type DroppedJson = {
+  file: string;
+  start_line: number;
+  end_line: number;
+  title: string;
+  reason: string;
+};
 
 // ============================================================ Eval / Conformance / Compose
 
@@ -35,8 +65,8 @@ export const evalCases = pgTable(
     skillId: uuid('skill_id').references(() => skills.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     inputDiff: text('input_diff').notNull(),
-    prMeta: jsonb('pr_meta').$type<{ title: string; description: string | null }>().notNull(),
-    expectations: jsonb('expectations').$type<unknown[]>().notNull(),
+    prMeta: jsonb('pr_meta').$type<PrMetaJson>().notNull(),
+    expectations: jsonb('expectations').$type<EvalExpectation[]>().notNull(),
     sourceKind: text('source_kind', { enum: ['finding', 'manual'] }).notNull(),
     // SET NULL: deleting the PR (cascade to findings) keeps the case (AC-14).
     sourceFindingId: uuid('source_finding_id').references(() => findings.id, {
@@ -104,7 +134,7 @@ export const evalRuns = pgTable(
     strategy: text('strategy').notNull(),
     systemPrompt: text('system_prompt').notNull(),
     datasetVersion: integer('dataset_version').notNull(),
-    casesSnapshot: jsonb('cases_snapshot').$type<unknown[]>().notNull(),
+    casesSnapshot: jsonb('cases_snapshot').$type<CaseSnapshotJson[]>().notNull(),
     caseTrialsTotal: integer('case_trials_total').notNull(),
     caseTrialsCompleted: integer('case_trials_completed').notNull().default(0),
     recall: doublePrecision('recall'),
@@ -140,8 +170,8 @@ export const evalCaseResults = pgTable(
     trial: integer('trial').notNull(),
     status: text('status', { enum: ['passed', 'failed', 'error'] }).notNull(),
     error: text('error'),
-    grounded: jsonb('grounded').$type<unknown[]>().notNull(),
-    dropped: jsonb('dropped').$type<unknown[]>().notNull(),
+    grounded: jsonb('grounded').$type<ResultFindingJson[]>().notNull(),
+    dropped: jsonb('dropped').$type<DroppedJson[]>().notNull(),
     foundExpectationIds: jsonb('found_expectation_ids').$type<string[]>().notNull(),
     returned: integer('returned').notNull().default(0),
     mustFindTotal: integer('must_find_total').notNull().default(0),

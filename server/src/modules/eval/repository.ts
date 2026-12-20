@@ -3,14 +3,7 @@ import type { Db, DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { NameTakenError } from './domain/errors.js';
 import { cancelledRunValues } from './domain/scoring.js';
-import type {
-  CaseRecord,
-  CaseSnapshot,
-  Expectation,
-  Owner,
-  RunRecord,
-  TrialResultRecord,
-} from './domain/types.js';
+import type { CaseRecord, Owner, RunRecord, TrialResultRecord } from './domain/types.js';
 import type {
   AgentForRun,
   AgentSkillLink,
@@ -39,7 +32,7 @@ function toCase(row: CaseRow): CaseRecord {
     name: row.name,
     inputDiff: row.inputDiff,
     prMeta: row.prMeta,
-    expectations: row.expectations as Expectation[],
+    expectations: row.expectations,
     source: {
       kind: row.sourceKind,
       findingId: row.sourceFindingId,
@@ -78,7 +71,7 @@ function toRun(row: LightRunRow): RunRecord {
     strategy: row.strategy as RunRecord['strategy'],
     systemPrompt: row.systemPrompt ?? '',
     datasetVersion: row.datasetVersion,
-    casesSnapshot: (row.casesSnapshot ?? []) as CaseSnapshot[],
+    casesSnapshot: row.casesSnapshot ?? [],
     caseTrialsTotal: row.caseTrialsTotal,
     caseTrialsCompleted: row.caseTrialsCompleted,
     recall: row.recall,
@@ -102,8 +95,8 @@ function toResult(row: ResultRow): TrialResultRecord {
     trial: row.trial,
     status: row.status,
     error: row.error,
-    grounded: row.grounded as TrialResultRecord['grounded'],
-    dropped: row.dropped as TrialResultRecord['dropped'],
+    grounded: row.grounded,
+    dropped: row.dropped,
     foundExpectationIds: row.foundExpectationIds,
     returned: row.returned,
     mustFindTotal: row.mustFindTotal,

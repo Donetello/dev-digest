@@ -44,7 +44,7 @@ d('eval read routes', () => {
   const mkRun = async (
     owner: string,
     over: Partial<typeof t.evalRuns.$inferInsert> = {},
-    snapshot: object[] = [],
+    snapshot: (typeof t.evalRuns.$inferInsert)['casesSnapshot'] = [],
   ) => {
     const [row] = await db()
       .insert(t.evalRuns)

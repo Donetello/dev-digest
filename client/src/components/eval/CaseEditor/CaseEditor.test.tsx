@@ -7,7 +7,8 @@ import { toastsMutationError } from "@/lib/mutation-errors";
 import { ToastProvider, notify } from "@/lib/toast";
 import { ALL_MESSAGES, apiError, DIFF, evalCase, renderEval, stubFetch } from "@/test/eval-fixtures";
 import { CaseEditor } from "./CaseEditor";
-import { appendSkeleton, parseExpectedOutput } from "./helpers";
+import { parseCaseDiff } from "../case-diff";
+import { appendSkeleton, diffFileStats, parseExpectedOutput } from "./helpers";
 
 afterEach(() => {
   cleanup();
@@ -59,6 +60,30 @@ describe("parseExpectedOutput", () => {
   it("appends the skeleton to a valid list only", () => {
     expect(JSON.parse(appendSkeleton("[]"))).toEqual([{ kind: "must_find", file: "", start_line: 1, end_line: 1 }]);
     expect(appendSkeleton("not json")).toBe("not json");
+  });
+});
+
+describe("diffFileStats", () => {
+  it("counts added and removed lines per file", () => {
+    const diff = [
+      "--- a/src/config.ts",
+      "+++ b/src/config.ts",
+      "@@ -1,2 +1,3 @@",
+      " a",
+      "+b",
+      "+c",
+      "-d",
+      "--- a/README.md",
+      "+++ b/README.md",
+      "@@ -1,1 +1,2 @@",
+      " # Title",
+      "+more",
+      "",
+    ].join("\n");
+    expect(diffFileStats(parseCaseDiff(diff))).toEqual([
+      { path: "src/config.ts", added: 2, removed: 1 },
+      { path: "README.md", added: 1, removed: 0 },
+    ]);
   });
 });
 
@@ -196,6 +221,35 @@ describe("CaseEditor - existing case", () => {
     await screen.findByDisplayValue(EXISTING.name);
     return view;
   }
+
+  it("a failed read shows an error with Retry, not the gone state, and Retry refetches", async () => {
+    let fail = true;
+    stubFetch({
+      "GET /eval-cases": () =>
+        fail ? apiError(500, "internal", "boom") : { cases: [EXISTING], dataset_version: 2 },
+    });
+    setup({ caseId: EXISTING.id });
+    expect(await screen.findByText("The case could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("This case no longer exists.")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByDisplayValue(EXISTING.name);
+    expect(screen.queryByText("The case could not be loaded.")).toBeNull();
+  });
+
+  it("a case missing from the list shows the gone state, not the error", async () => {
+    stubFetch(listRoute([]));
+    setup({ caseId: EXISTING.id });
+    expect(await screen.findByText("This case no longer exists.")).toBeInTheDocument();
+    expect(screen.queryByText("The case could not be loaded.")).toBeNull();
+  });
+
+  it("a not-found answer shows the gone state, not the error", async () => {
+    stubFetch({ "GET /eval-cases": () => apiError(404, "not_found") });
+    setup({ caseId: EXISTING.id });
+    expect(await screen.findByText("This case no longer exists.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
 
   it("AC-25: editing the name blocks Run case with the hint", async () => {
     const { onRun } = await open();

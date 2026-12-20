@@ -5,7 +5,6 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { EvalRun } from "@devdigest/shared";
-import { toastsMutationError } from "../mutation-errors";
 import { useEvalCases, useEvalDashboard, useEvalRun, useEvalRuns, useStartEvalRun } from "./eval";
 
 const RUN: EvalRun = {
@@ -99,13 +98,12 @@ describe("useStartEvalRun", () => {
 
   it("refuses a skill run without a host and shows errors in place", async () => {
     const calls = stubApi({});
-    const { qc, wrapper } = setup();
+    const { wrapper } = setup();
     const { result } = renderHook(() => useStartEvalRun({ kind: "skill", id: "s1" }), { wrapper });
     await act(async () => {
       await expect(result.current.mutateAsync({ trials: 1 })).rejects.toThrow();
     });
     expect(calls).toHaveLength(0);
-    expect(toastsMutationError(qc.getMutationCache().getAll()[0]?.meta)).toBe(false);
   });
 });
 

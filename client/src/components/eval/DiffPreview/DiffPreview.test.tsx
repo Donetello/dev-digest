@@ -4,7 +4,6 @@ import { NextIntlClientProvider } from "next-intl";
 import type { EvalExpectationInput } from "@devdigest/shared";
 import messages from "../../../../messages/en/eval.json";
 import { DiffPreview } from "./DiffPreview";
-import { diffFileStats, parseCaseDiff } from "./helpers";
 
 afterEach(cleanup);
 
@@ -62,23 +61,6 @@ function renderPreview(expectations: EvalExpectationInput[]) {
   const view = render(ui(expectations));
   return { ...view, again: (e: EvalExpectationInput[]) => view.rerender(ui(e)) };
 }
-
-describe("parseCaseDiff", () => {
-  it("numbers the new side and leaves deleted lines without a number", () => {
-    const [file] = parseCaseDiff(DIFF);
-    expect(file!.path).toBe("src/config.ts");
-    const nums = file!.lines.filter((l) => l.kind !== "hunk").map((l) => ("newNo" in l ? l.newNo : null));
-    expect(nums.slice(0, 5)).toEqual([8, 9, 10, 11, null]);
-    expect(diffFileStats(parseCaseDiff(DIFF))).toEqual([
-      { path: "src/config.ts", added: 3, removed: 1 },
-      { path: "README.md", added: 1, removed: 0 },
-    ]);
-  });
-
-  it("returns no file for text that is not a diff", () => {
-    expect(parseCaseDiff("hello")).toEqual([]);
-  });
-});
 
 describe("DiffPreview (AC-92)", () => {
   it("marks must_find 10-11 and must_not_flag 20 and nothing else", () => {
