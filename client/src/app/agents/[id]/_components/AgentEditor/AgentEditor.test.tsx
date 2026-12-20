@@ -21,6 +21,17 @@ vi.mock("@/lib/hooks/agents", () => ({
   useProviderModels: () => ({ data: [{ id: "gpt-4.1", provider: "openai" }] }),
 }));
 
+vi.mock("@/lib/hooks/eval", () => ({
+  useEvalCases: () => ({ data: { cases: [], dataset_version: 1 }, isLoading: false, isError: false, refetch: vi.fn() }),
+  useEvalRuns: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useEvalRun: () => ({ data: undefined, isError: false }),
+  useStartEvalRun: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCancelEvalRun: () => ({ mutate: vi.fn() }),
+  useDeleteEvalCase: () => ({ mutate: vi.fn() }),
+  useCreateEvalCase: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateEvalCase: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/lib/hooks/project-context", () => ({
   useContextDocuments: () => ({
     data: { status: "ready", commit: "abc", tokens_total: 0, documents: [] },
@@ -41,6 +52,7 @@ vi.mock("@/lib/repo-context", () => ({
 }));
 
 import contextMessages from "../../../../../../messages/en/context.json";
+import evalMessages from "../../../../../../messages/en/eval.json";
 import { AgentEditor } from "./AgentEditor";
 
 afterEach(() => {
@@ -101,6 +113,39 @@ describe("Agent Editor, Context tab", () => {
     cleanup();
     renderContext({ ...AGENT, strategy: "auto" });
     expect(screen.getByText(/On PRs with more than 400 changed lines/)).toBeInTheDocument();
+  });
+});
+
+describe("Agent Editor, Evals tab", () => {
+  const renderEvals = (agent: Agent) =>
+    render(
+      <NextIntlClientProvider locale="en" messages={{ agents: messages, eval: evalMessages }}>
+        <ToastProvider>
+          <AgentEditor agent={agent} tab="evals" onTab={() => {}} />
+        </ToastProvider>
+      </NextIntlClientProvider>,
+    );
+
+  it("is listed after Context and shows the eval panel with a link to the full dashboard", () => {
+    renderEvals(AGENT);
+    const tabs = screen.getAllByRole("button").map((x) => x.textContent?.trim());
+    expect(tabs.indexOf("Evals")).toBe(tabs.indexOf("Context") + 1);
+    expect(screen.getByRole("heading", { name: "Eval metrics" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View full dashboard →" })).toHaveAttribute("href", "/eval/ag1");
+    expect(screen.getByText("No eval cases yet")).toBeInTheDocument();
+  });
+
+  it("selecting the tab calls onTab with evals", () => {
+    const onTab = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" messages={{ agents: messages, eval: evalMessages }}>
+        <ToastProvider>
+          <AgentEditor agent={AGENT} tab="config" onTab={onTab} />
+        </ToastProvider>
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Evals" }));
+    expect(onTab).toHaveBeenCalledWith("evals");
   });
 });
 

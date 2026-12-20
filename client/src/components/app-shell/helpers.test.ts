@@ -23,7 +23,7 @@ describe("activeKeyFor", () => {
   it("groups the nav as in the design: WORKSPACE (Pull Requests), SKILLS LAB (Skills, Agents, Conventions)", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
-      ["SKILLS LAB", ["skills", "agents", "conventions"]],
+      ["SKILLS LAB", ["skills", "agents", "conventions", "eval"]],
     ]);
   });
 

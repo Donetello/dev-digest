@@ -12,7 +12,9 @@ import {
   OnboardingTour,
   OnboardingTourState,
   OnboardingTourStarted,
-  EvalRun,
+  EvalCase,
+  EvalRunComparison,
+  EvalRunStart,
   MemoryItem,
   RunTrace,
   Settings,
@@ -200,25 +202,13 @@ describe('AI contracts parse fixtures', () => {
     });
   });
 
-  it('Conformance / EvalRun / MemoryItem', () => {
+  it('Conformance / MemoryItem', () => {
     expect(() =>
       Conformance.parse({
         spec_id: 's1',
         spec_title: 'Spec',
         items: [{ requirement: 'r', status: 'implemented' }],
         completeness_pct: 80,
-      }),
-    ).not.toThrow();
-    expect(() =>
-      EvalRun.parse({
-        recall: 0.82,
-        precision: 0.91,
-        citation_accuracy: 0.95,
-        traces_passed: 17,
-        traces_total: 20,
-        duration_ms: 12000,
-        cost_usd: 0.23,
-        per_trace: [{ name: 't01', pass: true, expected: 'x', actual: 'x' }],
       }),
     ).not.toThrow();
     expect(() =>
@@ -230,6 +220,119 @@ describe('AI contracts parse fixtures', () => {
         sources: [{ pr: 401, context: 'ctx' }],
       }),
     ).not.toThrow();
+  });
+
+  describe('eval contracts', () => {
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const expectation = (n: number, over: Record<string, unknown> = {}) => ({
+      id: uuid(100 + n),
+      kind: 'must_find',
+      file: 'src/a.ts',
+      start_line: 3,
+      end_line: 5,
+      ...over,
+    });
+    const evalCase = (over: Record<string, unknown> = {}) => ({
+      id: uuid(1),
+      owner_kind: 'agent',
+      owner_id: uuid(2),
+      name: 'sql injection in query builder',
+      input_diff: 'diff --git a/src/a.ts b/src/a.ts\n',
+      pr_meta: { title: 'Add query', description: null },
+      expectations: [expectation(1)],
+      source: { kind: 'manual', available: true },
+      last_result: {
+        status: 'never_run',
+        expected: 1,
+        got: 0,
+        ran_at: null,
+        duration_ms: null,
+        cost_usd: null,
+        error: null,
+      },
+      created_at: '2026-12-19T10:00:00Z',
+      updated_at: '2026-12-19T10:00:00Z',
+      ...over,
+    });
+    const run = (over: Record<string, unknown> = {}) => ({
+      id: uuid(10),
+      owner_kind: 'agent',
+      owner_id: uuid(2),
+      owner_name: 'Security Reviewer',
+      scope: 'full',
+      case_id: null,
+      status: 'done',
+      error: null,
+      started_at: '2026-12-19T10:00:00Z',
+      finished_at: '2026-12-19T10:05:00Z',
+      trials: 1,
+      agent_version: 7,
+      provider: 'openrouter',
+      model: 'deepseek/deepseek-chat',
+      strategy: 'auto',
+      dataset_version: 3,
+      case_trials_total: 4,
+      case_trials_completed: 4,
+      recall: 0.75,
+      precision: 1,
+      grounding_pass_rate: 0.9,
+      invalid_citations: 0,
+      unlabelled: 1,
+      cases_total: 4,
+      cases_passed: 3,
+      cases_error: 0,
+      cost_usd: null,
+      duration_ms: 300000,
+      ...over,
+    });
+
+    it('a valid EvalCase parses', () => {
+      expect(() => EvalCase.parse(evalCase())).not.toThrow();
+    });
+
+    it('rejects a name of 81 characters', () => {
+      expect(() => EvalCase.parse(evalCase({ name: 'x'.repeat(81) }))).toThrow();
+      expect(() => EvalCase.parse(evalCase({ name: 'x'.repeat(80) }))).not.toThrow();
+    });
+
+    it('rejects 51 expectations', () => {
+      const many = (n: number) => Array.from({ length: n }, (_, i) => expectation(i));
+      expect(() => EvalCase.parse(evalCase({ expectations: many(51) }))).toThrow();
+      expect(() => EvalCase.parse(evalCase({ expectations: many(50) }))).not.toThrow();
+    });
+
+    it('rejects end_line < start_line', () => {
+      expect(() =>
+        EvalCase.parse(
+          evalCase({ expectations: [expectation(1, { start_line: 5, end_line: 4 })] }),
+        ),
+      ).toThrow();
+    });
+
+    it('EvalRunStart accepts trials 1-3 and rejects 4', () => {
+      expect(() => EvalRunStart.parse({ trials: 3 })).not.toThrow();
+      expect(() => EvalRunStart.parse({})).not.toThrow();
+      expect(() => EvalRunStart.parse({ trials: 4 })).toThrow();
+    });
+
+    it('EvalRunComparison parses two runs', () => {
+      const metrics = {
+        recall: 0.5,
+        precision: null,
+        grounding_pass_rate: 1,
+        invalid_citations: 0,
+        cases_passed: 2,
+      };
+      expect(() =>
+        EvalRunComparison.parse({
+          older: run({ id: uuid(11), system_prompt: 'a' }),
+          newer: run({ id: uuid(12), system_prompt: 'b' }),
+          dataset_differs: false,
+          shared: { cases: 3, older: metrics, newer: metrics },
+          changed_cases: [{ case_id: uuid(1), name: 'c', older: 'passed', newer: 'failed' }],
+        }),
+      ).not.toThrow();
+    });
   });
 
   it('RunTrace (data2.jsx TRACE single-document)', () => {

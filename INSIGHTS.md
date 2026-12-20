@@ -105,6 +105,10 @@
   Update 2026-12-11 (Blast Radius): той самий прийом для `BlastRadiusResponse` у `contracts/review-api.ts` — `diff` копій
   порожній, `check-shared-sync` in sync. Правило «vendor/shared do-not-touch» не забороняє зміну в обох копіях; планер
   спершу тримав DTO в модулі сервера, а клієнт копіював тип руками — architecture-reviewer це зловив (F1).
+  Update 2026-12-19 (SPEC-04): новий `contracts/eval.ts` побайтово однаковий в обох копіях, старі eval-типи прибрано з
+  `eval-ci.ts`/`knowledge.ts` в обох; `check-shared-sync --update-baseline` змінив лише хеші цих двох файлів (4 known-diverged).
+  Нове: клієнт уперше імпортує з shared значення (`EVAL_LIMITS`, Zod-схему), і webpack не розв'язував `./x.js` → `.ts`
+  (див. `client/INSIGHTS.md`, «Перший value-імпорт з `@devdigest/shared`»).
 - **Чотири незалежні пакети без workspace** · 2026-11-22 · confirmed
   Кожен має свій lockfile; `server`/`client` — pnpm, `reviewer-core`/`e2e` — **npm**. Спільний код — через tsconfig path
   alias (`@devdigest/reviewer-core` → `../reviewer-core/src`), а не опубліковані модулі.
@@ -452,3 +456,8 @@ Bash, політика шляхів на агента, 185 кейсів `node --
   Update 2026-12-14 (SPEC-02): бік планера з поправкою пройдено живцем: рев'ю плану знайшло двозначність у AC-39 і AC-41 →
   `draft` → `spec-creator` вніс два рядки в `### Amendments` (номери ті самі) → `approved`, планер оновив план. Верифікатор з
   поправкою та `U<n>` ще попереду.
+  Update 2026-12-19 (SPEC-04): поправку до раунду питань планера пройдено ще раз — `approved` → `draft` → той самий
+  `spec-creator` (продовжений через SendMessage, не новий) вніс 6 рядків `### Amendments` → `approved` → планер писав план
+  з відповідями. Пастка: поправка сама може породити нову позначку `[Q-n]` (тут Q-19 про видаленого host-агента) — перед
+  повторним затвердженням grep `\[(Q|P)-[0-9]+` по `spec.md` і `ui.md`. Ще: рекомендацію планера, що змінює помітну
+  поведінку (дедлайн 180 с на трайал), варто вносити в spec, інакше верифікатору нема з чим звірити.

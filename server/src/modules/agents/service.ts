@@ -11,6 +11,7 @@ import { NotFoundError, ValidationError } from '../../platform/errors.js';
 import { AgentsRepository, type SkillLinkInput } from './repository.js';
 import type { CreateAgentBody, UpdateAgentBody } from './schemas.js';
 import { toAgentDto, toAgentVersionDto } from './helpers.js';
+import { promoteAgentVersion } from './promote.js';
 
 /**
  * A2 — agents service. Business logic for the Agents tab + Agent Editor.
@@ -88,6 +89,12 @@ export class AgentsService {
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
     });
     return row ? toAgentDto(row) : undefined;
+  }
+
+  /** Make `version` the current config (as a new version); undefined when the agent is gone. */
+  async promote(workspaceId: string, id: string, version: number): Promise<Agent | undefined> {
+    await promoteAgentVersion({ agentsRepo: this.repo }, workspaceId, id, version);
+    return this.get(workspaceId, id);
   }
 
   /**

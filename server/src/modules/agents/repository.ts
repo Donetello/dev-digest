@@ -144,6 +144,57 @@ export class AgentsRepository {
     });
   }
 
+  /**
+   * Copy the config of `version` into the agent as version `current + 1` (also recorded in
+   * agent_versions). The row is locked like in `update`; skill links are not touched.
+   */
+  async promoteVersion(
+    workspaceId: string,
+    agentId: string,
+    version: number,
+  ): Promise<'agent_missing' | 'version_missing' | 'promoted'> {
+    return this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(t.agents)
+        .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, agentId)))
+        .for('update');
+      if (!existing) return 'agent_missing';
+      const [snap] = await tx
+        .select()
+        .from(t.agentVersions)
+        .where(and(eq(t.agentVersions.agentId, agentId), eq(t.agentVersions.version, version)));
+      if (!snap) return 'version_missing';
+
+      const cfg = snap.configJson as {
+        provider: AgentRow['provider'];
+        model: string;
+        system_prompt: string;
+        output_schema: AgentRow['outputSchema'];
+        strategy: AgentRow['strategy'];
+        ci_fail_on: AgentRow['ciFailOn'];
+        repo_intel: AgentRow['repoIntel'];
+      };
+      const next = existing.version + 1;
+      const [row] = await tx
+        .update(t.agents)
+        .set({
+          provider: cfg.provider,
+          model: cfg.model,
+          systemPrompt: cfg.system_prompt,
+          outputSchema: cfg.output_schema,
+          strategy: cfg.strategy,
+          ciFailOn: cfg.ci_fail_on,
+          repoIntel: cfg.repo_intel,
+          version: next,
+        })
+        .where(eq(t.agents.id, agentId))
+        .returning();
+      await this.snapshotVersion(tx, row!, next);
+      return 'promoted';
+    });
+  }
+
   private async snapshotVersion(db: DbOrTx, row: AgentRow, version: number): Promise<void> {
     const links = await db
       .select({ skillId: t.agentSkills.skillId })

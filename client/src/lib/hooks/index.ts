@@ -14,4 +14,5 @@ export * from "./blast";
 export * from "./brief";
 export * from "./project-context";
 export * from "./onboarding-tour";
+export * from "./eval";
 export * from "./resync-then-refresh";

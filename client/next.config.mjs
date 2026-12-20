@@ -38,6 +38,16 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_API_BASE: API_BASE,
   },
+  // `src/vendor/shared` uses NodeNext-style `./x.js` specifiers that point at
+  // `.ts` sources. Value imports from `@devdigest/shared` bundle the barrel, so
+  // webpack must map `.js` -> `.ts`/`.tsx` (type-only imports never hit this).
+  webpack(config) {
+    config.resolve.extensionAlias = {
+      ...config.resolve.extensionAlias,
+      ".js": [".ts", ".tsx", ".js"],
+    };
+    return config;
+  },
   async headers() {
     return [
       {

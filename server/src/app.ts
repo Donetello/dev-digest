@@ -18,6 +18,7 @@ import { AppError } from './platform/errors.js';
 import { isAllowedHost, isAllowedOrigin } from './platform/local-only.js';
 import { modules } from './modules/index.js';
 import { ReviewService } from './modules/reviews/service.js';
+import { EvalRunService } from './modules/eval/run-service.js';
 
 // Attach the DI container to every request/instance.
 declare module 'fastify' {
@@ -104,6 +105,14 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     if (reaped > 0) app.log.info({ reaped }, 'reaped stale running agent_runs on boot');
   } catch (err) {
     app.log.warn({ err: (err as Error).message }, 'stale-run reaping failed (non-fatal)');
+  }
+
+  // Eval runs execute in this process too: a `running` eval run of a dead process never finishes.
+  try {
+    const failedEval = await new EvalRunService(container, app.log).reapStaleRuns();
+    if (failedEval > 0) app.log.info({ failedEval }, 'failed interrupted eval runs on boot');
+  } catch (err) {
+    app.log.warn({ err: (err as Error).message }, 'eval run reaping failed (non-fatal)');
   }
 
   // Same for background jobs: the queue is in memory, so `jobs` rows left

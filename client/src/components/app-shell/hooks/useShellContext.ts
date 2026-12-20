@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,6 +8,7 @@ import { type ShellContext } from "@devdigest/ui";
 import { useTheme } from "../../../lib/theme";
 import { useActiveRepo } from "../../../lib/repo-context";
 import { usePulls, useDeleteRepo, useRefreshRepo } from "../../../lib/hooks";
+import { ShellLink } from "../ShellLink";
 import { activeKeyFor, syncedLabelFor, toShellRepo } from "../helpers";
 
 interface ShellContextOptions {
@@ -73,7 +73,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
 
   return React.useMemo<ShellContext>(
     () => ({
-      Link,
+      Link: ShellLink,
       activeKey: activeKeyFor(pathname),
       repoId,
       repos: repos.map((r) => toShellRepo(r, syncedLabelFor(r, t, tCommon))),

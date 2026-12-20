@@ -4,12 +4,12 @@
     "client": "fb1d05bf3ad7fa16"
   },
   "contracts/eval-ci.ts": {
-    "server": "81e81e89d2afc31e",
-    "client": "2569c1bfdb5bf244"
+    "server": "210cada186c4a9a5",
+    "client": "0c48084ab27f07d7"
   },
   "contracts/knowledge.ts": {
-    "server": "9ae51d50db381965",
-    "client": "4aec71aacdf0cfdc"
+    "server": "902993153a1a09c8",
+    "client": "0e96041b1b4dd9a1"
   },
   "contracts/productionize.ts": {
     "server": "ee894993590482b0",
