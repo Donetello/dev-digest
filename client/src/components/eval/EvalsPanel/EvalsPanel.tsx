@@ -10,10 +10,10 @@ import { ErrorState, Skeleton } from "@devdigest/ui";
 import { useAgents } from "@/lib/hooks/agents";
 import { useDeleteEvalCase, useEvalCases, useEvalRuns } from "@/lib/hooks/eval";
 import { CaseEditor } from "../CaseEditor/CaseEditor";
+import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog";
 import { latestDoneFull, previousDoneFull } from "../helpers";
 import { RunEvalDialog } from "../RunEvalDialog/RunEvalDialog";
 import { CasesSection } from "./_components/CasesSection/CasesSection";
-import { ConfirmDialog } from "./_components/ConfirmDialog/ConfirmDialog";
 import { MetricsSection } from "./_components/MetricsSection/MetricsSection";
 import { latestFullRun } from "./helpers";
 import type { EvalsPanelOwner, PanelDialog } from "./types";
@@ -122,6 +122,7 @@ export function EvalsPanel({ owner, headerAction }: { owner: EvalsPanelOwner; he
       )}
       {dialog?.kind === "delete" && (
         <ConfirmDialog
+          danger
           title={t("evalsTab.deleteConfirm.title", { name: dialog.target.name })}
           body={t("evalsTab.deleteConfirm.body")}
           cancelLabel={t("evalsTab.deleteConfirm.cancel")}
@@ -135,6 +136,7 @@ export function EvalsPanel({ owner, headerAction }: { owner: EvalsPanelOwner; he
       )}
       {dialog?.kind === "cancel" && (
         <ConfirmDialog
+          danger
           title={t("evalsTab.cancelConfirm.title")}
           body={t("evalsTab.cancelConfirm.body")}
           cancelLabel={t("evalsTab.cancelConfirm.keep")}

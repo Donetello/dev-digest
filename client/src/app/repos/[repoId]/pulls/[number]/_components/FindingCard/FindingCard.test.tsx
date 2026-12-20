@@ -1,21 +1,35 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { NextIntlClientProvider } from "next-intl";
-import type { FindingRecord } from "@devdigest/shared";
-import messages from "../../../../../../../../messages/en/prReview.json";
-
-// The dialog has its own test; here it only has to open for the right finding.
-vi.mock("../CaseFromFindingDialog/CaseFromFindingDialog", () => ({
-  CaseFromFindingDialog: ({ findingId, onClose }: { findingId: string; onClose: () => void }) => (
-    <div role="dialog" aria-label="eval case dialog">
-      <span>{`finding ${findingId}`}</span>
-      <button onClick={onClose}>close eval dialog</button>
-    </div>
-  ),
-}));
+import { screen, fireEvent, cleanup } from "@testing-library/react";
+import type { EvalCaseDraft, FindingRecord } from "@devdigest/shared";
+import { ToastProvider } from "@/lib/toast";
+import { DIFF, renderEval, stubFetch } from "@/test/eval-fixtures";
 import { FindingCard } from "./FindingCard";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const DRAFT: EvalCaseDraft = {
+  finding_id: "f1",
+  agent: { id: "a1", name: "Security Reviewer" },
+  repo: "acme/web",
+  pr_number: 12,
+  pr_title: "Add Stripe",
+  pr_description: "Wire up payments.",
+  input_diff: DIFF,
+  expectation: {
+    kind: "must_find",
+    file: "src/config.ts",
+    start_line: 11,
+    end_line: 11,
+    severity: "CRITICAL",
+    category: "security",
+    title: "Hardcoded Stripe secret key",
+    source_finding_id: "f1",
+  },
+  existing_cases: [],
+};
 
 const FINDING: FindingRecord = {
   id: "f1",
@@ -36,12 +50,10 @@ const FINDING: FindingRecord = {
   dismissed_at: null,
 };
 
+// Only the network is stubbed: the real CaseFromFindingDialog loads its draft from this route.
 function renderWithIntl(ui: React.ReactElement) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      {ui}
-    </NextIntlClientProvider>,
-  );
+  stubFetch({ "GET /findings/f1/eval-case-draft": () => DRAFT });
+  return renderEval(<ToastProvider>{ui}</ToastProvider>);
 }
 
 describe("FindingCard (smoke, both themes)", () => {
@@ -105,24 +117,26 @@ describe("FindingCard - Turn into eval case", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("an accepted and a dismissed finding enable it, and a click opens the dialog for that finding", () => {
+  it("an accepted and a dismissed finding enable it, and a click opens the dialog for that finding", async () => {
     for (const decided of [{ accepted_at: "2026-06-13T20:00:00Z" }, { dismissed_at: "2026-06-13T20:00:00Z" }]) {
       renderWithIntl(<FindingCard f={{ ...FINDING, ...decided }} defaultExpanded />);
       expect(turnInto()).toHaveAttribute("aria-disabled", "false");
       expect(turnInto()).not.toHaveAttribute("aria-describedby");
       fireEvent.click(turnInto());
-      expect(screen.getByRole("dialog", { name: "eval case dialog" })).toHaveTextContent("finding f1");
-      fireEvent.click(screen.getByRole("button", { name: "close eval dialog" }));
+      expect(
+        await screen.findByRole("dialog", { name: "Turn finding into eval case · Security Reviewer" }),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(screen.queryByRole("dialog")).toBeNull();
       cleanup();
     }
   });
 
-  it("renders the dialog outside the card, so a dimmed (decided) card does not dim it", () => {
+  it("renders the dialog outside the card, so a dimmed (decided) card does not dim it", async () => {
     const { container } = renderWithIntl(
       <FindingCard f={{ ...FINDING, accepted_at: "2026-06-13T20:00:00Z" }} defaultExpanded />,
     );
     fireEvent.click(turnInto());
-    expect(container.contains(screen.getByRole("dialog"))).toBe(false);
+    expect(container.contains(await screen.findByRole("dialog"))).toBe(false);
   });
 });

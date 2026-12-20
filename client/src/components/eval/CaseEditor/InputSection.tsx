@@ -5,7 +5,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Tabs } from "@devdigest/ui";
 import { DiffPreview } from "../DiffPreview/DiffPreview";
-import { diffFileStats, type CaseDiffFile } from "../DiffPreview/helpers";
+import { diffFileStats, parseCaseDiff, type CaseDiffFile } from "../DiffPreview/helpers";
 import { errorStyle, fieldStyle, labelStyle, monoArea } from "./constants";
 import type { ParsedExpectedOutput } from "./helpers";
 import type { CaseFormValues, Tab, View } from "./types";
@@ -13,29 +13,24 @@ import type { CaseFormValues, Tab, View } from "./types";
 export function InputSection({
   titleId,
   values,
-  files,
   parsed,
   diffError,
   diffRef,
-  tab,
-  view,
-  onTab,
-  onView,
+  nav,
   onChange,
 }: {
   titleId: string;
   values: CaseFormValues;
-  files: CaseDiffFile[];
   parsed: ParsedExpectedOutput;
   diffError: string | undefined;
   diffRef: React.RefObject<HTMLTextAreaElement | null>;
-  tab: Tab;
-  view: View;
-  onTab: (tab: Tab) => void;
-  onView: (view: View) => void;
+  /** Which tab and which Diff view are shown, and how to change them. */
+  nav: { tab: Tab; view: View; onTab: (tab: Tab) => void; onView: (view: View) => void };
   onChange: <K extends keyof CaseFormValues>(key: K, value: CaseFormValues[K]) => void;
 }) {
   const t = useTranslations("eval");
+  const { tab, view, onTab, onView } = nav;
+  const files = React.useMemo(() => parseCaseDiff(values.diff), [values.diff]);
   const tabs = [
     { key: "diff", label: t("caseEditor.tabs.diff") },
     { key: "files", label: t("caseEditor.tabs.files"), count: files.length },

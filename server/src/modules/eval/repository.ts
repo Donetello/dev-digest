@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import { AppError } from '../../platform/errors.js';
+import { NameTakenError } from './domain/errors.js';
 import { cancelledRunValues } from './domain/scoring.js';
 import type {
   CaseRecord,
@@ -123,8 +123,6 @@ function isUniqueViolation(err: unknown): boolean {
   return e?.code === '23505' || e?.cause?.code === '23505';
 }
 
-const NAME_TAKEN = () => new AppError('name_taken', 'A case with this name already exists', 409);
-
 /**
  * Data access of the eval pipeline: cases, dataset counters, runs and per-case-trial results.
  * The only place with Drizzle for it; it also reads the foreign tables (findings, agents, skills)
@@ -220,7 +218,7 @@ export class EvalRepository implements EvalRepo {
         return toCase(row!);
       });
     } catch (err) {
-      if (isUniqueViolation(err)) throw NAME_TAKEN();
+      if (isUniqueViolation(err)) throw new NameTakenError();
       throw err;
     }
   }
@@ -245,7 +243,7 @@ export class EvalRepository implements EvalRepo {
         return toCase(row);
       });
     } catch (err) {
-      if (isUniqueViolation(err)) throw NAME_TAKEN();
+      if (isUniqueViolation(err)) throw new NameTakenError();
       throw err;
     }
   }

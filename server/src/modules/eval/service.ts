@@ -3,6 +3,7 @@ import { EVAL_LIMITS, type EvalExpectationInput, type UnifiedDiff } from '@devdi
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { parseUnifiedDiff } from '../../platform/diff-parser.js';
 import type { CaseRecord, CaseView, Expectation, Owner, PrMeta } from './domain/types.js';
+import { NameTakenError } from './domain/errors.js';
 import { caseFingerprint } from './domain/compare.js';
 import { lastResultOf } from './domain/last-result.js';
 import { diffFromPatches } from './domain/prompt.js';
@@ -28,7 +29,14 @@ export interface CaseDraft {
   existingCases: CaseView[];
 }
 
-const SEVERITIES = ['CRITICAL', 'WARNING', 'SUGGESTION'] as const;
+const nameTaken = () => new AppError('name_taken', 'A case with this name already exists', 409);
+
+/** The repository reports a unique-name clash as a domain error; the HTTP error is made here. */
+const mapNameTaken = (err: unknown): never => {
+  throw err instanceof NameTakenError ? nameTaken() : err;
+};
+
+const SEVERITIES =['CRITICAL', 'WARNING', 'SUGGESTION'] as const;
 const CATEGORIES = ['bug', 'security', 'perf', 'style', 'test'] as const;
 
 const withIds = (list: EvalExpectationInput[]): Expectation[] =>
@@ -78,7 +86,7 @@ export class EvalCasesService {
     const taken = (await this.repo.listCases(workspaceId, owner)).some(
       (c) => c.id !== exceptId && c.name.toLowerCase() === lower,
     );
-    if (taken) throw new AppError('name_taken', 'A case with this name already exists', 409);
+    if (taken) throw nameTaken();
   }
 
   async list(workspaceId: string, owner: Owner): Promise<{ cases: CaseView[]; datasetVersion: number }> {
@@ -118,15 +126,17 @@ export class EvalCasesService {
       };
     }
 
-    const created = await this.repo.createCase({
-      workspaceId,
-      owner,
-      name: input.name,
-      inputDiff: input.inputDiff,
-      prMeta: input.prMeta,
-      expectations,
-      source,
-    });
+    const created = await this.repo
+      .createCase({
+        workspaceId,
+        owner,
+        name: input.name,
+        inputDiff: input.inputDiff,
+        prMeta: input.prMeta,
+        expectations,
+        source,
+      })
+      .catch(mapNameTaken);
     this.log.info({ caseId: created.id, ownerKind: owner.kind, ownerId: owner.id }, 'eval: case created');
     return this.viewOf(created);
   }
@@ -144,12 +154,14 @@ export class EvalCasesService {
         caseFingerprint({ input_diff: input.inputDiff, pr_meta: input.prMeta, expectations });
     if (same) return this.viewOf(current);
 
-    const updated = await this.repo.updateCase(workspaceId, id, {
-      name: input.name,
-      inputDiff: input.inputDiff,
-      prMeta: input.prMeta,
-      expectations,
-    });
+    const updated = await this.repo
+      .updateCase(workspaceId, id, {
+        name: input.name,
+        inputDiff: input.inputDiff,
+        prMeta: input.prMeta,
+        expectations,
+      })
+      .catch(mapNameTaken);
     if (!updated) throw new NotFoundError('Case not found');
     this.log.info({ caseId: id, revision: updated.revision }, 'eval: case updated');
     return this.viewOf(updated);
@@ -167,12 +179,14 @@ export class EvalCasesService {
     }
     const expectations = [...current.expectations, ...withIds([input])];
     this.validate(current.inputDiff, expectations);
-    const updated = await this.repo.updateCase(workspaceId, id, {
-      name: current.name,
-      inputDiff: current.inputDiff,
-      prMeta: current.prMeta,
-      expectations,
-    });
+    const updated = await this.repo
+      .updateCase(workspaceId, id, {
+        name: current.name,
+        inputDiff: current.inputDiff,
+        prMeta: current.prMeta,
+        expectations,
+      })
+      .catch(mapNameTaken);
     if (!updated) throw new NotFoundError('Case not found');
     return this.viewOf(updated);
   }

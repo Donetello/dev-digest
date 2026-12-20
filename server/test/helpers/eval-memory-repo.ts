@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AppError } from '../../src/platform/errors.js';
+import { NameTakenError } from '../../src/modules/eval/domain/errors.js';
 import { cancelledRunValues } from '../../src/modules/eval/domain/scoring.js';
 import type {
   CaseRecord,
@@ -63,7 +63,7 @@ export class MemoryEvalRepo implements EvalRepo {
   }
   async createCase(input: NewCase) {
     this.writes.push('createCase');
-    if (this.nameTaken(input.owner, input.name)) throw new AppError('name_taken', 'taken', 409);
+    if (this.nameTaken(input.owner, input.name)) throw new NameTakenError();
     const now = new Date();
     const c: CaseRecord = {
       id: randomUUID(),
@@ -86,7 +86,7 @@ export class MemoryEvalRepo implements EvalRepo {
     this.writes.push('updateCase');
     const c = await this.getCase(workspaceId, id);
     if (!c) return undefined;
-    if (this.nameTaken(c.owner, patch.name, id)) throw new AppError('name_taken', 'taken', 409);
+    if (this.nameTaken(c.owner, patch.name, id)) throw new NameTakenError();
     const next: CaseRecord = { ...c, ...patch, revision: c.revision + 1, updatedAt: new Date() };
     this.cases.set(id, next);
     this.bump(c.owner);

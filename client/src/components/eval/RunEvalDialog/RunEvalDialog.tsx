@@ -8,10 +8,10 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Modal, Skeleton } from "@devdigest/ui";
 import { EVAL_LIMITS, type EvalRun } from "@devdigest/shared";
-import { ApiError } from "@/lib/api";
 import { useAgents } from "@/lib/hooks/agents";
-import { useEvalCases, useEvalRuns, useStartEvalRun } from "@/lib/hooks/eval";
-import { estimateCost, formatUsd, hasOwnStartErrorText, latestDoneFull } from "../helpers";
+import { useEvalCases, useEvalRuns } from "@/lib/hooks/eval";
+import { estimateCost, formatUsd, latestDoneFull } from "../helpers";
+import { useStartEvalRunWithError } from "../useStartEvalRunWithError";
 import { HostSelect } from "./_components/HostSelect/HostSelect";
 import { StartErrorAlert } from "./_components/StartErrorAlert/StartErrorAlert";
 import { TrialsPicker } from "./_components/TrialsPicker/TrialsPicker";
@@ -44,7 +44,7 @@ export function RunEvalDialog({
   const cases = useEvalCases(owner);
   const agents = useAgents();
   const runs = useEvalRuns(owner);
-  const start = useStartEvalRun(owner);
+  const { isPending, error, errorText, start } = useStartEvalRunWithError(owner);
   const titleId = React.useId();
   const root = React.useRef<HTMLDivElement>(null);
   useRunEvalDialogA11y(root, titleId, onClose);
@@ -52,7 +52,6 @@ export function RunEvalDialog({
   const agentList = agents.data ?? [];
   const [pickedHost, setPickedHost] = React.useState<string | null>(null);
   const [trials, setTrials] = React.useState<number>(EVAL_LIMITS.minTrials);
-  const [error, setError] = React.useState<{ code: string; message: string } | null>(null);
 
   // The agent whose model runs the review: the owner itself, or the chosen host of a skill.
   const hostId = resolveHostId({
@@ -75,30 +74,17 @@ export function RunEvalDialog({
     trials: effectiveTrials,
   });
   const ready = !!agent && !agents.isLoading && !cases.isLoading;
-  const blocked = start.isPending || !ready || noAgent;
+  const blocked = isPending || !ready || noAgent;
 
   async function run() {
     if (blocked) return;
-    setError(null);
-    try {
-      const host = owner.kind === "skill" && hostId ? { host_agent_id: hostId } : {};
-      const body = single ? { trials: 1, case_id: caseId, ...host } : { trials, ...host };
-      const started = await start.mutateAsync(body);
-      onStarted(started);
-      onClose();
-    } catch (e) {
-      setError({
-        code: e instanceof ApiError ? (e.code ?? "other") : "other",
-        message: e instanceof Error ? e.message : "",
-      });
-    }
+    const host = owner.kind === "skill" && hostId ? { host_agent_id: hostId } : {};
+    const body = single ? { trials: 1, case_id: caseId, ...host } : { trials, ...host };
+    const started = await start(body, agent?.provider ?? "");
+    if (!started) return;
+    onStarted(started);
+    onClose();
   }
-
-  const errorText = error
-    ? hasOwnStartErrorText(error.code)
-      ? t(`runDialog.errors.${error.code}`, { max: EVAL_LIMITS.maxCasesPerRun, provider: agent?.provider ?? "" })
-      : t("runDialog.errors.other", { message: error.message })
-    : null;
 
   const dataset = cases.data?.dataset_version ?? 0;
   const summary = single
@@ -151,7 +137,7 @@ export function RunEvalDialog({
                 style={blocked ? { opacity: 0.6, cursor: "not-allowed" } : undefined}
                 onClick={() => void run()}
               >
-                {start.isPending
+                {isPending
                   ? t("runDialog.starting")
                   : single
                     ? t("runDialog.runCase")

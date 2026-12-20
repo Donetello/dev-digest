@@ -117,9 +117,9 @@ export interface EvalRepo {
   getCase(workspaceId: string, id: string): Promise<CaseRecord | undefined>;
   /** Current dataset version of the owner (0 when it has none). */
   datasetVersion(owner: Owner): Promise<number>;
-  /** Insert the case and bump the dataset version in one transaction. Throws `name_taken` (409) on a name clash. */
+  /** Insert the case and bump the dataset version in one transaction. Throws `NameTakenError` (domain/errors) on a name clash. */
   createCase(input: NewCase): Promise<CaseRecord>;
-  /** Write new content, `revision + 1` and bump the dataset version in one transaction. Throws `name_taken`. */
+  /** Write new content, `revision + 1` and bump the dataset version in one transaction. Throws `NameTakenError`. */
   updateCase(workspaceId: string, id: string, patch: CaseContentPatch): Promise<CaseRecord | undefined>;
   /** Delete the case and bump the dataset version in one transaction. */
   deleteCase(workspaceId: string, id: string): Promise<boolean>;

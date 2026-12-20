@@ -14,8 +14,8 @@ import { deltaPt, formatPct, formatUsd } from "@/components/eval/helpers";
 import { useAgent } from "@/lib/hooks/agents";
 import { useEvalCompare, usePromoteAgentVersion } from "@/lib/hooks/eval";
 import { useToast } from "@/lib/toast";
-import { ConfirmDialog } from "../../../_components/ConfirmDialog/ConfirmDialog";
-import { useDialogA11y } from "../../../_components/useDialogA11y";
+import { ConfirmDialog } from "@/components/eval/ConfirmDialog/ConfirmDialog";
+import { useDialogA11y } from "@/components/eval/useDialogA11y";
 import { lineDiff } from "./line-diff";
 
 type Ratio = "recall" | "precision" | "grounding_pass_rate";

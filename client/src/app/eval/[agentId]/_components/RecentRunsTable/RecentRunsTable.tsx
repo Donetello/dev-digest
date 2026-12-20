@@ -9,7 +9,7 @@ import { Button } from "@devdigest/ui";
 import type { EvalRun } from "@devdigest/shared";
 import { formatPct, formatRunTime, formatUsd } from "@/components/eval/helpers";
 import { useCancelEvalRun } from "@/lib/hooks/eval";
-import { ConfirmDialog } from "../../../_components/ConfirmDialog/ConfirmDialog";
+import { ConfirmDialog } from "@/components/eval/ConfirmDialog/ConfirmDialog";
 import { RunStatusCell } from "../../../_components/RunStatusCell/RunStatusCell";
 import { canCompare } from "../../helpers";
 

@@ -12,7 +12,7 @@ import { PageContainer } from "@/components/page-shell";
 import { formatPct, formatRunTime, wholePercent } from "@/components/eval/helpers";
 import { useEvalDashboard, useRunAllAgents } from "@/lib/hooks/eval";
 import { useToast } from "@/lib/toast";
-import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog";
+import { ConfirmDialog } from "@/components/eval/ConfirmDialog/ConfirmDialog";
 import { RunStatusCell } from "../RunStatusCell/RunStatusCell";
 import { runAllScope } from "../../helpers";
 

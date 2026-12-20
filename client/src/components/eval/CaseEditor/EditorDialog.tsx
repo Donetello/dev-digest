@@ -6,7 +6,6 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Modal, Skeleton } from "@devdigest/ui";
 import type { EvalCase } from "@devdigest/shared";
-import { parseCaseDiff } from "../DiffPreview/helpers";
 import { DiscardDialog } from "./DiscardDialog";
 import { EditorFooter } from "./EditorFooter";
 import { ExpectedField } from "./ExpectedField";
@@ -45,7 +44,6 @@ export function EditorDialog({
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
 
   const parsed = React.useMemo(() => parseExpectedOutput(values.expected), [values.expected]);
-  const files = React.useMemo(() => parseCaseDiff(values.diff), [values.diff]);
   const { errors, clearError, save, saving, saveBlocked, refs } = useCaseSave({
     owner,
     caseId,
@@ -90,18 +88,17 @@ export function EditorDialog({
           <EditorFooter
             hintId={hintId}
             generalError={errors.general}
-            runOnSave={runOnSave}
             showHint={showHint}
-            runBlocked={runBlocked}
-            runBusy={runBusy}
-            saveBlocked={saveBlocked}
-            saving={saving}
-            onRunOnSave={setRunOnSave}
-            onCancel={requestClose}
-            onRun={() => {
-              if (!runBlocked && caseId) onRun(caseId);
+            runOnSave={{ checked: runOnSave, onChange: setRunOnSave }}
+            run={{
+              blocked: runBlocked,
+              busy: runBusy,
+              onRun: () => {
+                if (!runBlocked && caseId) onRun(caseId);
+              },
             }}
-            onSave={() => void save()}
+            save={{ blocked: saveBlocked, saving, onSave: () => void save() }}
+            onCancel={requestClose}
           />
         }
       >
@@ -128,14 +125,10 @@ export function EditorDialog({
             <InputSection
               titleId={titleId}
               values={values}
-              files={files}
               parsed={parsed}
               diffError={errors.diff}
               diffRef={refs.diff}
-              tab={tab}
-              view={view}
-              onTab={setTab}
-              onView={setView}
+              nav={{ tab, view, onTab: setTab, onView: setView }}
               onChange={(key, v) => {
                 set(key, v);
                 if (key === "diff") clearError("diff");

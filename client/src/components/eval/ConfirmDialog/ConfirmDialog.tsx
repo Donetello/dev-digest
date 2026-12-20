@@ -1,5 +1,6 @@
-/* ConfirmDialog — a small named confirmation (Cancel / Confirm) of the /eval screens: Run all agents, Cancel run,
-   Promote. Portalled to document.body so a parent with opacity < 1 cannot dim it; Escape = Cancel. */
+/* ConfirmDialog — a small named confirmation (Cancel / Confirm) of the eval screens and the Evals tab: Run all
+   agents, Cancel run, Promote, Delete case. Portalled to document.body so a parent with opacity < 1 cannot dim it;
+   Escape = Cancel. */
 "use client";
 
 import React from "react";

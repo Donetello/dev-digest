@@ -3,15 +3,11 @@
 "use client";
 
 import React from "react";
-import { useTranslations } from "next-intl";
 import type { AgentListItem, EvalCase, EvalRun } from "@devdigest/shared";
-import { ApiError } from "@/lib/api";
-import { useCancelEvalRun, useEvalRun, useStartEvalRun } from "@/lib/hooks/eval";
-import { hasOwnStartErrorText } from "../helpers";
+import { useCancelEvalRun, useEvalRun, type StartEvalRunInput } from "@/lib/hooks/eval";
+import { useStartEvalRunWithError } from "../useStartEvalRunWithError";
 import { runningFullRun, singleCaseHost } from "./helpers";
 import type { EvalsPanelOwner } from "./types";
-
-type StartBody = Parameters<ReturnType<typeof useStartEvalRun>["mutateAsync"]>[0];
 
 export function useEvalsPanelRuns({
   owner,
@@ -29,36 +25,27 @@ export function useEvalsPanelRuns({
   /** A skill case with no known host agent: the panel asks for one (the Run eval dialog). */
   onNeedHost: (caseId: string, caseName: string) => void;
 }) {
-  const t = useTranslations("eval");
-  const start = useStartEvalRun(owner);
+  const { isPending, error: runError, errorText, start, clearError } = useStartEvalRunWithError(owner);
   const cancel = useCancelEvalRun();
   const [single, setSingle] = React.useState<{ runId: string; caseId: string } | null>(null);
-  const [runError, setRunError] = React.useState<{ code: string; message: string; provider: string } | null>(null);
   const singleRun = useEvalRun(single?.runId);
 
   const runningFull = runningFullRun(runList);
   const singleRunning = !!single && (singleRun.data ? singleRun.data.status === "running" : !singleRun.isError);
-  const busy = !!runningFull || singleRunning || start.isPending;
+  const busy = !!runningFull || singleRunning || isPending;
   const skillWithoutAgent = owner.kind === "skill" && !agentsLoading && agentList.length === 0;
   const blockedRuns = busy || skillWithoutAgent;
 
-  async function startRun(caseId: string, body: StartBody) {
-    try {
-      const run = await start.mutateAsync(body);
-      setSingle({ runId: run.id, caseId });
-    } catch (e) {
-      setRunError({
-        code: e instanceof ApiError ? (e.code ?? "other") : "other",
-        message: e instanceof Error ? e.message : "",
-        provider: agentList.find((a) => a.id === (body.host_agent_id ?? owner.id))?.provider ?? "",
-      });
-    }
+  async function startRun(caseId: string, body: StartEvalRunInput) {
+    const provider = agentList.find((a) => a.id === (body.host_agent_id ?? owner.id))?.provider ?? "";
+    const run = await start(body, provider);
+    if (run) setSingle({ runId: run.id, caseId });
   }
 
   async function runCase(caseId: string) {
     if (blockedRuns) return;
     const c = caseList.find((x) => x.id === caseId);
-    setRunError(null);
+    clearError();
     if (owner.kind === "skill") {
       const host = singleCaseHost(runList, agentList.map((a) => a.id));
       if (!host) {
@@ -71,12 +58,6 @@ export function useEvalsPanelRuns({
     }
   }
 
-  const startErrorText = runError
-    ? hasOwnStartErrorText(runError.code)
-      ? t(`runDialog.errors.${runError.code}`, { max: 50, provider: runError.provider })
-      : t("runDialog.errors.other", { message: runError.message })
-    : null;
-
   return {
     runningFull,
     single,
@@ -84,7 +65,7 @@ export function useEvalsPanelRuns({
     blockedRuns,
     skillWithoutAgent,
     runError,
-    startErrorText,
+    startErrorText: errorText,
     runCase,
     /** A single-case run started from the Run eval dialog. */
     trackSingle: (runId: string, caseId: string) => setSingle({ runId, caseId }),
