@@ -74,28 +74,36 @@ export function EvalsPanel({ owner, headerAction }: { owner: EvalsPanelOwner; he
         owner={owner}
         headerAction={headerAction}
         hasCases={caseList.length > 0}
-        runningFull={run.runningFull}
-        lastFull={latestFullRun(runList)}
-        latest={latestDoneFull(runList)}
-        previous={previousDoneFull(runList)}
+        runs={{
+          runningFull: run.runningFull,
+          lastFull: latestFullRun(runList),
+          latest: latestDoneFull(runList),
+          previous: previousDoneFull(runList),
+        }}
         agentList={agentList}
-        onNewCase={() => setEditor({})}
-        onCancelRun={(runId) => setDialog({ kind: "cancel", runId })}
+        actions={{
+          onNewCase: () => setEditor({}),
+          onCancelRun: (runId) => setDialog({ kind: "cancel", runId }),
+        }}
       />
 
       {caseList.length > 0 && (
         <CasesSection
           cases={caseList}
           blockedRuns={run.blockedRuns}
-          skillWithoutAgent={run.skillWithoutAgent}
-          startErrorText={run.startErrorText}
-          showAddKey={run.runError?.code === "llm_key_missing"}
+          notes={{
+            skillWithoutAgent: run.skillWithoutAgent,
+            startErrorText: run.startErrorText,
+            showAddKey: run.runError?.code === "llm_key_missing",
+          }}
           singleCaseId={singleCaseId}
-          onRunAll={() => setDialog({ kind: "run", variant: "full" })}
-          onNewCase={() => setEditor({})}
-          onRunCase={(id) => void run.runCase(id)}
-          onEditCase={(id) => setEditor({ caseId: id })}
-          onDeleteCase={(c) => setDialog({ kind: "delete", target: c })}
+          actions={{
+            onRunAll: () => setDialog({ kind: "run", variant: "full" }),
+            onNewCase: () => setEditor({}),
+            onRunCase: (id) => void run.runCase(id),
+            onEditCase: (id) => setEditor({ caseId: id }),
+            onDeleteCase: (c) => setDialog({ kind: "delete", target: c }),
+          }}
         />
       )}
 

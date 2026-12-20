@@ -11,30 +11,36 @@ import { sectionTitle } from "../../styles";
 import type { EvalsPanelOwner } from "../../types";
 import { summaryLine } from "./helpers";
 
-export function MetricsSection({
-  owner,
-  headerAction,
-  hasCases,
-  runningFull,
-  lastFull,
-  latest,
-  previous,
-  agentList,
-  onNewCase,
-  onCancelRun,
-}: {
-  owner: EvalsPanelOwner;
-  headerAction?: React.ReactNode;
-  hasCases: boolean;
+export interface MetricsRuns {
   runningFull: EvalRun | null;
   lastFull: EvalRun | null;
   latest: EvalRun | null;
   previous: EvalRun | null;
-  agentList: readonly AgentListItem[];
+}
+
+export interface MetricsActions {
   onNewCase: () => void;
   onCancelRun: (runId: string) => void;
+}
+
+export function MetricsSection({
+  owner,
+  headerAction,
+  hasCases,
+  runs,
+  agentList,
+  actions,
+}: {
+  owner: EvalsPanelOwner;
+  headerAction?: React.ReactNode;
+  hasCases: boolean;
+  runs: MetricsRuns;
+  agentList: readonly AgentListItem[];
+  actions: MetricsActions;
 }) {
   const t = useTranslations("eval");
+  const { runningFull, lastFull, latest, previous } = runs;
+  const { onNewCase, onCancelRun } = actions;
   const headingId = React.useId();
 
   return (

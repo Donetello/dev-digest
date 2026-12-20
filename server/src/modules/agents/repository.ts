@@ -1,4 +1,6 @@
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
+import { AgentVersionConfig } from '@devdigest/shared';
+import type { PromoteResult } from './ports.js';
 import type { Db, DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { DEFAULT_AGENT_DESCRIPTION, INITIAL_AGENT_VERSION } from './constants.js';
@@ -152,7 +154,7 @@ export class AgentsRepository {
     workspaceId: string,
     agentId: string,
     version: number,
-  ): Promise<'agent_missing' | 'version_missing' | 'promoted'> {
+  ): Promise<PromoteResult> {
     return this.db.transaction(async (tx) => {
       const [existing] = await tx
         .select()
@@ -166,15 +168,10 @@ export class AgentsRepository {
         .where(and(eq(t.agentVersions.agentId, agentId), eq(t.agentVersions.version, version)));
       if (!snap) return 'version_missing';
 
-      const cfg = snap.configJson as {
-        provider: AgentRow['provider'];
-        model: string;
-        system_prompt: string;
-        output_schema: AgentRow['outputSchema'];
-        strategy: AgentRow['strategy'];
-        ci_fail_on: AgentRow['ciFailOn'];
-        repo_intel: AgentRow['repoIntel'];
-      };
+      // The snapshot is untyped jsonb: validate it before it is written into `agents`.
+      const parsed = AgentVersionConfig.safeParse(snap.configJson);
+      if (!parsed.success) return 'version_invalid';
+      const cfg = parsed.data;
       const next = existing.version + 1;
       const [row] = await tx
         .update(t.agents)
@@ -182,7 +179,7 @@ export class AgentsRepository {
           provider: cfg.provider,
           model: cfg.model,
           systemPrompt: cfg.system_prompt,
-          outputSchema: cfg.output_schema,
+          outputSchema: (cfg.output_schema ?? null) as AgentRow['outputSchema'],
           strategy: cfg.strategy,
           ciFailOn: cfg.ci_fail_on,
           repoIntel: cfg.repo_intel,

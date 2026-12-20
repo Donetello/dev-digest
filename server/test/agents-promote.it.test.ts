@@ -53,7 +53,7 @@ d('POST /agents/:id/versions/:version/promote', () => {
         system_prompt: 'old prompt',
         output_schema: null,
         strategy: 'single-pass',
-        ci_fail_on: 'CRITICAL',
+        ci_fail_on: 'critical',
         repo_intel: false,
         skills: [],
       },
@@ -74,7 +74,7 @@ d('POST /agents/:id/versions/:version/promote', () => {
       model: 'old-model',
       system_prompt: 'old prompt',
       strategy: 'single-pass',
-      ci_fail_on: 'CRITICAL',
+      ci_fail_on: 'critical',
       repo_intel: false,
     });
     const [row] = await db()
@@ -94,6 +94,21 @@ d('POST /agents/:id/versions/:version/promote', () => {
     const before = (await db().select().from(t.agents).where(eq(t.agents.id, agentId)))[0]!;
     const res = await promote(agentId, 99);
     expect(res.statusCode).toBe(404);
+    const after = (await db().select().from(t.agents).where(eq(t.agents.id, agentId)))[0]!;
+    expect(after.version).toBe(before.version);
+    expect(after.model).toBe(before.model);
+  });
+
+  it('an invalid stored snapshot is 422 and the agent is unchanged', async () => {
+    await db().insert(t.agentVersions).values({
+      agentId,
+      version: 2,
+      configJson: { provider: 'not-a-provider', model: 5 },
+    });
+    const before = (await db().select().from(t.agents).where(eq(t.agents.id, agentId)))[0]!;
+    const res = await promote(agentId, 2);
+    expect(res.statusCode).toBe(422);
+    expect(JSON.stringify(res.json())).toContain('validation_error');
     const after = (await db().select().from(t.agents).where(eq(t.agents.id, agentId)))[0]!;
     expect(after.version).toBe(before.version);
     expect(after.model).toBe(before.model);

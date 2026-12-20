@@ -1,5 +1,5 @@
 /** What the "promote a version" use case needs from the outside. */
-export type PromoteResult = 'agent_missing' | 'version_missing' | 'promoted';
+export type PromoteResult = 'agent_missing' | 'version_missing' | 'version_invalid' | 'promoted';
 
 export type PromoteDeps = {
   agentsRepo: {

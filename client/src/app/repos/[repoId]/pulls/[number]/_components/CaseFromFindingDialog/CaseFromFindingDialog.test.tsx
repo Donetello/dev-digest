@@ -123,11 +123,13 @@ describe("CaseFromFindingDialog", () => {
   });
 
   it("AC-5: a PR without a stored diff says so and blocks Save", async () => {
-    open({ [`GET /findings/${FINDING_ID}/eval-case-draft`]: () => apiError(422, "no_diff") });
+    const { calls, onClose } = open({ [`GET /findings/${FINDING_ID}/eval-case-draft`]: () => apiError(422, "no_diff") });
     await screen.findByText(/^This PR has no stored diff\. Open the PR page once/);
     expect(saveButton()).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(saveButton());
-    expect(document.querySelectorAll("[data-mark]")).toHaveLength(0);
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Saved to eval case/)).toBeNull();
   });
 
   it("AC-5: a deleted agent says so and blocks Save", async () => {

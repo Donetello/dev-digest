@@ -1,9 +1,6 @@
 /* CaseFromFindingDialog/constants — shared by the dialog, its hooks and its sub-components. */
 import type React from "react";
 
-export const FOCUSABLE =
-  'button:not([disabled]):not([aria-hidden="true"]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 export type Field = "name" | "lines";
 export type Target = "new" | "existing";
 export interface FormErrors {

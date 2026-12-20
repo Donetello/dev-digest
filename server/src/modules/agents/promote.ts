@@ -1,4 +1,4 @@
-import { NotFoundError } from '../../platform/errors.js';
+import { NotFoundError, ValidationError } from '../../platform/errors.js';
 import type { PromoteDeps } from './ports.js';
 
 /**
@@ -12,5 +12,8 @@ export async function promoteAgentVersion(
   version: number,
 ): Promise<void> {
   const result = await deps.agentsRepo.promoteVersion(workspaceId, agentId, version);
+  if (result === 'version_invalid') {
+    throw new ValidationError('Stored config of this agent version is invalid and cannot be promoted');
+  }
   if (result !== 'promoted') throw new NotFoundError('Agent version not found');
 }

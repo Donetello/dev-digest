@@ -11,33 +11,37 @@ import { passingCount } from "../../helpers";
 import { sectionTitle } from "../../styles";
 import { CaseRow } from "../CaseRow/CaseRow";
 
-export function CasesSection({
-  cases,
-  blockedRuns,
-  skillWithoutAgent,
-  startErrorText,
-  showAddKey,
-  singleCaseId,
-  onRunAll,
-  onNewCase,
-  onRunCase,
-  onEditCase,
-  onDeleteCase,
-}: {
-  cases: readonly EvalCase[];
-  blockedRuns: boolean;
+export interface CasesNotes {
   skillWithoutAgent: boolean;
   startErrorText: string | null;
   showAddKey: boolean;
-  /** The case whose single run is in flight. */
-  singleCaseId: string | null;
+}
+
+export interface CasesActions {
   onRunAll: () => void;
   onNewCase: () => void;
   onRunCase: (id: string) => void;
   onEditCase: (id: string) => void;
   onDeleteCase: (c: EvalCase) => void;
+}
+
+export function CasesSection({
+  cases,
+  blockedRuns,
+  notes,
+  singleCaseId,
+  actions,
+}: {
+  cases: readonly EvalCase[];
+  blockedRuns: boolean;
+  notes: CasesNotes;
+  /** The case whose single run is in flight. */
+  singleCaseId: string | null;
+  actions: CasesActions;
 }) {
   const t = useTranslations("eval");
+  const { skillWithoutAgent, startErrorText, showAddKey } = notes;
+  const { onRunAll, onNewCase, onRunCase, onEditCase, onDeleteCase } = actions;
   return (
     <section style={{ display: "grid", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

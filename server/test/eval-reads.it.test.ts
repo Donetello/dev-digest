@@ -214,6 +214,25 @@ d('eval read routes', () => {
     expect(after.find((x: { id: string }) => x.id === keep.id).last_result.status).toBe('passed');
   });
 
+  it('last_result comes only from the newest finished run (all its trials); a running run is ignored', async () => {
+    const c = await mkCase(agentId2, 'last-case');
+    const old = await mkRun(agentId2, { trials: 2 });
+    await mkResult(old.id, c.id, { trial: 1, status: 'failed', foundExpectationIds: [], mustFindFound: 0, tp: 0 });
+    await mkResult(old.id, c.id, { trial: 2, status: 'failed', foundExpectationIds: [], mustFindFound: 0, tp: 0 });
+    const newer = await mkRun(agentId2, { trials: 2 });
+    await mkResult(newer.id, c.id, { trial: 1, status: 'passed' });
+    await mkResult(newer.id, c.id, { trial: 2, status: 'passed' });
+    const running = await mkRun(agentId2, { status: 'running', finishedAt: null });
+    await mkResult(running.id, c.id, { trial: 1, status: 'failed', foundExpectationIds: [], mustFindFound: 0, tp: 0 });
+
+    const cases = (await get(`/eval-cases?owner_kind=agent&owner_id=${agentId2}`)).json().cases;
+    const last = cases.find((x: { id: string }) => x.id === c.id).last_result;
+    expect(last.status).toBe('passed');
+    // duration and cost are summed over the trials of the chosen run: 2 trials x (5 ms, 0.01)
+    expect(last.duration_ms).toBe(10);
+    expect(last.cost_usd).toBeCloseTo(0.02);
+  });
+
   it('compare: two done runs of one agent; a failed run -> 422; unknown -> 404', async () => {
     const c = await mkCase(agentId2, 'cmp-case');
     const snap = [{ id: c.id, revision: 1, name: c.name, input_diff: DIFF, pr_meta: c.prMeta, expectations: [EXP] }];

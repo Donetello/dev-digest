@@ -256,20 +256,30 @@ export class EvalRepository implements EvalRepo {
   async lastResults(caseIds: string[]): Promise<Map<string, TrialResultRecord[]>> {
     const out = new Map<string, TrialResultRecord[]>();
     if (caseIds.length === 0) return out;
-    const rows = await this.db
-      .select({ result: t.evalCaseResults })
+    // The newest finished run per case is picked in SQL (DISTINCT ON); only its trials are loaded.
+    const newest = this.db
+      .selectDistinctOn([t.evalCaseResults.caseId], {
+        caseId: t.evalCaseResults.caseId,
+        runId: t.evalCaseResults.runId,
+      })
       .from(t.evalCaseResults)
       .innerJoin(t.evalRuns, eq(t.evalCaseResults.runId, t.evalRuns.id))
       .where(and(inArray(t.evalCaseResults.caseId, caseIds), ne(t.evalRuns.status, 'running')))
       .orderBy(
+        t.evalCaseResults.caseId,
         desc(sql`coalesce(${t.evalRuns.finishedAt}, ${t.evalRuns.startedAt})`),
-        asc(t.evalCaseResults.trial),
-      );
-    const newestRun = new Map<string, string>();
+        desc(t.evalRuns.id),
+      )
+      .as('newest');
+    const rows = await this.db
+      .select({ result: t.evalCaseResults })
+      .from(t.evalCaseResults)
+      .innerJoin(
+        newest,
+        and(eq(t.evalCaseResults.caseId, newest.caseId), eq(t.evalCaseResults.runId, newest.runId)),
+      )
+      .orderBy(asc(t.evalCaseResults.trial));
     for (const { result } of rows) {
-      const newest = newestRun.get(result.caseId) ?? result.runId;
-      newestRun.set(result.caseId, newest);
-      if (result.runId !== newest) continue;
       const list = out.get(result.caseId);
       if (list) list.push(toResult(result));
       else out.set(result.caseId, [toResult(result)]);

@@ -16,7 +16,7 @@ import { useEvalCompare, usePromoteAgentVersion } from "@/lib/hooks/eval";
 import { useToast } from "@/lib/toast";
 import { ConfirmDialog } from "@/components/eval/ConfirmDialog/ConfirmDialog";
 import { useDialogA11y } from "@/components/eval/useDialogA11y";
-import { lineDiff } from "./line-diff";
+import { lineDiff } from "@/lib/line-diff";
 
 type Ratio = "recall" | "precision" | "grounding_pass_rate";
 const CARDS: readonly { key: Ratio; label: "recall" | "precision" | "citation" }[] = [

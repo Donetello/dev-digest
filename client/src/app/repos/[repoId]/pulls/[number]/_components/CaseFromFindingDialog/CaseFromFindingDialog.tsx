@@ -1,7 +1,7 @@
 /* CaseFromFindingDialog — turns a decided finding into an eval case: a new case, or one more
    expectation of an existing case of the same agent. The server builds the draft; the user may change
    the name, the kind and the lines. Cancel, Escape and close store nothing. The kit's Modal has no
-   name, no Escape and no focus handling: those are added by useFromFindingA11y, as in DocumentPreview. */
+   name, no Escape and no focus handling: those are added by useDialogA11y, as in DocumentPreview. */
 "use client";
 
 import React from "react";
@@ -10,13 +10,13 @@ import { Button, Modal } from "@devdigest/ui";
 import { ApiError } from "@/lib/api";
 import { useEvalCaseDraft } from "@/lib/hooks/eval";
 import { githubPrUrl } from "@/lib/github-urls";
+import { useDialogA11y } from "@/components/eval/useDialogA11y";
 import { DiffPreview } from "@/components/eval/DiffPreview/DiffPreview";
 import { errorStyle } from "./constants";
 import { DraftStatus } from "./DraftStatus";
 import { ExpectationFieldset } from "./ExpectationFieldset";
 import { TargetFieldset } from "./TargetFieldset";
 import { draftState } from "./helpers";
-import { useFromFindingA11y } from "./useFromFindingA11y";
 import { useFromFindingForm } from "./useFromFindingForm";
 import { useFromFindingSave } from "./useFromFindingSave";
 
@@ -25,7 +25,8 @@ export function CaseFromFindingDialog({ findingId, onClose }: { findingId: strin
   const draftQuery = useEvalCaseDraft(findingId);
   const draft = draftQuery.data;
   const titleId = React.useId();
-  const root = useFromFindingA11y(titleId, onClose);
+  const root = React.useRef<HTMLDivElement>(null);
+  useDialogA11y(root, titleId, onClose, "button");
   const form = useFromFindingForm(draft);
   const state = draftState({
     isLoading: draftQuery.isLoading,
