@@ -8,7 +8,7 @@ import { caseFingerprint } from './domain/compare.js';
 import { lastResultOf } from './domain/last-result.js';
 import { diffFromPatches } from './domain/prompt.js';
 import { validateCaseContent } from './domain/validate.js';
-import type { EvalDeps, FindingForDraft, Log } from './ports.js';
+import type { CaseContentPatch, EvalDeps, FindingForDraft, Log } from './ports.js';
 
 export interface CaseInput {
   name: string;
@@ -127,14 +127,18 @@ export class EvalCasesService {
     }
 
     const created = await this.repo
-      .createCase({
-        workspaceId,
-        owner,
-        name: input.name,
-        inputDiff: input.inputDiff,
-        prMeta: input.prMeta,
-        expectations,
-        source,
+      .transaction(async (repo) => {
+        const row = await repo.createCase({
+          workspaceId,
+          owner,
+          name: input.name,
+          inputDiff: input.inputDiff,
+          prMeta: input.prMeta,
+          expectations,
+          source,
+        });
+        await repo.bumpDatasetVersion(owner);
+        return row;
       })
       .catch(mapNameTaken);
     this.log.info({ caseId: created.id, ownerKind: owner.kind, ownerId: owner.id }, 'eval: case created');
@@ -154,14 +158,12 @@ export class EvalCasesService {
         caseFingerprint({ input_diff: input.inputDiff, pr_meta: input.prMeta, expectations });
     if (same) return this.viewOf(current);
 
-    const updated = await this.repo
-      .updateCase(workspaceId, id, {
-        name: input.name,
-        inputDiff: input.inputDiff,
-        prMeta: input.prMeta,
-        expectations,
-      })
-      .catch(mapNameTaken);
+    const updated = await this.writeContent(workspaceId, id, {
+      name: input.name,
+      inputDiff: input.inputDiff,
+      prMeta: input.prMeta,
+      expectations,
+    });
     if (!updated) throw new NotFoundError('Case not found');
     this.log.info({ caseId: id, revision: updated.revision }, 'eval: case updated');
     return this.viewOf(updated);
@@ -179,20 +181,34 @@ export class EvalCasesService {
     }
     const expectations = [...current.expectations, ...withIds([input])];
     this.validate(current.inputDiff, expectations);
-    const updated = await this.repo
-      .updateCase(workspaceId, id, {
-        name: current.name,
-        inputDiff: current.inputDiff,
-        prMeta: current.prMeta,
-        expectations,
-      })
-      .catch(mapNameTaken);
+    const updated = await this.writeContent(workspaceId, id, {
+      name: current.name,
+      inputDiff: current.inputDiff,
+      prMeta: current.prMeta,
+      expectations,
+    });
     if (!updated) throw new NotFoundError('Case not found');
     return this.viewOf(updated);
   }
 
+  /** Write the new content of a case and bump its owner's dataset version, atomically; no bump when the case is gone. */
+  private writeContent(workspaceId: string, id: string, patch: CaseContentPatch): Promise<CaseRecord | undefined> {
+    return this.repo
+      .transaction(async (repo) => {
+        const row = await repo.updateCase(workspaceId, id, patch);
+        if (row) await repo.bumpDatasetVersion(row.owner);
+        return row;
+      })
+      .catch(mapNameTaken);
+  }
+
   async remove(workspaceId: string, id: string): Promise<void> {
-    if (!(await this.repo.deleteCase(workspaceId, id))) throw new NotFoundError('Case not found');
+    const removed = await this.repo.transaction(async (repo) => {
+      const row = await repo.deleteCase(workspaceId, id);
+      if (row) await repo.bumpDatasetVersion(row.owner);
+      return row;
+    });
+    if (!removed) throw new NotFoundError('Case not found');
     this.log.info({ caseId: id }, 'eval: case deleted');
   }
 

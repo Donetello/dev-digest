@@ -79,7 +79,6 @@ export class MemoryEvalRepo implements EvalRepo {
       updatedAt: now,
     };
     this.cases.set(c.id, c);
-    this.bump(c.owner);
     return c;
   }
   async updateCase(workspaceId: string, id: string, patch: CaseContentPatch) {
@@ -89,16 +88,22 @@ export class MemoryEvalRepo implements EvalRepo {
     if (this.nameTaken(c.owner, patch.name, id)) throw new NameTakenError();
     const next: CaseRecord = { ...c, ...patch, revision: c.revision + 1, updatedAt: new Date() };
     this.cases.set(id, next);
-    this.bump(c.owner);
     return next;
   }
   async deleteCase(workspaceId: string, id: string) {
     this.writes.push('deleteCase');
     const c = await this.getCase(workspaceId, id);
-    if (!c) return false;
+    if (!c) return undefined;
     this.cases.delete(id);
-    this.bump(c.owner);
-    return true;
+    return c;
+  }
+  /** No rollback: tests that need atomicity use the real Postgres (`*.it.test.ts`). */
+  async transaction<T>(fn: (repo: EvalRepo) => Promise<T>): Promise<T> {
+    return fn(this);
+  }
+  async bumpDatasetVersion(owner: Owner) {
+    this.writes.push('bumpDatasetVersion');
+    this.bump(owner);
   }
   async lastResults(caseIds: string[]) {
     const out = new Map<string, TrialResultRecord[]>();

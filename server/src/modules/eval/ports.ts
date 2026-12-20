@@ -131,12 +131,19 @@ export interface EvalRepo {
   getCase(workspaceId: string, id: string): Promise<CaseRecord | undefined>;
   /** Current dataset version of the owner (0 when it has none). */
   datasetVersion(owner: Owner): Promise<number>;
-  /** Insert the case and bump the dataset version in one transaction. Throws `NameTakenError` (domain/errors) on a name clash. */
+  /**
+   * Run `fn` with a repository bound to ONE transaction: every write made through it commits together,
+   * or - if `fn` throws - not at all. The service uses it to pair a case write with `bumpDatasetVersion`.
+   */
+  transaction<T>(fn: (repo: EvalRepo) => Promise<T>): Promise<T>;
+  /** Upsert the dataset row of the owner and add one to its version. The caller decides when (see `transaction`). */
+  bumpDatasetVersion(owner: Owner): Promise<void>;
+  /** Insert the case. Throws `NameTakenError` (domain/errors) on a name clash. Does not touch the dataset version. */
   createCase(input: NewCase): Promise<CaseRecord>;
-  /** Write new content, `revision + 1` and bump the dataset version in one transaction. Throws `NameTakenError`. */
+  /** Write new content and `revision + 1`; undefined when the case does not exist. Throws `NameTakenError`. Does not touch the dataset version. */
   updateCase(workspaceId: string, id: string, patch: CaseContentPatch): Promise<CaseRecord | undefined>;
-  /** Delete the case and bump the dataset version in one transaction. */
-  deleteCase(workspaceId: string, id: string): Promise<boolean>;
+  /** Delete the case and return it (its owner is needed for the version bump); undefined when it does not exist. */
+  deleteCase(workspaceId: string, id: string): Promise<CaseRecord | undefined>;
   /** Per case: the trials of the newest finished run that holds a result of it, in trial order. */
   lastResults(caseIds: string[]): Promise<Map<string, TrialResultRecord[]>>;
 

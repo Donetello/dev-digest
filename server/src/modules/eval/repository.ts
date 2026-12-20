@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
-import type { Db, DbOrTx } from '../../db/client.js';
+import type { DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { NameTakenError } from './domain/errors.js';
 import type { CaseRecord, Owner, RunRecord, TrialResultRecord } from './domain/types.js';
@@ -122,7 +122,12 @@ function isUniqueViolation(err: unknown): boolean {
  * it needs, so the module imports no sibling module. Implements `EvalRepo`.
  */
 export class EvalRepository implements EvalRepo {
-  constructor(private db: Db) {}
+  constructor(private db: DbOrTx) {}
+
+  /** Run `fn` with a repository bound to ONE transaction: its writes commit together or not at all. */
+  transaction<T>(fn: (repo: EvalRepo) => Promise<T>): Promise<T> {
+    return this.db.transaction((tx) => fn(new EvalRepository(tx)));
+  }
 
   // ------------------------------------------------------------ cases and dataset
 
@@ -168,9 +173,9 @@ export class EvalRepository implements EvalRepo {
   }
 
   /** Upsert the dataset row of an owner and add one to its version. */
-  private async bumpDataset(tx: DbOrTx, owner: Owner): Promise<void> {
+  async bumpDatasetVersion(owner: Owner): Promise<void> {
     if (owner.kind === 'agent') {
-      await tx
+      await this.db
         .insert(t.evalDatasets)
         .values({ agentId: owner.id, version: 1 })
         .onConflictDoUpdate({
@@ -178,7 +183,7 @@ export class EvalRepository implements EvalRepo {
           set: { version: sql`${t.evalDatasets.version} + 1` },
         });
     } else {
-      await tx
+      await this.db
         .insert(t.evalDatasets)
         .values({ skillId: owner.id, version: 1 })
         .onConflictDoUpdate({
@@ -190,26 +195,23 @@ export class EvalRepository implements EvalRepo {
 
   async createCase(input: NewCase): Promise<CaseRecord> {
     try {
-      return await this.db.transaction(async (tx) => {
-        const [row] = await tx
-          .insert(t.evalCases)
-          .values({
-            workspaceId: input.workspaceId,
-            agentId: input.owner.kind === 'agent' ? input.owner.id : null,
-            skillId: input.owner.kind === 'skill' ? input.owner.id : null,
-            name: input.name,
-            inputDiff: input.inputDiff,
-            prMeta: input.prMeta,
-            expectations: input.expectations,
-            sourceKind: input.source.kind,
-            sourceFindingId: input.source.findingId,
-            sourceRepo: input.source.repo,
-            sourcePrNumber: input.source.prNumber,
-          })
-          .returning();
-        await this.bumpDataset(tx, input.owner);
-        return toCase(row!);
-      });
+      const [row] = await this.db
+        .insert(t.evalCases)
+        .values({
+          workspaceId: input.workspaceId,
+          agentId: input.owner.kind === 'agent' ? input.owner.id : null,
+          skillId: input.owner.kind === 'skill' ? input.owner.id : null,
+          name: input.name,
+          inputDiff: input.inputDiff,
+          prMeta: input.prMeta,
+          expectations: input.expectations,
+          sourceKind: input.source.kind,
+          sourceFindingId: input.source.findingId,
+          sourceRepo: input.source.repo,
+          sourcePrNumber: input.source.prNumber,
+        })
+        .returning();
+      return toCase(row!);
     } catch (err) {
       if (isUniqueViolation(err)) throw new NameTakenError();
       throw err;
@@ -218,39 +220,31 @@ export class EvalRepository implements EvalRepo {
 
   async updateCase(workspaceId: string, id: string, patch: CaseContentPatch): Promise<CaseRecord | undefined> {
     try {
-      return await this.db.transaction(async (tx) => {
-        const [row] = await tx
-          .update(t.evalCases)
-          .set({
-            name: patch.name,
-            inputDiff: patch.inputDiff,
-            prMeta: patch.prMeta,
-            expectations: patch.expectations,
-            revision: sql`${t.evalCases.revision} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)))
-          .returning();
-        if (!row) return undefined;
-        await this.bumpDataset(tx, ownerOf(row));
-        return toCase(row);
-      });
+      const [row] = await this.db
+        .update(t.evalCases)
+        .set({
+          name: patch.name,
+          inputDiff: patch.inputDiff,
+          prMeta: patch.prMeta,
+          expectations: patch.expectations,
+          revision: sql`${t.evalCases.revision} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)))
+        .returning();
+      return row ? toCase(row) : undefined;
     } catch (err) {
       if (isUniqueViolation(err)) throw new NameTakenError();
       throw err;
     }
   }
 
-  async deleteCase(workspaceId: string, id: string): Promise<boolean> {
-    return this.db.transaction(async (tx) => {
-      const [row] = await tx
-        .delete(t.evalCases)
-        .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)))
-        .returning();
-      if (!row) return false;
-      await this.bumpDataset(tx, ownerOf(row));
-      return true;
-    });
+  async deleteCase(workspaceId: string, id: string): Promise<CaseRecord | undefined> {
+    const [row] = await this.db
+      .delete(t.evalCases)
+      .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)))
+      .returning();
+    return row ? toCase(row) : undefined;
   }
 
   async lastResults(caseIds: string[]): Promise<Map<string, TrialResultRecord[]>> {

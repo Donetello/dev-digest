@@ -227,6 +227,51 @@ describe('EvalCasesService', () => {
       expect((await service.list(WS, owner)).datasetVersion).toBe(3);
     });
 
+    it('the service pairs every case write with one dataset-version bump of the owner', async () => {
+      const created = await service.create(WS, owner, body('paired'));
+      expect(repo.writes).toEqual(['createCase', 'bumpDatasetVersion']);
+      repo.writes.length = 0;
+      await service.update(WS, created.case.id, { ...body('paired 2'), expectations: created.case.expectations });
+      expect(repo.writes).toEqual(['updateCase', 'bumpDatasetVersion']);
+      repo.writes.length = 0;
+      await service.appendExpectation(WS, created.case.id, mustFind(12, 12));
+      expect(repo.writes).toEqual(['updateCase', 'bumpDatasetVersion']);
+      repo.writes.length = 0;
+      await service.remove(WS, created.case.id);
+      expect(repo.writes).toEqual(['deleteCase', 'bumpDatasetVersion']);
+      expect(await repo.datasetVersion(owner)).toBe(4);
+    });
+
+    it('no bump when the case is missing (delete) or vanished before the write (update)', async () => {
+      expect((await code(service.remove(WS, FINDING))).status).toBe(404);
+      const created = await service.create(WS, owner, body('vanishing'));
+      repo.writes.length = 0;
+      const realUpdate = repo.updateCase.bind(repo);
+      repo.updateCase = async (ws, id, patch) => {
+        repo.cases.delete(id);
+        return realUpdate(ws, id, patch);
+      };
+      expect(
+        (await code(service.update(WS, created.case.id, { ...body('vanishing 2'), expectations: created.case.expectations }))).status,
+      ).toBe(404);
+      expect(repo.writes).toEqual(['updateCase']);
+      expect(await repo.datasetVersion(owner)).toBe(1);
+    });
+
+    it('a name clash on write bumps nothing', async () => {
+      await service.create(WS, owner, body('first'));
+      const second = await service.create(WS, owner, body('second'));
+      repo.writes.length = 0;
+      // Slip past the service's own pre-check so the repository raises NameTakenError.
+      const realList = repo.listCases.bind(repo);
+      repo.listCases = async () => [];
+      const r = await code(service.update(WS, second.case.id, { ...body('FIRST'), expectations: second.case.expectations }));
+      repo.listCases = realList;
+      expect(r).toMatchObject({ code: 'name_taken', status: 409 });
+      expect(repo.writes).toEqual(['updateCase']);
+      expect(await repo.datasetVersion(owner)).toBe(2);
+    });
+
     it('AC-12: append keeps the diff, validates against it, refuses a repeated finding', async () => {
       const created = await service.create(WS, owner, body('base'));
       const withExp = await service.appendExpectation(WS, created.case.id, {
