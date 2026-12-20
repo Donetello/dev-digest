@@ -236,14 +236,18 @@ d('eval read routes', () => {
   it('compare: two done runs of one agent; a failed run -> 422; unknown -> 404', async () => {
     const c = await mkCase(agentId2, 'cmp-case');
     const snap = [{ id: c.id, revision: 1, name: c.name, input_diff: DIFF, pr_meta: c.prMeta, expectations: [EXP] }];
-    const a = await mkRun(agentId2, {}, snap);
-    const b = await mkRun(agentId2, {}, snap);
+    const a = await mkRun(agentId2, { systemPrompt: 'old prompt' }, snap);
+    const b = await mkRun(agentId2, { systemPrompt: 'new prompt' }, snap);
     await mkResult(a.id, c.id);
     await mkResult(b.id, c.id, { status: 'failed', foundExpectationIds: [], mustFindFound: 0, tp: 0 });
     const ok = await get(`/eval-runs/compare?a=${b.id}&b=${a.id}`);
     expect(ok.statusCode).toBe(200);
     const body = ok.json();
     expect(body.older.id).toBe(a.id);
+    // The Compare modal diffs these two prompts; without them it always says "unchanged".
+    expect(body.older.system_prompt).toBe('old prompt');
+    expect(body.newer.system_prompt).toBe('new prompt');
+    expect(body.older).not.toHaveProperty('results');
     expect(body.shared.cases).toBe(1);
     expect(body.changed_cases).toEqual([{ case_id: c.id, name: c.name, older: 'passed', newer: 'failed' }]);
 

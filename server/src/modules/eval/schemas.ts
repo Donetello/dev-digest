@@ -108,7 +108,7 @@ export function toRunAllDto(r: RunAllResult): z.infer<typeof EvalRunAllResult> {
   };
 }
 
-/** A run without `system_prompt` and `results` (list, compare, dashboard). */
+/** A run without `system_prompt` and `results` (list, dashboard). */
 export function toRunSummaryDto(r: RunRecord): EvalRunDto {
   const { system_prompt: _prompt, ...rest } = toRunDto(r);
   return rest;
@@ -139,10 +139,11 @@ export function toRunDetailDto(d: RunDetail): EvalRunDto {
   return { ...toRunDto(d.run), results };
 }
 
+/** Both runs keep `system_prompt` (the Compare modal diffs them), never `results`. */
 export function toComparisonDto(c: RunComparison): z.infer<typeof EvalRunComparison> {
   return {
-    older: toRunSummaryDto(c.older),
-    newer: toRunSummaryDto(c.newer),
+    older: toRunDto(c.older),
+    newer: toRunDto(c.newer),
     dataset_differs: c.dataset_differs,
     shared: c.shared,
     changed_cases: c.changed_cases,
