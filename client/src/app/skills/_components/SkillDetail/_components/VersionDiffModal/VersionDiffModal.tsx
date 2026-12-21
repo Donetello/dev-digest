@@ -7,7 +7,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { ErrorState, Modal, Skeleton } from "@devdigest/ui";
 import { useSkillVersion } from "@/lib/hooks/skills";
-import { lineDiff, type DiffLine } from "./line-diff";
+import { lineDiff, type DiffLine } from "@/lib/line-diff";
 
 const pre: React.CSSProperties = { margin: 0, fontSize: 12.5, lineHeight: "20px", maxHeight: "60vh", overflow: "auto" };
 const LINE: Record<DiffLine["kind"], { tag: "span" | "ins" | "del"; prefix: string; style: React.CSSProperties }> = {

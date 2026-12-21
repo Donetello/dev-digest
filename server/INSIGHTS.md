@@ -145,6 +145,18 @@ _Конвенції й архітектурні рішення, яких нем�
   (`expected null to match object`). Локально не ловиться повторами: потрібен тест із підміною `read`. Тести — `brief-service.test.ts`,
   `onboarding-tour-service.test.ts` («a generation that ends while the state is read»).
 
+- **`agents.version` не змінюється від зміни скілів агента** · 2026-12-19 · confirmed (читанням коду)
+  Версія зростає лише від зміни полів конфігу (prompt, model, strategy…). `setSkills` (`modules/agents/service.ts`,
+  `repository.ts` → `setSkills`) лише перезаписує `agent_skills` без bump, а редагування тексту скіла збільшує тільки
+  `skills.version`. Знімок в `agent_versions` зберігає id скілів без їхніх версій. Наслідок: «v7» не ідентифікує
+  конфігурацію, якщо змінювали скіли. Для Eval Pipeline (SPEC-04) власник свідомо обрав лише `agent.version` — це
+  записано обмеженням у спеці, тож дві конфігурації, що різняться лише скілами, виглядають як одна версія.
+
+- **Знахідки, відкинуті grounding gate, ніде не зберігаються** · 2026-12-19 · confirmed (читанням коду)
+  `reviewer-core/src/grounding.ts` (`groundFindings`) викидає знахідки поза файлами/hunk'ами diff, а `run-executor.ts`
+  пише в `agent_runs.grounding` лише рядок `"N/M passed"`. Порахувати чи показати невалідні citations з бази неможливо:
+  фіча, якій вони потрібні (eval «invalid citations»), мусить брати їх з результату `reviewPullRequest` у момент прогону.
+
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
   `test/indexer-pipeline.test.ts` (6) і `test/git-adapter-safety.test.ts` (2): очікують `/tmp/…` і `\n`, а отримують `D:\tmp\…` і `\r\n`
@@ -183,6 +195,11 @@ _Конвенції й архітектурні рішення, яких нем�
   включно з неідемпотентними POST. Адаптери створюють клієнти з вимкненими повторами (`retry: { enabled: false }`,
   `maxRetries: 0`); записи в GitHub надсилаються рівно раз. Octokit віддає обрив з'єднання як статус 500, тож «повтор на 5xx»
   охоплює й обриви. Доказ: `test/external-calls.test.ts` (справжні SDK проти підставного `fetch` через опцію конструктора).
+
+- **Ліміт запитів на маршруті не діє в тестах: плагін rate limit не реєструється при `NODE_ENV=test`** · 2026-12-19 · confirmed
+  Тож `config: { rateLimit }` на маршруті тести не бачать, і перевірка «перебір дає 429» без зусиль не впаде. Щоб перевірити ліміт,
+  збирати застосунок із `NODE_ENV=development` (як `test/brief-routes.test.ts`). Тіло, що не проходить валідацію, дає 422 вже після
+  хука ліміту й до обробника, тож база не потрібна. Доказ: `app.ts:149`, `test/eval-runs-rate-limit.test.ts`.
 
 - **`fastify-type-provider-zod`: POST без тіла не проходить `schema.default({})`** · 2026-12-07 · confirmed
   Працює `z.preprocess(b => b ?? {}, Schema)` (`modules/reviews/schemas.ts`). Доказ: `test/boundary-validation.it.test.ts`.

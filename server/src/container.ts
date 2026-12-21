@@ -53,6 +53,8 @@ import { OnboardingTourRepository } from './modules/onboarding-tour/repository.j
 import type { OnboardingTourRepo } from './modules/onboarding-tour/ports.js';
 import { ProjectContextRepository } from './modules/project-context/repository.js';
 import type { ProjectContextRepo, RunDocumentResolver } from './modules/project-context/ports.js';
+import { EvalRepository } from './modules/eval/repository.js';
+import type { EvalRepo } from './modules/eval/ports.js';
 import { ProjectContextService } from './modules/project-context/service.js';
 import { PullsRepository } from './modules/pulls/repository.js';
 import type { PullLookupRepo, PullRefreshRepo } from './modules/pulls/ports.js';
@@ -154,6 +156,8 @@ export interface ContainerOverrides {
   onboardingTours?: OnboardingTourRepo;
   /** Project-context persistence (attached sets) — tests inject an in-memory port. */
   projectContextRepo?: ProjectContextRepo;
+  /** Eval pipeline persistence (cases, runs, results) — tests inject an in-memory port. */
+  evalRepo?: EvalRepo;
   /** Documents of a review run - tests inject a fixed answer. */
   projectContext?: RunDocumentResolver;
 }
@@ -181,6 +185,7 @@ export class Container {
   private _blastView?: BriefDeps['blastView'];
   private _onboardingTours?: OnboardingTourRepo;
   private _projectContextRepo?: ProjectContextRepo;
+  private _evalRepo?: EvalRepo;
   private _projectContext?: ProjectContextService;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
@@ -306,6 +311,12 @@ export class Container {
   get projectContextRepo(): ProjectContextRepo {
     if (this.overrides.projectContextRepo) return this.overrides.projectContextRepo;
     return (this._projectContextRepo ??= new ProjectContextRepository(this.db));
+  }
+
+  /** Cases, runs and results of the eval pipeline. */
+  get evalRepo(): EvalRepo {
+    if (this.overrides.evalRepo) return this.overrides.evalRepo;
+    return (this._evalRepo ??= new EvalRepository(this.db));
   }
 
   /** The documents of a review run (project context). One service serves the routes and the runs. */

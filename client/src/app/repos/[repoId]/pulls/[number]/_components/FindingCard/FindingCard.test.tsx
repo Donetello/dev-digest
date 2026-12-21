@@ -1,11 +1,35 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { NextIntlClientProvider } from "next-intl";
-import type { FindingRecord } from "@devdigest/shared";
-import messages from "../../../../../../../../messages/en/prReview.json";
+import { screen, fireEvent, cleanup } from "@testing-library/react";
+import type { EvalCaseDraft, FindingRecord } from "@devdigest/shared";
+import { ToastProvider } from "@/lib/toast";
+import { DIFF, renderEval, stubFetch } from "@/test/eval-fixtures";
 import { FindingCard } from "./FindingCard";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const DRAFT: EvalCaseDraft = {
+  finding_id: "f1",
+  agent: { id: "a1", name: "Security Reviewer" },
+  repo: "acme/web",
+  pr_number: 12,
+  pr_title: "Add Stripe",
+  pr_description: "Wire up payments.",
+  input_diff: DIFF,
+  expectation: {
+    kind: "must_find",
+    file: "src/config.ts",
+    start_line: 11,
+    end_line: 11,
+    severity: "CRITICAL",
+    category: "security",
+    title: "Hardcoded Stripe secret key",
+    source_finding_id: "f1",
+  },
+  existing_cases: [],
+};
 
 const FINDING: FindingRecord = {
   id: "f1",
@@ -26,12 +50,10 @@ const FINDING: FindingRecord = {
   dismissed_at: null,
 };
 
+// Only the network is stubbed: the real CaseFromFindingDialog loads its draft from this route.
 function renderWithIntl(ui: React.ReactElement) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      {ui}
-    </NextIntlClientProvider>,
-  );
+  stubFetch({ "GET /findings/f1/eval-case-draft": () => DRAFT });
+  return renderEval(<ToastProvider>{ui}</ToastProvider>);
 }
 
 describe("FindingCard (smoke, both themes)", () => {
@@ -70,5 +92,51 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("accept");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+});
+
+describe("FindingCard - Turn into eval case", () => {
+  const turnInto = () => screen.getByRole("button", { name: "Turn into eval case" });
+
+  it("AC-2: a pending finding is blocked, with the hint tied by aria-describedby and shown on focus and hover", () => {
+    renderWithIntl(<FindingCard f={FINDING} defaultExpanded />);
+    const button = turnInto();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toBeDisabled(); // keeps keyboard focus, so the hint can be read
+    const hint = document.getElementById(button.getAttribute("aria-describedby")!)!;
+    expect(hint).toHaveTextContent("Accept or dismiss the finding first");
+    expect(hint).not.toBeVisible();
+    fireEvent.focus(button);
+    expect(hint).toBeVisible();
+    fireEvent.blur(button);
+    expect(hint).not.toBeVisible();
+    fireEvent.mouseEnter(button);
+    expect(hint).toBeVisible();
+
+    fireEvent.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("an accepted and a dismissed finding enable it, and a click opens the dialog for that finding", async () => {
+    for (const decided of [{ accepted_at: "2026-06-13T20:00:00Z" }, { dismissed_at: "2026-06-13T20:00:00Z" }]) {
+      renderWithIntl(<FindingCard f={{ ...FINDING, ...decided }} defaultExpanded />);
+      expect(turnInto()).toHaveAttribute("aria-disabled", "false");
+      expect(turnInto()).not.toHaveAttribute("aria-describedby");
+      fireEvent.click(turnInto());
+      expect(
+        await screen.findByRole("dialog", { name: "Turn finding into eval case · Security Reviewer" }),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("renders the dialog outside the card, so a dimmed (decided) card does not dim it", async () => {
+    const { container } = renderWithIntl(
+      <FindingCard f={{ ...FINDING, accepted_at: "2026-06-13T20:00:00Z" }} defaultExpanded />,
+    );
+    fireEvent.click(turnInto());
+    expect(container.contains(await screen.findByRole("dialog"))).toBe(false);
   });
 });

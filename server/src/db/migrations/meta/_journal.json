@@ -134,6 +134,20 @@
       "when": 1797208077649,
       "tag": "0018_demonic_vengeance",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797701670774,
+      "tag": "0019_orange_kronos",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797701706510,
+      "tag": "0020_jittery_amazoness",
+      "breakpoints": true
     }
   ]
 }

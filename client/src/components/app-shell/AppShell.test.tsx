@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+  default: ({ children, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...rest}>{children}</a>,
 }));
 vi.mock("@/lib/repo-context", () => ({
   useActiveRepo: () => ({ repoId: "r1", repos: [], activeRepo: null, setRepoId: vi.fn(), reposLoaded: true }),
@@ -66,7 +66,7 @@ describe("AppShell sidebar", () => {
     const view = renderShell();
     const marked = (label: string) => {
       const link = within(view.container).getByRole("link", { name: new RegExp(label) });
-      return link.firstElementChild?.getAttribute("style")?.includes("var(--bg-hover)") ?? false;
+      return link.getAttribute("aria-current") === "page";
     };
     expect(marked("Project Context")).toBe(true);
     expect(marked("Pull Requests")).toBe(false);
@@ -77,7 +77,7 @@ describe("AppShell sidebar", () => {
     const view = renderShell();
     const marked = (label: string) => {
       const link = within(view.container).getByRole("link", { name: new RegExp(label) });
-      return link.firstElementChild?.getAttribute("style")?.includes("var(--bg-hover)") ?? false;
+      return link.getAttribute("aria-current") === "page";
     };
     expect(marked("Onboarding Tour")).toBe(true);
     expect(marked("Pull Requests")).toBe(false);
@@ -89,7 +89,7 @@ describe("AppShell sidebar", () => {
     const view = renderShell();
     const marked = (label: string) => {
       const link = within(view.container).getByRole("link", { name: new RegExp(label) });
-      return link.firstElementChild?.getAttribute("style")?.includes("var(--bg-hover)") ?? false;
+      return link.getAttribute("aria-current") === "page";
     };
     expect(marked("Onboarding Tour")).toBe(false);
     expect(marked("Pull Requests")).toBe(false);

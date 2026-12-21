@@ -1,11 +1,15 @@
-/* EvalsTab — placeholder until skill evals arrive (a later lab). */
+/* EvalsTab — the skill's eval cases and metrics (the shared Evals panel, owned by the skill). */
 "use client";
 
 import React from "react";
-import { useTranslations } from "next-intl";
-import { EmptyState } from "@devdigest/ui";
+import type { SkillDetail } from "@devdigest/shared";
+import { EvalsPanel } from "@/components/eval/EvalsPanel/EvalsPanel";
 
-export function EvalsTab() {
-  const t = useTranslations("skills");
-  return <EmptyState icon="FlaskConical" title={t("evals.title")} body={t("evals.body")} />;
+export function EvalsTab({ skill }: { skill: SkillDetail }) {
+  return (
+    <EvalsPanel
+      key={skill.id}
+      owner={{ kind: "skill", id: skill.id, name: skill.name, version: skill.version }}
+    />
+  );
 }

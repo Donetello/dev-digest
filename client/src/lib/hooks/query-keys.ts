@@ -66,4 +66,17 @@ export const queryKeys = {
 
   // ---- repo-intel ----
   repoIntelState: (repoId: Id) => ["repo-intel-state", repoId] as const,
+
+  // ---- eval pipeline ----
+  evalCases: (kind: Id, id: Id) => ["eval-cases", kind, id] as const,
+  /** Prefix of every owner's case list. */
+  evalCasesAll: () => ["eval-cases"] as const,
+  evalCase: (id: Id) => ["eval-case", id] as const,
+  evalCaseDraft: (findingId: Id) => ["eval-case-draft", findingId] as const,
+  evalRuns: (kind: Id, id: Id, since: Id) => ["eval-runs", kind, id, since ?? null] as const,
+  /** Prefix of every owner's run list. */
+  evalRunsAll: () => ["eval-runs"] as const,
+  evalRun: (id: Id) => ["eval-run", id] as const,
+  evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
+  evalDashboard: () => ["eval-dashboard"] as const,
 };

@@ -1,4 +1,6 @@
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
+import { AgentVersionConfig } from '@devdigest/shared';
+import type { PromoteResult } from './ports.js';
 import type { Db, DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { DEFAULT_AGENT_DESCRIPTION, INITIAL_AGENT_VERSION } from './constants.js';
@@ -141,6 +143,52 @@ export class AgentsRepository {
 
     if (configChanged && row) await this.snapshotVersion(tx, row, nextVersion);
     return row;
+    });
+  }
+
+  /**
+   * Copy the config of `version` into the agent as version `current + 1` (also recorded in
+   * agent_versions). The row is locked like in `update`; skill links are not touched.
+   */
+  async promoteVersion(
+    workspaceId: string,
+    agentId: string,
+    version: number,
+  ): Promise<PromoteResult> {
+    return this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(t.agents)
+        .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, agentId)))
+        .for('update');
+      if (!existing) return 'agent_missing';
+      const [snap] = await tx
+        .select()
+        .from(t.agentVersions)
+        .where(and(eq(t.agentVersions.agentId, agentId), eq(t.agentVersions.version, version)));
+      if (!snap) return 'version_missing';
+
+      // The snapshot is untyped jsonb: validate it before it is written into `agents`.
+      const parsed = AgentVersionConfig.safeParse(snap.configJson);
+      if (!parsed.success) return 'version_invalid';
+      const cfg = parsed.data;
+      const next = existing.version + 1;
+      const [row] = await tx
+        .update(t.agents)
+        .set({
+          provider: cfg.provider,
+          model: cfg.model,
+          systemPrompt: cfg.system_prompt,
+          outputSchema: (cfg.output_schema ?? null) as AgentRow['outputSchema'],
+          strategy: cfg.strategy,
+          ciFailOn: cfg.ci_fail_on,
+          repoIntel: cfg.repo_intel,
+          version: next,
+        })
+        .where(eq(t.agents.id, agentId))
+        .returning();
+      await this.snapshotVersion(tx, row!, next);
+      return 'promoted';
     });
   }
 

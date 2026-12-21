@@ -79,6 +79,12 @@ _Конвенції й архітектурні рішення, яких нем�
   Update 2026-12-08: підтверджено на `/skills` — вкладки скіла (`SKILL_TABS`) переїхали з `SkillDetail/constants.ts` у
   `app/skills/constants.ts`, бо їх читають і сайдбар, і сторінка; лінтер такого імпорту всередині маршруту не ловить.
 
+- **Новий верхній маршрут сам обгортає себе в `AppShell`, інакше сторінка без сайдбару й шапки** · 2026-12-19 · confirmed
+  Shell не дає кореневий layout: кожен маршрут робить це сам (`agents/layout.tsx` → `AgentsLayout`, `skills` →
+  `SkillsLabLayout`, view `settings`/`repos/**`). `/eval` з SPEC-04 спершу рендерився на порожньому тлі, а тести view були
+  зелені. Новий маршрут: `layout.tsx` → клієнтський `<Route>Layout` з `<AppShell crumb={…}>` і тест, що пункт nav активний.
+  Доказ: `client/src/app/eval/_components/EvalLayout/` (SPEC-04, 2026-12-19).
+
 - **Компонент із `useTranslations` ламає тести без `NextIntlClientProvider`** · 2026-12-07 · confirmed
   Після перенесення рядків у `messages/en/*.json` тест мусить рендерити з провайдером (приклад: `ReviewRunAccordion.test.tsx`).
   Новий файл простору назв реєструвати не треба: `src/i18n/request.ts` читає всі `messages/en/*.json`. JSON там у LF — не
@@ -120,6 +126,14 @@ _Конвенції й архітектурні рішення, яких нем�
   показує помилку на місці, ставить `meta: { ...INLINE_ERROR_META }` (`lib/mutation-errors.ts`), і `providers.tsx` тоді
   тост не показує. Імпорт файлом досі дає два тости (свій із причиною + глобальний «Import failed»): кандидат на той самий
   прапорець. Доказ: `usePreviewSkillUrlImport` у `lib/hooks/skills.ts`, тест у `lib/hooks/skills.test.tsx`, живий запуск.
+  Update 2026-12-19: тест «тосту немає» має рендерити зі справжнім `MutationCache`, що показує тости (`Providers`, або
+  `toastsMutationError` + `ToastProvider`); у `renderEval` такого кешу немає, тож відсутність тосту там нічого не доводить.
+  Асерт на сам `meta` мутації рев'ю вважає тестом реалізації. Доказ: `RunEvalDialog.test.tsx`, `CaseEditor.test.tsx`.
+
+- **Активний пункт сайдбару позначає `aria-current` наш `ShellLink`, а не вендорений `NavItem`** · 2026-12-19 · confirmed
+  `vendor/ui/shell/NavItem.tsx` підсвічує активний пункт лише inline-стилем `var(--bg-hover)`. `aria-current="page"` ставить
+  `components/app-shell/ShellLink.tsx` (через `isActiveNavHref`, те саме правило `activeKeyFor`), який `useShellContext`
+  передає в shell як `Link`. Тести перевіряють `aria-current`; мок `next/link` має прокидати всі пропси.
 
 ## Tool & Library Notes
 _Квірки залежностей, інструментів, версій, ОС._
@@ -157,6 +171,17 @@ _Квірки залежностей, інструментів, версій, О
   Тест вибору файла (`fireEvent.change` з `new File(...)`) отримує `file.arrayBuffer is not a function`; у браузері метод є.
   У тест-файлі додати поліфіл `File.prototype.arrayBuffer` (через `Response`/`FileReader`) або перевести `lib/file-to-base64.ts`
   на `FileReader`. Доказ: `AddSkillButton.test.tsx` (M3).
+
+- **Перший value-імпорт з `@devdigest/shared` кладе `next dev`: «Can't resolve './contracts/findings.js'»** · 2026-12-19 · confirmed
+  До SPEC-04 клієнт брав з `@devdigest/shared` лише `import type` (стирається), тож barrel `vendor/shared/index.ts` із
+  NodeNext-специфікаторами `./x.js` ніколи не бандлився. `EVAL_LIMITS` і Zod-схема `EvalExpectationInput` у рантаймі дали 500
+  на `/eval` (і на всіх сторінках, що тягнуть ці модулі), а typecheck, lint і vitest були зелені. Фікс:
+  `webpack.resolve.extensionAlias = { '.js': ['.ts', '.tsx', '.js'] }` у `client/next.config.mjs`. Після будь-якого нового
+  value-імпорту з shared відкривати сторінку в `next dev`. Доказ: прогін SPEC-04, 2026-12-19.
+
+- **`Button` з `@devdigest/ui` губить `onMouseEnter`/`onMouseLeave`, передані ззовні** · 2026-12-19 · confirmed
+  Кіт ставить власні hover-обробники після `{...rest}`, тож свої перезаписуються; `onFocus`/`onBlur` працюють. Hover-логіку
+  (підказка до `aria-disabled` кнопки) вішати на обгортку `span`. Доказ: `FindingCard.test.tsx` (SPEC-04, Task 14).
 
 ## Recurring Errors & Fixes
 _Повторювані помилки + фікс._

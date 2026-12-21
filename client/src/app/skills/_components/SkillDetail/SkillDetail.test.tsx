@@ -17,6 +17,20 @@ vi.mock("@/lib/hooks/skills", () => ({
   useRestoreSkillVersion: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+vi.mock("@/lib/hooks/agents", () => ({
+  useAgents: () => ({ data: [], isLoading: false }),
+}));
+vi.mock("@/lib/hooks/eval", () => ({
+  useEvalCases: () => ({ data: { cases: [], dataset_version: 1 }, isLoading: false, isError: false, refetch: vi.fn() }),
+  useEvalRuns: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useEvalRun: () => ({ data: undefined, isError: false }),
+  useStartEvalRun: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCancelEvalRun: () => ({ mutate: vi.fn() }),
+  useDeleteEvalCase: () => ({ mutate: vi.fn() }),
+  useCreateEvalCase: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateEvalCase: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/lib/hooks/project-context", () => ({
   useContextDocuments: () => ({
     data: { status: "ready", commit: "abc", tokens_total: 0, documents: [] },
@@ -37,6 +51,7 @@ vi.mock("@/lib/repo-context", () => ({
 }));
 
 import contextMessages from "../../../../../messages/en/context.json";
+import evalMessages from "../../../../../messages/en/eval.json";
 import { SkillsLabProvider } from "../SkillsLabContext";
 import { SkillDetail } from "./SkillDetail";
 
@@ -46,7 +61,7 @@ const SKILL = detailOf(SKILLS[0]!);
 
 function ui(tab: SkillTab, onTabChange: (tab: SkillTab) => void = () => {}) {
   return (
-    <NextIntlClientProvider locale="en" messages={{ skills: messages, context: contextMessages }}>
+    <NextIntlClientProvider locale="en" messages={{ skills: messages, context: contextMessages, eval: evalMessages }}>
       <ToastProvider>
         <SkillsLabProvider>
           <SkillDetail skill={SKILL} tab={tab} onTabChange={onTabChange} enabled onToggleEnabled={() => {}} />
@@ -64,6 +79,14 @@ describe("SkillDetail", () => {
     expect(run).toBeEnabled();
     fireEvent.click(run);
     expect(onTabChange).toHaveBeenCalledWith("evals");
+  });
+
+  it("the Evals tab shows the skill's eval panel (empty state, no dashboard link)", () => {
+    render(ui("evals"));
+    expect(screen.getByRole("heading", { name: "Eval metrics" })).toBeInTheDocument();
+    expect(screen.getByText("No eval cases yet")).toBeInTheDocument();
+    expect(screen.getByText("Create one to assert this skill's expected findings on a sample diff.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /dashboard/ })).toBeNull();
   });
 
   it("has a Context tab after Config with its own title, badge and no strategy hint or From skills", () => {

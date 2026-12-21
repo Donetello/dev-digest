@@ -41,7 +41,7 @@ export function SkillDetail({
         </h2>
         <SkillTypeBadge type={skill.type} />
         <Badge mono icon="GitCommit">{`v${skill.version}`}</Badge>
-        {/* Evals for skills arrive in a later lab: for now the button opens the Evals tab (spec FR-8). */}
+        {/* The button opens the Evals tab (spec FR-8). */}
         <div style={s.runOnEvals}>
           <Button kind="secondary" size="sm" icon="Play" onClick={() => onTabChange("evals")}>
             {t("detail.runOnEvals")}
@@ -67,7 +67,7 @@ export function SkillDetail({
           />
         )}
         {tab === "preview" && <PreviewTab body={skill.body} />}
-        {tab === "evals" && <EvalsTab />}
+        {tab === "evals" && <EvalsTab skill={skill} />}
         {tab === "stats" && <StatsTab skill={skill} />}
         {tab === "versions" && <VersionsTab skill={skill} />}
       </div>

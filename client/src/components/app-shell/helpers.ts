@@ -1,6 +1,6 @@
 /** Pure helpers for AppShell. */
 
-import type { RepoSummary } from "@devdigest/ui";
+import { NAV, SETTINGS_ITEM, resolveHref, type RepoSummary } from "@devdigest/ui";
 import { compactAge } from "../../lib/format-date";
 import type { Repo } from "../../lib/types";
 
@@ -29,6 +29,18 @@ export function activeKeyFor(pathname: string): string {
   if (pathname.startsWith("/agent-performance")) return "agent-performance";
   if (pathname.startsWith("/ci-runs")) return "ci-runs";
   return "";
+}
+
+/**
+ * True when `href` is the sidebar item the shell highlights for `pathname`: the item whose resolved
+ * href equals `href` is the one `activeKeyFor(pathname)` selects (same rule as the shell's highlight).
+ */
+export function isActiveNavHref(href: string, pathname: string, repoId: string | null | undefined): boolean {
+  const key = activeKeyFor(pathname);
+  if (!key) return false;
+  return [...NAV.flatMap((g) => g.items), SETTINGS_ITEM].some(
+    (it) => it.key === key && resolveHref(it.href, repoId) === href,
+  );
 }
 
 /** "synced 2m ago" / "not synced" label for the repo switcher, from `last_polled_at`. */

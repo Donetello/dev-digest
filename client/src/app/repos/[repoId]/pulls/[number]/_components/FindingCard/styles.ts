@@ -77,7 +77,9 @@ export const s = {
     gap: 8,
     marginTop: 14,
     flexWrap: "wrap",
+    alignItems: "center",
   } satisfies CSSProperties,
+  hint: { fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
   composer: {
     marginTop: 12,
     display: "flex",
