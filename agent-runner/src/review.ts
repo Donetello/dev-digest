@@ -104,7 +104,7 @@ export async function reviewAgent(
         systemPrompt: manifest.system_prompt,
         model: manifest.model,
         diff,
-        llm: new OpenRouterProvider(key, { deadlineMs: DEADLINE_MS }),
+        llm: new OpenRouterProvider(key, { deadlineMs: DEADLINE_MS, disableReasoning: true }),
         strategy: manifest.strategy,
         skills: agent.skillTexts,
         prDescription: event.body ?? undefined,

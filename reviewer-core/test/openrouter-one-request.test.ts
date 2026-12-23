@@ -34,20 +34,26 @@ interface Seen {
   url: string;
   headers: Headers;
   signal: AbortSignal | undefined;
+  body: Record<string, unknown>;
 }
 
 function fake(handler: (seen: Seen) => Response | Promise<Response>) {
   const seen: Seen[] = [];
   const fn = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const s: Seen = { url, headers: new Headers(init?.headers), signal: init?.signal ?? undefined };
+    const s: Seen = {
+      url,
+      headers: new Headers(init?.headers),
+      signal: init?.signal ?? undefined,
+      body: typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {},
+    };
     seen.push(s);
     return handler(s);
   }) as typeof fetch;
   return { fn, seen };
 }
 
-function make(f: typeof fetch, extra: { deadlineMs?: number } = {}) {
+function make(f: typeof fetch, extra: { deadlineMs?: number; disableReasoning?: boolean } = {}) {
   return new OpenRouterProvider('not-a-real-key', {
     fetch: f,
     maxRetries: 0,
@@ -150,5 +156,46 @@ describe('OpenRouterProvider with an injected fetch', () => {
       .catch((e: unknown) => e);
     expect((err as Error).name).not.toBe('TimeoutError');
     expect(unusableAnswerUsage(err)).toBeNull();
+  });
+});
+
+describe('OpenRouterProvider with disableReasoning', () => {
+  const refusal = (message: string) =>
+    new Response(JSON.stringify({ error: { message, code: 400 } }), {
+      status: 400,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  it('leaves reasoning to the model by default', async () => {
+    const f = fake(() => completion('{"ok":true}'));
+    await make(f.fn).completeStructured(req);
+    expect(f.seen[0]!.body).not.toHaveProperty('reasoning');
+  });
+
+  it('turns reasoning off', async () => {
+    const f = fake(() => completion('{"ok":true}'));
+    await make(f.fn, { disableReasoning: true }).completeStructured(req);
+    expect(f.seen).toHaveLength(1);
+    expect(f.seen[0]!.body.reasoning).toEqual({ enabled: false });
+  });
+
+  it('asks again without the field when the model cannot work without reasoning', async () => {
+    const f = fake((s) =>
+      'reasoning' in s.body
+        ? refusal('Reasoning is mandatory for this endpoint and cannot be disabled.')
+        : completion('{"ok":true}'),
+    );
+    const res = await make(f.fn, { disableReasoning: true }).completeStructured(req);
+    expect(res.data).toEqual({ ok: true });
+    expect(f.seen).toHaveLength(2);
+    expect(f.seen[1]!.body).not.toHaveProperty('reasoning');
+  });
+
+  it('does not repeat a request refused for another reason', async () => {
+    const f = fake(() => refusal('Unknown model'));
+    await expect(
+      make(f.fn, { disableReasoning: true }).completeStructured(req),
+    ).rejects.toThrow('Unknown model');
+    expect(f.seen).toHaveLength(1);
   });
 });
