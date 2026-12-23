@@ -1,0 +1,42 @@
+# devdigest-workflow: v1
+name: DevDigest Review
+on:
+  pull_request:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  devdigest-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Runner, agents and skills come from the base branch; the pull request is data only.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          sparse-checkout: .devdigest
+          persist-credentials: false
+      - name: Review
+        run: |
+          if [ ! -f .devdigest/runner/index.cjs ]; then
+            if [ "$BASE_REF" = "$DEFAULT_BRANCH" ]; then
+              echo "::notice::DevDigest is not installed in the base branch yet"
+              exit 0
+            fi
+            echo "::error::DevDigest is not installed in the base branch of this pull request"
+            exit 1
+          fi
+          node .devdigest/runner/index.cjs
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DEVDIGEST_POST_AS: github_review
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: devdigest-result
+          path: devdigest-result.json
+          if-no-files-found: ignore

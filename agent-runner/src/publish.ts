@@ -43,8 +43,8 @@ function neutralise(markdown: string): string {
     .join('\n');
 }
 
-/** One publication per run: the gate summary, then a section per agent. */
-export function compose(outcomes: AgentOutcome[], diff: UnifiedDiff | null): Publication {
+/** One publication per run: the gate summary, a notice if there is one, then a section per agent. */
+export function compose(outcomes: AgentOutcome[], diff: UnifiedDiff | null, notice: string | null): Publication {
   const comments: ReviewComment[] = [];
   const sections = outcomes.map(({ review, result, failOn }) => {
     if (!review) return `## ${result.name}\n\n**Review failed:** ${result.error}`;
@@ -63,7 +63,7 @@ export function compose(outcomes: AgentOutcome[], diff: UnifiedDiff | null): Pub
       : '**Gate: passed**';
 
   // The whole body at once: a fence left open in one section runs into the next. The marker stays as is.
-  const full = `${MARKER}\n\n${neutralise([gate, ...sections].join('\n\n'))}`;
+  const full = `${MARKER}\n\n${neutralise([gate, ...(notice ? [`**Warning:** ${notice}`] : []), ...sections].join('\n\n'))}`;
   const note = '\n\n_Truncated._';
   const body = full.length > MAX_BODY_CHARS ? full.slice(0, MAX_BODY_CHARS - note.length) + note : full;
   return { body, comments: comments.map((c) => ({ ...c, body: neutralise(c.body) })) };

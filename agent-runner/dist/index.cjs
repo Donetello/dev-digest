@@ -28752,7 +28752,7 @@ function neutralise(markdown) {
     return defuse(line);
   }).join("\n");
 }
-function compose(outcomes, diff) {
+function compose(outcomes, diff, notice) {
   const comments = [];
   const sections = outcomes.map(({ review, result, failOn }) => {
     if (!review) return `## ${result.name}
@@ -28770,7 +28770,7 @@ _No findings._`;
   const gate = blocked || failed ? `**Gate: failed** (agents with blocking findings: ${blocked}; agents that did not finish: ${failed})` : "**Gate: passed**";
   const full = `${MARKER}
 
-${neutralise([gate, ...sections].join("\n\n"))}`;
+${neutralise([gate, ...notice ? [`**Warning:** ${notice}`] : [], ...sections].join("\n\n"))}`;
   const note = "\n\n_Truncated._";
   const body = full.length > MAX_BODY_CHARS ? full.slice(0, MAX_BODY_CHARS - note.length) + note : full;
   return { body, comments: comments.map((c2) => ({ ...c2, body: neutralise(c2.body) })) };
@@ -28939,10 +28939,13 @@ async function reviewAgent(agent, diff, event, deadline) {
 }
 
 // src/index.ts
+var RUNNER_NOTICE = `This pull request changes \`${CI_RUNNER_PATH}\`, which DevDigest does not review. Check where the new file comes from.`;
 function withoutRunner(diff) {
-  const dir = CI_RUNNER_PATH.slice(0, CI_RUNNER_PATH.lastIndexOf("/") + 1).replace(/\./g, "\\.");
-  const ownFile = new RegExp(`^diff --git a/(${dir}\\S+) b/\\1\\n`);
-  return diff.split(/(?<=\n)(?=diff --git )/).filter((section) => !ownFile.test(section)).join("");
+  const header = `diff --git a/${CI_RUNNER_PATH} b/${CI_RUNNER_PATH}
+`;
+  const sections = diff.split(/(?<=\n)(?=diff --git )/);
+  const kept = sections.filter((section) => !section.startsWith(header));
+  return { diff: kept.join(""), runnerChanged: kept.length < sections.length };
 }
 var RUN_LIMIT_MS = 12 * 6e4;
 async function reviewAll(agents, diff, event, deadline) {
@@ -28968,8 +28971,14 @@ async function main() {
   });
   let outcomes;
   let diff = null;
+  let notice = null;
   try {
-    diff = parseUnifiedDiff(withoutRunner(await github.getDiff(event.baseSha, event.headSha)));
+    const reviewed = withoutRunner(await github.getDiff(event.baseSha, event.headSha));
+    if (reviewed.runnerChanged) {
+      notice = RUNNER_NOTICE;
+      console.log(`::warning::${notice}`);
+    }
+    diff = parseUnifiedDiff(reviewed.diff);
     outcomes = await reviewAll(agents, diff, event, deadline);
   } catch (err) {
     const reason = `could not get the diff: ${cleanError(err)}`;
@@ -28984,7 +28993,7 @@ async function main() {
       `agent ${result.slug}: ${result.status}, critical=${result.critical} warning=${result.warning} suggestion=${result.suggestion}${result.error ? ` error: ${result.error}` : ""}`
     );
   }
-  const publication = compose(outcomes, diff);
+  const publication = compose(outcomes, diff, notice);
   writeSummary(publication.body);
   let published = true;
   try {

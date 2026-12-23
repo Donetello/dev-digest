@@ -7,16 +7,16 @@ import { compose, publish, writeSummary } from './publish.js';
 import { cleanError, writeResult } from './result.js';
 import { failedOutcome, reviewAgent, type AgentOutcome } from './review.js';
 
-/** Drop the bundled runner from the diff: it is ours, generated and far too large to review. */
-function withoutRunner(diff: string): string {
-  const dir = CI_RUNNER_PATH.slice(0, CI_RUNNER_PATH.lastIndexOf('/') + 1).replace(/\./g, '\\.');
-  // The same path on both sides: a rename into or out of the folder stays in the review.
-  const ownFile = new RegExp(`^diff --git a/(${dir}\\S+) b/\\1\\n`);
+const RUNNER_NOTICE = `This pull request changes \`${CI_RUNNER_PATH}\`, which DevDigest does not review. Check where the new file comes from.`;
+
+/** Drop the bundled runner from the diff: it is generated and far too large to review. Only that one file. */
+function withoutRunner(diff: string): { diff: string; runnerChanged: boolean } {
+  // The same path on both sides: a rename into or out of it stays in the review.
+  const header = `diff --git a/${CI_RUNNER_PATH} b/${CI_RUNNER_PATH}\n`;
   // Only a real `\n` starts a line: the `m` flag would also split at `\r` or U+2028 inside an added line.
-  return diff
-    .split(/(?<=\n)(?=diff --git )/)
-    .filter((section) => !ownFile.test(section))
-    .join('');
+  const sections = diff.split(/(?<=\n)(?=diff --git )/);
+  const kept = sections.filter((section) => !section.startsWith(header));
+  return { diff: kept.join(''), runnerChanged: kept.length < sections.length };
 }
 
 /** For the whole run; the workflow kills the job after 15 minutes, with nothing written. */
@@ -53,8 +53,14 @@ async function main(): Promise<number> {
 
   let outcomes: AgentOutcome[];
   let diff: UnifiedDiff | null = null;
+  let notice: string | null = null;
   try {
-    diff = parseUnifiedDiff(withoutRunner(await github.getDiff(event.baseSha, event.headSha)));
+    const reviewed = withoutRunner(await github.getDiff(event.baseSha, event.headSha));
+    if (reviewed.runnerChanged) {
+      notice = RUNNER_NOTICE;
+      console.log(`::warning::${notice}`);
+    }
+    diff = parseUnifiedDiff(reviewed.diff);
     outcomes = await reviewAll(agents, diff, event, deadline);
   } catch (err) {
     const reason = `could not get the diff: ${cleanError(err)}`;
@@ -73,7 +79,7 @@ async function main(): Promise<number> {
   }
 
   // Order: artifact (above), then publication, then the exit code.
-  const publication = compose(outcomes, diff);
+  const publication = compose(outcomes, diff, notice);
   writeSummary(publication.body);
   let published = true;
   try {
