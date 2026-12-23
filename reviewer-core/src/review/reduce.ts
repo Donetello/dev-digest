@@ -1,4 +1,5 @@
 import type { Finding, Review, UnifiedDiff } from '@devdigest/shared';
+import { unquoteGitPaths } from '../diff.js';
 
 /**
  * Reduce + slice helpers for map-reduce reviews. Pure (no DB / `this`), so they
@@ -75,8 +76,10 @@ export function sliceDiff(diff: UnifiedDiff, path: string): string {
   const out: string[] = [];
   let capture = false;
   for (const line of lines) {
-    if (line.startsWith('diff --git'))
-      capture = line.includes(`b/${path}`) || line.includes(` ${path}`);
+    if (line.startsWith('diff --git')) {
+      const header = unquoteGitPaths(line);
+      capture = header.includes(`b/${path}`) || header.includes(` ${path}`);
+    }
     if (capture) out.push(line);
   }
   if (out.length > 0) return out.join('\n');

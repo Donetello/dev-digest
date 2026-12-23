@@ -7,7 +7,7 @@
 Node ≥ 22 · pnpm ≥ 10 (**не 12** — `dev.sh` падає на ignored build scripts) · Next.js 15 / React 19 ·
 Fastify 5 + Drizzle + Postgres 16 (pgvector, у Docker) · Zod · vitest.
 
-## Карта (5 незалежних пакетів, воркспейсу немає, у кожного свій lockfile)
+## Карта (6 незалежних пакетів, воркспейсу немає, у кожного свій lockfile)
 | Папка | Що це | Порт | Менеджер |
 |---|---|---|---|
 | `server/` | Fastify API (`@devdigest/api`) | 3001 | pnpm |
@@ -15,6 +15,7 @@ Fastify 5 + Drizzle + Postgres 16 (pgvector, у Docker) · Zod · vitest.
 | `reviewer-core/` | чисте ядро рев'ю: diff → prompt → LLM → findings | — | npm |
 | `e2e/` | браузерні тести (agent-browser, без LLM) | — | npm |
 | `mcp/` | MCP-сервер (stdio) для coding-агентів | — | npm |
+| `agent-runner/` | рев'ю в GitHub Actions; бандл `dist/index.cjs` у git | — | npm |
 
 Зв'язок: `client` →(REST + SSE)→ `server` → `reviewer-core` (через tsconfig alias, як вихідники) → LLM.
 MCP-клієнт →(stdio)→ `mcp` →(REST)→ `server` (`mcp` не імпортує інші пакети).
@@ -42,7 +43,7 @@ MCP-клієнт →(stdio)→ `mcp` →(REST)→ `server` (`mcp` не імпо�
 - **Перед роботою** (одразу після запиту користувача) прочитай `INSIGHTS.md` модуля, якого стосується завдання (наскрізне — ще й кореневий). **Наприкінці** запиши лише суттєве й нове і прокоментуй (`Update YYYY-MM-DD:`) записи, на які спирався, — через skill `engineering-insights` (спершу перечитай файл: дубль не пиши; нема суттєвого — нічого не пиши). Це підтримують hooks у `.claude/hooks/` (підставляють назви записів INSIGHTS.md у контекст і один раз за сесію нагадують про підсумок).
 - [README.md](README.md) — архітектура, quick start, roadmap · [TESTING.md](TESTING.md) — стратегія тестів
 - [docs/](docs/README.md) · [specs/](specs/README.md) · [INSIGHTS.md](INSIGHTS.md)
-- Пакети: [server](server/CLAUDE.md) · [client](client/CLAUDE.md) · [reviewer-core](reviewer-core/CLAUDE.md) · [e2e](e2e/CLAUDE.md) · [mcp](mcp/CLAUDE.md)
+- Пакети: [server](server/CLAUDE.md) · [client](client/CLAUDE.md) · [reviewer-core](reviewer-core/CLAUDE.md) · [e2e](e2e/CLAUDE.md) · [mcp](mcp/CLAUDE.md) · [agent-runner](agent-runner/CLAUDE.md)
 - **Нова фіча:** агенти `spec-creator`, потім `implementation-planner` — кожного власник запускає окремо (їхні питання ставити
   йому), далі в новому чаті `/implement <plan.md>`. Карта агентів: [.claude/agents/README.md](.claude/agents/README.md) (великий; для роботи за планом не потрібен).
 - Skills для AI: `.claude/skills/` (каталог у `.claude/skills/README.md`)

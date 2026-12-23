@@ -13,7 +13,8 @@ Fastify 5 (helmet, cors, rate-limit, `fastify-sse-v2`) · Drizzle ORM · `postgr
 
 ## Карта (`src/`)
 - `modules/<name>/` — фіча = Fastify-плагін (`routes.ts`, `service.ts`, `repository.ts`); реєструється статично в `modules/index.ts`.
-  Є: `repos` `pulls` (разом із ручним `POST /repos/:id/poll`) `reviews` `agents` `settings` `workspace` `repo-intel`.
+  Є: `repos` `pulls` (разом із ручним `POST /repos/:id/poll`) `reviews` `agents` `settings` `workspace` `repo-intel`
+  `ci` (експорт агента в GitHub Actions і забирання артефактів запусків; бандл runner'а — з `agent-runner/dist`).
   Запити Drizzle — лише в `repository.ts`; хендлер маршруту бере контекст і викликає сервіс або репозиторій.
 - `container.ts` — DI-контейнер (корінь композиції, поруч з `app.ts`).
 - `platform/` — config, errors, SSE, jobs, run-logger, model-router; порти (`ports.ts`) і чисті функції без I/O (`diff-parser.ts`, `code-extract.ts`, `source-scope.ts`). Модулів не імпортує.

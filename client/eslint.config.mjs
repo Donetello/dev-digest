@@ -17,7 +17,7 @@ import globals from 'globals';
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 /** Top-level route folders under src/app. Add a new one here when you add a route. */
-const ROUTES = ['agents', 'eval', 'onboarding', 'repos', 'settings', 'skills'];
+const ROUTES = ['agents', 'ci-runs', 'eval','onboarding', 'repos', 'settings', 'skills'];
 
 const boundaryZones = [
   // Shared code (lib, components, i18n) must not depend on routes.

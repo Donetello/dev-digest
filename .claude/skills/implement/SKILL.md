@@ -16,11 +16,13 @@ change *what* is built belong in the spec and the plan: stop and say so.
 
 ## 1. Start
 
-1. Of the plan read the header, **Execution**, **Verification** and **Open questions** (`grep -nE '^#{2,3} ' <plan>` gives
+1. The plan was written in this chat: before anything else tell the owner in one sentence that a new chat is cheaper, because
+   every step here reads this chat again, and give the ready command `/implement <path>`. Go on here only if they say so.
+2. Of the plan read the header, **Execution**, **Verification** and **Open questions** (`grep -nE '^#{2,3} ' <plan>` gives
    the lines), not the tasks. An open question that blocks a task, or a `spec.md` next to it with `Status: draft`: stop, ask.
-2. `git status --short` and `git rev-parse --short HEAD`. Files already changed are not part of this work: name them to every
+3. `git status --short` and `git rev-parse --short HEAD`. Files already changed are not part of this work: name them to every
    agent. If the plan mentions one of them (`grep`), ask the owner first.
-3. Steps already ticked: go on from the first unticked task. If that work is committed, use the commit before it as
+4. Steps already ticked: go on from the first unticked task. If that work is committed, use the commit before it as
    `--base <ref>` for the script and as the base for the reviewers.
 
 ## 2. Implement
@@ -49,7 +51,8 @@ On one code state: start both agents in one message, then the skill.
 
 - `plan-verifier`: plan path, spec path, files that are not part of this change.
 - `architecture-reviewer`: the list of changed files without the owner's own ones, plan path.
-- `/code-review low` with the changed paths: the only one of the three that looks for bugs.
+- `/code-review low <path> <path> ...` with the changed paths: the only one of the three that looks for bugs. Without paths it
+  also reads the branch's earlier commits.
 
 Then look in the browser yourself at the criteria with `Verify: demonstration`, and only at those; start the app with
 `./scripts/dev.sh` if it is not running. Note what you did and saw: it stands in for the verifier's `Not verifiable`. What does
@@ -71,9 +74,11 @@ While something must be fixed, one round is:
 1. A fresh `implementer`: plan path, "Fix mode", the findings, the files that are not part of this change. Two in
    parallel only when they fall into two packages. Never fix in this session: its context is the most expensive one.
 2. `node scripts/run-checks.mjs`.
-3. A re-review, only by the reviewers that had a finding in this round: continue the same agent with `SendMessage` ("Re-check
-   after fixes" and the fix report). If it cannot be continued, start a fresh one with that, its open findings word for word and
-   the fix report. A bug from the code review needs no re-review when the fix report names a test that failed before and passes.
+3. A re-review, only by the reviewers that had a finding in this round: a fresh agent of the same type (for the code
+   review `general-purpose`, read-only) with "Re-check after fixes", its open findings word for word, the fix report and
+   the files the fix changed. Continue the old agent with `SendMessage` only if it answered less than five minutes ago:
+   after that its cache is gone, and the first step pays for its whole context again. A bug from the code review needs no
+   re-review when the fix report names a test that failed before and passes.
 4. Update the list: closed, still open, new. The implementer answered "does not hold": when the reviewer agrees, closed; when
    not, it is **disputed** - off the list, to the owner with both arguments, not sent to an implementer again.
 

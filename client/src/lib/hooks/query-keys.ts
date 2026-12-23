@@ -89,4 +89,12 @@ export const queryKeys = {
   evalRun: (id: Id) => ["eval-run", id] as const,
   evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
   evalDashboard: () => ["eval-dashboard"] as const,
+
+  // ---- export to CI ----
+  ciPreview: (agentId: Id, repoId: Id, settings: unknown) => ["ci-preview", agentId, repoId, settings] as const,
+  agentCi: (agentId: Id) => ["agent-ci", agentId] as const,
+  /** Prefix of every agent's installations and CI history. */
+  agentCiAll: () => ["agent-ci"] as const,
+  ciRuns: () => ["ci-runs"] as const,
+  ciRefresh: () => ["ci-refresh"] as const,
 };
