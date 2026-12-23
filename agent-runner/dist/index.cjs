@@ -28408,6 +28408,9 @@ var openai_default = OpenAI;
 
 // ../reviewer-core/src/llm/openrouter.ts
 var NOT_SUPPORTED = "OpenRouterProvider only implements completeStructured";
+function isReasoningRefusal(err) {
+  return err instanceof openai_default.APIError && err.status === 400 && /reasoning/i.test(err.message);
+}
 function timeoutError(ms) {
   const err = new Error(`Operation timed out after ${ms}ms`);
   err.name = "TimeoutError";
@@ -28421,6 +28424,7 @@ var OpenRouterProvider = class {
   estimateCost;
   fetchImpl;
   deadlineMs;
+  disableReasoning;
   constructor(apiKey, opts = {}) {
     this.id = opts.id ?? "openrouter";
     this.apiKey = apiKey;
@@ -28428,6 +28432,7 @@ var OpenRouterProvider = class {
     this.estimateCost = opts.estimateCost;
     this.fetchImpl = opts.fetch;
     this.deadlineMs = opts.deadlineMs;
+    this.disableReasoning = opts.disableReasoning ?? false;
     this.client = new openai_default({
       apiKey,
       baseURL: this.baseURL,
@@ -28469,8 +28474,9 @@ var OpenRouterProvider = class {
     let tokensOut = 0;
     let costFromApi = null;
     let lastRaw = "";
+    let reasoningOff = this.id === "openrouter" && this.disableReasoning;
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await this.withDeadline(
+      const send = () => this.withDeadline(
         (signal) => this.client.chat.completions.create(
           {
             model: req.model,
@@ -28486,11 +28492,17 @@ var OpenRouterProvider = class {
             ...this.id === "openrouter" && req.sessionId ? { session_id: req.sessionId } : {},
             // OpenRouter usage accounting — ask it to return the REAL generation
             // cost (USD) in `usage.cost`, instead of estimating from a price book.
-            ...this.id === "openrouter" ? { usage: { include: true } } : {}
+            ...this.id === "openrouter" ? { usage: { include: true } } : {},
+            ...reasoningOff ? { reasoning: { enabled: false } } : {}
           },
           signal ? { signal } : void 0
         )
       );
+      const res = await send().catch((err) => {
+        if (!reasoningOff || !isReasoningRefusal(err)) throw err;
+        reasoningOff = false;
+        return send();
+      });
       const choice = res.choices?.[0];
       if (!choice) {
         const errMsg = res.error?.message;
@@ -28901,7 +28913,7 @@ async function reviewAgent(agent, diff, event, deadline) {
         systemPrompt: manifest.system_prompt,
         model: manifest.model,
         diff,
-        llm: new OpenRouterProvider(key, { deadlineMs: DEADLINE_MS }),
+        llm: new OpenRouterProvider(key, { deadlineMs: DEADLINE_MS, disableReasoning: true }),
         strategy: manifest.strategy,
         skills: agent.skillTexts,
         prDescription: event.body ?? void 0,
