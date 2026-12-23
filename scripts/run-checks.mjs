@@ -12,6 +12,8 @@
 // changes + untracked files, without specs and INSIGHTS.md: ticking a plan does not invalidate a pass.
 // Known failures come from known-test-failures.json; every other failing test fails the run.
 // Last line and exit code: RESULT: PASS (0) | FAIL (1) | INCOMPLETE (2 - something could not run or the tree changed).
+// One run at a time in a working tree: a second one stops at once with INCOMPLETE. Several full test sets side by side used
+// up the memory of the machine; for the same reason Vitest gets 3 workers unless VITEST_MAX_FORKS or VITEST_MAX_THREADS is set.
 // Writes only under <git-dir>/run-checks/. Tests: node --test scripts/run-checks.test.mjs
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -20,7 +22,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const PACKAGES = ['server', 'client', 'reviewer-core', 'mcp', 'e2e'];
+export const PACKAGES = ['server', 'client', 'reviewer-core', 'mcp', 'e2e', 'agent-runner'];
+const NO_TESTS = ['e2e', 'agent-runner']; // typecheck only: e2e `npm test` drives a browser, agent-runner has none
 const USAGE = 'usage: node scripts/run-checks.mjs [--base <ref>] [--pkg a,b] [--it] [--fresh]';
 
 // ---------- pure parts ----------
@@ -49,7 +52,8 @@ export function packagesFor(files) {
     if (isDoc(f)) continue;
     const top = f.split('/')[0];
     if (PACKAGES.includes(top)) hit.add(top);
-    if (top === 'reviewer-core') hit.add('server'); // server compiles its sources
+    // server and agent-runner compile its sources
+    if (top === 'reviewer-core') hit.add('server').add('agent-runner');
   }
   return PACKAGES.filter((p) => hit.has(p));
 }
@@ -80,6 +84,36 @@ export function knownFor(data, pkg, platform) {
 export function conclude(results) {
   if (results.some((r) => r.status === 'FAIL')) return 'FAIL';
   return results.some((r) => r.status === 'NOT RUN') ? 'INCOMPLETE' : 'PASS';
+}
+
+// Worker limits for Vitest. The minimum goes with the maximum: its default is the CPU count, and min > max is an error.
+export function vitestLimits(env) {
+  if (env.VITEST_MAX_FORKS || env.VITEST_MAX_THREADS) return {};
+  return { VITEST_MIN_FORKS: '1', VITEST_MAX_FORKS: '3', VITEST_MIN_THREADS: '1', VITEST_MAX_THREADS: '3' };
+}
+
+// ---------- one run at a time ----------
+const LOCK_MAX_AGE = 2 * 60 * 60_000; // older than any real run: the pid of a killed run may belong to another program by now
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+// Takes the lock file and returns null, or returns the run that holds it. The lock of a dead run is taken over.
+export function takeLock(file, now = Date.now()) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      writeFileSync(file, JSON.stringify({ pid: process.pid, at: now }), { flag: 'wx' });
+      return null;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+    let held = null;
+    try { held = JSON.parse(readFileSync(file, 'utf8')); } catch { /* unreadable or gone meanwhile */ }
+    if (held && now - held.at < LOCK_MAX_AGE && alive(held.pid)) return held;
+    rmSync(file, { force: true });
+  }
+  return { pid: 'unknown', at: now }; // another run took it between the two attempts
 }
 
 // ---------- the working tree ----------
@@ -132,7 +166,7 @@ function plan(packages, files, opts) {
     if (pnpm) add(`${p}: lint`, p, shell('pnpm lint'));
     if (p === 'server') add('server: tests', p, shell('pnpm exec vitest run --exclude "**/*.it.test.ts"'), 'vitest');
     else if (p === 'client') add('client: tests', p, shell('pnpm exec vitest run'), 'vitest');
-    else if (p !== 'e2e') add(`${p}: tests`, p, shell('npm test --'), 'vitest'); // e2e `npm test` drives a browser
+    else if (!NO_TESTS.includes(p)) add(`${p}: tests`, p, shell('npm test --'), 'vitest');
   }
   if (opts.it) add('server: integration tests', 'server', shell('pnpm exec vitest run .it.test --no-file-parallelism'), 'docker');
   return list;
@@ -151,7 +185,7 @@ function runCheck(check, stateDir, known) {
   const vitest = check.kind !== 'exit';
   const options = {
     cwd, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, timeout: 20 * 60_000,
-    env: { ...process.env, NO_COLOR: '1', ...(check.kind === 'docker' ? { REQUIRE_DOCKER: '1' } : {}) },
+    env: { ...process.env, ...vitestLimits(process.env), NO_COLOR: '1', ...(check.kind === 'docker' ? { REQUIRE_DOCKER: '1' } : {}) },
   };
   const r = check.run.command
     ? spawnSync(vitest ? `${check.run.command} --reporter=json --outputFile="${report}"` : check.run.command, { ...options, shell: true })
@@ -171,11 +205,21 @@ function runCheck(check, stateDir, known) {
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  const stateDir = path.join(git(['rev-parse', '--absolute-git-dir']).trim(), 'run-checks');
+  mkdirSync(stateDir, { recursive: true });
+  const lock = path.join(stateDir, 'lock');
+  const held = takeLock(lock);
+  if (held) {
+    console.log(`RESULT: INCOMPLETE - another run is going on (pid ${held.pid}, since ${new Date(held.at).toISOString()}); wait for it, nothing was checked`);
+    return 2;
+  }
+  try { return runAll(opts, stateDir); } finally { rmSync(lock, { force: true }); }
+}
+
+function runAll(opts, stateDir) {
   const files = changedFiles(opts.base);
   const packages = opts.pkg ?? packagesFor(files);
   const checks = plan(packages, files, opts);
-  const stateDir = path.join(git(['rev-parse', '--absolute-git-dir']).trim(), 'run-checks');
-  mkdirSync(stateDir, { recursive: true });
   const cacheFile = path.join(stateDir, 'passed.json');
   const tree = treeHash();
   let cache = {};

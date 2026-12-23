@@ -1,8 +1,11 @@
 // Tests for the pure parts of run-checks.mjs. Run from the repository root: node --test scripts/run-checks.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { conclude, knownFor, packagesFor, parseArgs, readVitest } from './run-checks.mjs';
+import { conclude, knownFor, packagesFor, parseArgs, readVitest, takeLock, vitestLimits } from './run-checks.mjs';
 
 const DIR = path.resolve('server');
 const suite = (file, status, assertionResults, message = '') => ({ name: path.join(DIR, file), status, message, assertionResults });
@@ -21,7 +24,7 @@ test('arguments: defaults, all flags, and what is refused', () => {
 });
 
 test('packages: a reviewer-core change also selects server; documents select nothing', () => {
-  assert.deepEqual(packagesFor(['reviewer-core/src/prompt.ts']), ['server', 'reviewer-core']);
+  assert.deepEqual(packagesFor(['reviewer-core/src/prompt.ts']), ['server', 'reviewer-core', 'agent-runner']);
   assert.deepEqual(packagesFor(['client/src/a.tsx', 'server/src/b.ts', 'client/messages/en/x.json']), ['server', 'client']);
   assert.deepEqual(packagesFor(['specs/x/plan.md', 'server/INSIGHTS.md', 'mcp/specs/x/spec.md', 'README.md', '.claude/agents/a.md']), []);
   assert.deepEqual(packagesFor(['e2e/specs/01-app-boot.flow.json']), ['e2e']);
@@ -53,6 +56,34 @@ test('known failures belong to one package and one platform', () => {
   assert.deepEqual(knownFor(data, 'server', 'win32'), KNOWN);
   assert.deepEqual(knownFor(data, 'server', 'linux'), []);
   assert.deepEqual(knownFor(data, 'client', 'win32'), []);
+});
+
+test('vitest workers: limited by default, left alone when the caller sets a maximum', () => {
+  assert.deepEqual(vitestLimits({}), { VITEST_MIN_FORKS: '1', VITEST_MAX_FORKS: '3', VITEST_MIN_THREADS: '1', VITEST_MAX_THREADS: '3' });
+  assert.deepEqual(vitestLimits({ VITEST_MAX_FORKS: '6' }), {});
+  assert.deepEqual(vitestLimits({ VITEST_MAX_THREADS: '6' }), {});
+});
+
+test('lock: a live run is reported; a dead, too old or unreadable one is taken over', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'run-checks-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'lock');
+  const now = 1_800_000_000_000;
+  const owner = () => JSON.parse(readFileSync(file, 'utf8'));
+
+  assert.equal(takeLock(file, now), null);
+  assert.deepEqual(owner(), { pid: process.pid, at: now });
+  assert.deepEqual(takeLock(file, now + 60_000), { pid: process.pid, at: now });
+  assert.equal(takeLock(file, now + 3 * 60 * 60_000), null);
+
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  writeFileSync(file, JSON.stringify({ pid: dead, at: now }));
+  assert.equal(takeLock(file, now), null);
+  assert.equal(owner().pid, process.pid);
+
+  writeFileSync(file, '{');
+  assert.equal(takeLock(file, now), null);
+  assert.ok(existsSync(file));
 });
 
 test('conclusion: a failure outranks a check that did not run; that outranks a pass', () => {
