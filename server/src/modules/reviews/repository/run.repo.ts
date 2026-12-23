@@ -51,7 +51,8 @@ export async function listRunsForPull(
   return rows.map(({ run, agentName }) => ({
     run_id: run.id,
     agent_id: run.agentId,
-    agent_name: agentName ?? null,
+    // The name at the start; runs that predate it show the agent's current one.
+    agent_name: run.agentName ?? agentName ?? null,
     provider: run.provider,
     model: run.model,
     status: run.status,
@@ -65,6 +66,7 @@ export async function listRunsForPull(
     ran_at: run.ranAt ? run.ranAt.toISOString() : null,
     score: run.score,
     blockers: run.blockers,
+    multi_agent_run_id: run.multiAgentRunId,
   }));
 }
 
@@ -133,6 +135,7 @@ export async function createAgentRun(
   values: {
     workspaceId: string;
     agentId: string | null;
+    agentName?: string;
     prId: string;
     provider: string | null;
     model: string | null;
@@ -143,6 +146,7 @@ export async function createAgentRun(
     .values({
       workspaceId: values.workspaceId,
       agentId: values.agentId,
+      agentName: values.agentName,
       prId: values.prId,
       provider: values.provider,
       model: values.model,
@@ -172,6 +176,8 @@ export async function completeAgentRun(
     /** Failure reason (status='failed') / cancellation note. Null clears it. */
     error?: string | null;
   },
+  /** `onlyRunning`: do not touch a run that already has the new status (multi-agent runs). */
+  opts: { onlyRunning?: boolean } = {},
 ): Promise<boolean> {
   const rows = await db
     .update(t.agentRuns)
@@ -193,11 +199,44 @@ export async function completeAgentRun(
     .where(
       and(
         eq(t.agentRuns.id, runId),
-        inArray(t.agentRuns.status, ['running', values.status]),
+        inArray(t.agentRuns.status, opts.onlyRunning ? ['running'] : ['running', values.status]),
       ),
     )
     .returning({ id: t.agentRuns.id });
   return rows.length > 0;
+}
+
+/**
+ * End a run from outside its runner (Stop, deadline, failed preparation): the status and the trace
+ * in one transaction, and only while the run is still `running`. False: nothing was written.
+ */
+export async function closeAgentRun(
+  db: DbOrTx,
+  runId: string,
+  values: { status: 'failed' | 'cancelled'; error: string; durationMs: number | null },
+  trace: RunTrace,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(t.agentRuns)
+      .set({
+        status: values.status,
+        error: values.error,
+        durationMs: values.durationMs,
+        tokensIn: 0,
+        tokensOut: 0,
+        costUsd: null,
+        findingsCount: 0,
+        grounding: '0/0 passed',
+        score: null,
+        blockers: null,
+      })
+      .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.status, 'running')))
+      .returning({ id: t.agentRuns.id });
+    if (rows.length === 0) return false;
+    await saveRunTrace(tx, runId, trace);
+    return true;
+  });
 }
 
 /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */

@@ -31,6 +31,7 @@ function run(o: Partial<RunSummary>): RunSummary {
     score: null,
     blockers: null,
     cost_usd: null,
+    multi_agent_run_id: null,
     ...o,
   };
 }
@@ -38,10 +39,36 @@ function run(o: Partial<RunSummary>): RunSummary {
 function renderRuns(runs: RunSummary[]) {
   return render(
     <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      <RunHistory runs={runs} onOpenTrace={() => {}} />
+      <RunHistory repoId="r1" runs={runs} onOpenTrace={() => {}} />
     </NextIntlClientProvider>,
   );
 }
+
+describe("RunHistory — link to the multi-agent run (AC-79)", () => {
+  it("only a run with a parent has the link, whatever its status", () => {
+    renderRuns([
+      run({ run_id: "a", status: "failed", multi_agent_run_id: "m1" }),
+      run({ run_id: "b", status: "done" }),
+    ]);
+    const links = screen.getAllByRole("link", { name: "View multi-agent run" });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/repos/r1/multi-agent/m1");
+  });
+
+  it("a press on the link does not open the trace", () => {
+    const onOpenTrace = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <RunHistory repoId="r1" runs={[run({ multi_agent_run_id: "m1" })]} onOpenTrace={onOpenTrace} />
+      </NextIntlClientProvider>,
+    );
+    const link = screen.getByRole("link", { name: "View multi-agent run" });
+    // jsdom cannot navigate; only what else the press does matters here.
+    link.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(link);
+    expect(onOpenTrace).not.toHaveBeenCalled();
+  });
+});
 
 describe("RunHistory — outcome badge", () => {
   it("a done run WITH blockers reads 'rejected' (never green 'done') + shows the score ring", () => {
@@ -101,6 +128,7 @@ describe("RunHistory — row interaction & findings (design TimelineRun)", () =>
     render(
       <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
         <RunHistory
+          repoId="r1"
           runs={[run({ status: "done", findings_count: 3, blockers: 2, score: 38 })]}
           onOpenTrace={() => {}}
           findingsByRun={new Map([["run-1", FINDINGS]])}

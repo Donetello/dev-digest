@@ -1,6 +1,6 @@
 /* PR Detail — /repos/:repoId/pulls/:number. F2 shell extended by A2 with:
    - Findings panel (VerdictBanner + FindingCards)
-   - RunReviewDropdown (run all / a specific agent) + live SSE RunStatus
+   - AgentPicker (start a multi-agent review) + live SSE RunStatus
    - Basic file-by-file diff viewer in the Files tab
    Tab state lives in query (?tab). */
 "use client";
@@ -12,11 +12,11 @@ import { Skeleton, ErrorState } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { usePullDetail, usePulls } from "@/lib/hooks";
-import { usePrReviews, usePrActiveRuns, usePrRuns, useRefreshPrRuns } from "@/lib/hooks/reviews";
+import { usePrReviews, usePrActiveRuns, usePrRuns } from "@/lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { ApiError } from "@/lib/api";
 import { githubPrUrl } from "@/lib/github-urls";
-import { PrContextProvider } from "../../pr-context";
+import { PrContextProvider } from "../../../../_components/pr-context";
 import { PrDetailHeader } from "../PrDetailHeader";
 import { OverviewTab } from "../OverviewTab";
 import { IntentCard } from "../IntentCard";
@@ -24,9 +24,9 @@ import { PrBriefCard } from "../PrBriefCard";
 import { BlastRadiusCard } from "../BlastRadiusCard";
 import { FindingsTab } from "../FindingsTab";
 import { DiffTab } from "../DiffTab";
-import { RunTraceDrawer } from "../RunTraceDrawer";
+import { RunTraceDrawer } from "../../../../_components/RunTraceDrawer";
 import { TAB_RUNS } from "../../constants";
-import { latestFindingsPerAgent, readFileTarget, resolveTab } from "../../helpers";
+import { latestFindingsPerAgent, readFileTarget, resolveTab, shownLiveRuns } from "../../helpers";
 import { useBriefJump } from "./useBriefJump";
 import { useElementHeight } from "./useElementHeight";
 import { s, type WithCssVars } from "./styles";
@@ -55,7 +55,6 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
   // loaded and keep polling while another tab is shown.
   const { data: activeRuns } = usePrActiveRuns(prId);
   const { data: prRuns } = usePrRuns(prId);
-  const { refreshActiveRuns } = useRefreshPrRuns(prId);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
 
   // ?tab=findings (or the design's "runs") → Agent runs; resolveTab maps aliases.
@@ -149,14 +148,13 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
       <PrContextProvider repoFullName={repoFullName} headSha={pr.head_sha}>
         <PrDetailHeader
           ref={setHeaderEl}
+          repoId={repoId}
           pr={pr}
           prId={prId}
           tab={tab}
           runsCount={runsCount}
           githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}
           onSetTab={setTab}
-          onRunStart={() => setTab(TAB_RUNS)}
-          onRunsStarted={refreshActiveRuns}
         />
 
         <div style={contentStyle}>
@@ -173,8 +171,10 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
 
           {tab === TAB_RUNS && (
             <FindingsTab
+              repoId={repoId}
               prId={prId}
               liveRunIds={liveRunIds}
+              shownRunIds={shownLiveRuns(activeRuns ?? [])}
               runs={runs}
               prRuns={prRuns}
               prCommits={pr.commits}

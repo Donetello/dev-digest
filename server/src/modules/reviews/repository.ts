@@ -140,6 +140,7 @@ export class ReviewRepository {
   createAgentRun(values: {
     workspaceId: string;
     agentId: string | null;
+    agentName?: string;
     prId: string;
     provider: string | null;
     model: string | null;
@@ -169,9 +170,20 @@ export class ReviewRepository {
       /** Failure reason (status='failed') / cancellation note. Null clears it. */
       error?: string | null;
     },
+    /** `onlyRunning`: do not touch a run that already has the new status (multi-agent runs). */
+    opts?: { onlyRunning?: boolean },
     /** false = nothing updated: the run had already left 'running' (e.g. the user cancelled it). */
   ): Promise<boolean> {
-    return runRepo.completeAgentRun(this.db, runId, values);
+    return runRepo.completeAgentRun(this.db, runId, values, opts);
+  }
+
+  /** End a still-running run from outside its runner, with its trace; false: it was not running. */
+  closeAgentRun(
+    runId: string,
+    values: { status: 'failed' | 'cancelled'; error: string; durationMs: number | null },
+    trace: RunTrace,
+  ): Promise<boolean> {
+    return runRepo.closeAgentRun(this.db, runId, values, trace);
   }
 
   /** Record the head SHA a review ran against (PR-list freshness derivation). */

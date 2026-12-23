@@ -20,6 +20,9 @@ _Конвенції й архітектурні рішення, яких нем�
   Це правда лише завдяки прибиранню при старті (`reapStaleRunningRuns`) і припущенню про один екземпляр API. На це спирається
   `/runs/:id/events`: якщо RunBus не знає запуску, а рядок не `running`, потік віддає збережений журнал і закривається.
   Те саме для `jobs`: при старті `failInterrupted()` позначає `queued`/`running` як `failed`, повторно не запускає.
+  Update 2026-12-22: «старт API» — це й unit-тести: `buildApp` у них бере dev-базу за замовчуванням і викликає `reapStaleRuns`
+  (`app.ts:104`). Тож `run-checks` чи `pnpm test`, навіть з іншого worktree, посеред живого рев'ю позначає його `failed` без тексту
+  помилки й тривалості. Двічі зіпсувало вимір. Що робити: під час живих запусків серверні unit-тести не ганяти ніде.
 
 - **Сигнал скасування JobRunner поки ніхто не слухає** · 2026-12-07 · confirmed
   `ctx.signal` переривається на тайм-ауті, але обробники clone/index у `repos/service.ts` і `repo-intel/service.ts` його
@@ -156,6 +159,9 @@ _Конвенції й архітектурні рішення, яких нем�
   `reviewer-core/src/grounding.ts` (`groundFindings`) викидає знахідки поза файлами/hunk'ами diff, а `run-executor.ts`
   пише в `agent_runs.grounding` лише рядок `"N/M passed"`. Порахувати чи показати невалідні citations з бази неможливо:
   фіча, якій вони потрібні (eval «invalid citations»), мусить брати їх з результату `reviewPullRequest` у момент прогону.
+  Update 2026-12-22 (читанням коду, SPEC-05): уточнено — структурованих даних справді немає, але назва й причина кожної
+  відкинутої знахідки є текстом у журналі трейсу (`grounding dropped "<title>": <reason>`, `reviewer-core/src/review/run.ts:263-266`
+  → `run_traces.trace.log`). Щоб пояснити рішення gate людині, досить View trace; рахувати чи фільтрувати з цього не варто.
 
 ## Tool & Library Notes
 - **8 серверних unit-тестів падають на Windows ще до будь-яких змін** · 2026-11-22 · confirmed
@@ -189,6 +195,8 @@ _Конвенції й архітектурні рішення, яких нем�
   19 файлів / 119 тестів, 0 skipped, ~2 хв.
   Update 2026-12-10 (Smart Diff): підтверджено — `pnpm exec vitest run .it.test --no-file-parallelism` дав 20 файлів /
   122 тести, 0 skipped, 217 с (паралельно жив dev-API на :3001 і dev-Postgres — не заважали).
+  Update 2026-12-22: гіпотезу про 5 с підтверджує замір: під навантаженням `docker info` тривав 4-6 с, у спокої 0,4-0,7 с.
+  З `REQUIRE_DOCKER=1` і двома workers — 43 файли, 0 skipped.
 
 - **SDK зовнішніх сервісів мають власні повтори, які множаться з нашим `withRetry`** · 2026-12-07 · confirmed
   Один збійний виклик давав 7 запитів до GitHub (плагін retry в пакеті `octokit`) і 12 до OpenAI/Anthropic (`maxRetries` SDK),

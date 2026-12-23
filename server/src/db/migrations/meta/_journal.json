@@ -148,6 +148,13 @@
       "when": 1797701706510,
       "tag": "0020_jittery_amazoness",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797970782788,
+      "tag": "0021_friendly_captain_flint",
+      "breakpoints": true
     }
   ]
 }

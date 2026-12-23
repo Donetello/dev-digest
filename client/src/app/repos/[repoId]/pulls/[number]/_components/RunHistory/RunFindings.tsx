@@ -17,7 +17,7 @@ import {
 import type { FindingRecord } from "@devdigest/shared";
 import { SEVERITY_LEVELS } from "../FindingsPanel/constants";
 import { countBySeverity } from "../FindingsPanel/helpers";
-import { lineLabel } from "../../helpers";
+import { lineLabel } from "../../../../_components/finding-format";
 import { s } from "./styles";
 
 /** Markdown markers dropped from the one-line rationale preview. */

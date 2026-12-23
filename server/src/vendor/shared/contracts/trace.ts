@@ -119,5 +119,7 @@ export const RunSummary = z.object({
   // Run cost in USD, fixed at completion; null while running/failed/cancelled, for runs that
   // predate the column, and for models without a known price.
   cost_usd: z.number().nullable(),
+  // The multi-agent run this run is a part of; null for runs without a parent.
+  multi_agent_run_id: z.string().nullable(),
 });
 export type RunSummary = z.infer<typeof RunSummary>;

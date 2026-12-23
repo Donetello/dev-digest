@@ -1,6 +1,34 @@
 import { z } from 'zod';
-import { PrBriefStarted, PrBriefState, RunRequest, type PrIntentRecord, type SmartDiffResponse } from '@devdigest/shared';
-import type { RunResult, SmartDiffView, StoredIntent } from './domain.js';
+import { FindingRecord, PrBriefStarted, PrBriefState, RunRequest, type PrIntentRecord, type SmartDiffResponse } from '@devdigest/shared';
+import type { LearnedFinding, RunResult, SmartDiffView, StoredIntent } from './domain.js';
+
+/** `POST /findings/:id/learn` response. */
+export const LearnFindingResponse = z.object({ finding: FindingRecord, memoryId: z.string() });
+export type LearnFindingResponse = z.infer<typeof LearnFindingResponse>;
+
+export function toLearnDto({ finding, memoryId }: LearnedFinding): LearnFindingResponse {
+  return {
+    finding: {
+      id: finding.id,
+      severity: finding.severity as FindingRecord['severity'],
+      category: finding.category as FindingRecord['category'],
+      title: finding.title,
+      file: finding.file,
+      start_line: finding.startLine,
+      end_line: finding.endLine,
+      rationale: finding.rationale,
+      suggestion: finding.suggestion,
+      confidence: finding.confidence,
+      kind: finding.kind as FindingRecord['kind'],
+      trifecta_components: finding.trifectaComponents as FindingRecord['trifecta_components'],
+      evidence: null,
+      review_id: finding.reviewId,
+      accepted_at: finding.acceptedAt?.toISOString() ?? null,
+      dismissed_at: finding.dismissedAt?.toISOString() ?? null,
+    },
+    memoryId,
+  };
+}
 
 /**
  * Presentation of the PR brief: the service already speaks the contract types of `@devdigest/shared`

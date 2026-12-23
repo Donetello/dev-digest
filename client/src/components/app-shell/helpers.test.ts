@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import shell from "../../../messages/en/shell.json";
-import { NAV } from "@devdigest/ui";
-import { activeKeyFor, syncedLabelFor } from "./helpers";
+import { NAV, resolveHref } from "@devdigest/ui";
+import { activeKeyFor, isActiveNavHref, syncedLabelFor } from "./helpers";
 import type { Repo } from "../../lib/types";
 
 const t = (key: "repo.synced" | "repo.notSynced", v?: { ago: string }) =>
@@ -24,7 +24,17 @@ describe("activeKeyFor", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions", "eval"]],
+      ["GLOBAL", ["multi-agent"]],
     ]);
+  });
+
+  it("marks only Multi-Agent Review on Configure run and on the results page (AC-76)", () => {
+    for (const pathname of ["/repos/r1/multi-agent/new", "/repos/r1/multi-agent/x"]) {
+      const current = NAV.flatMap((g) => g.items).filter((i) =>
+        isActiveNavHref(resolveHref(i.href, "r1"), pathname, "r1"),
+      );
+      expect(current.map((i) => i.key)).toEqual(["multi-agent"]);
+    }
   });
 
   it("highlights the regrouped nav items", () => {

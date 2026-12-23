@@ -64,6 +64,16 @@ export const queryKeys = {
   // ---- onboarding tour ----
   onboardingTour: (repoId: Id) => ["onboarding-tour", repoId] as const,
 
+  // ---- multi-agent review ----
+  runEstimates: () => ["run-estimates"] as const,
+  /** The runs of one repository, of all its PRs (`prId` null) or of one. */
+  multiAgentRuns: (repoId: Id, prId: Id) => ["multi-agent-runs", repoId, prId ?? null] as const,
+  /** Prefix of every run list. */
+  multiAgentRunsAll: () => ["multi-agent-runs"] as const,
+  multiAgentRun: (id: Id) => ["multi-agent-run", id] as const,
+  /** Prefix of every run's results. */
+  multiAgentRunAll: () => ["multi-agent-run"] as const,
+
   // ---- repo-intel ----
   repoIntelState: (repoId: Id) => ["repo-intel-state", repoId] as const,
 

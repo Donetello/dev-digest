@@ -9,7 +9,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { EmptyState } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
+import { FindingCard } from "../../../../_components/FindingCard";
 import { useFindingAction } from "../../../../../../../lib/hooks/reviews";
 import { isTextInput } from "@/lib/is-text-input";
 import { KEY_TO_ACTION } from "./constants";

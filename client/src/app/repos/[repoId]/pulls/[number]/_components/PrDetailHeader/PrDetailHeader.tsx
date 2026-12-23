@@ -4,13 +4,14 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
 import { compactAge } from "@/lib/format-date";
-import { RunReviewDropdown } from "../RunReviewDropdown";
+import { AgentPicker } from "../AgentPicker";
 import { STATUS_META } from "../../../constants";
 import { TAB_RUNS } from "../../constants";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
 
 interface PrDetailHeaderProps {
+  repoId: string;
   pr: PrDetail;
   prId: string | null;
   tab: string;
@@ -19,21 +20,18 @@ interface PrDetailHeaderProps {
   /** github.com PR URL; null when the repo's full_name isn't known yet. */
   githubUrl?: string | null;
   onSetTab: (tab: string) => void;
-  onRunStart: () => void;
-  onRunsStarted: () => void;
   /** The sticky root element: the page measures it to offset its own sticky children. */
   ref?: React.Ref<HTMLDivElement>;
 }
 
 export function PrDetailHeader({
+  repoId,
   pr,
   prId,
   tab,
   runsCount,
   githubUrl,
   onSetTab,
-  onRunStart,
-  onRunsStarted,
   ref,
 }: PrDetailHeaderProps) {
   const t = useTranslations("prReview");
@@ -90,12 +88,11 @@ export function PrDetailHeader({
             {t("header.viewOnGitHub")}
           </Button>
           {prId && (
-            <RunReviewDropdown
+            <AgentPicker
+              repoId={repoId}
               prId={prId}
-              kind="secondary"
-              warnMerged={pr.status === "merged" || pr.status === "closed"}
-              onRunStart={onRunStart}
-              onRunsStarted={onRunsStarted}
+              hasDiff={pr.files.some((f) => !!f.patch)}
+              merged={pr.status === "merged" || pr.status === "closed"}
             />
           )}
         </div>

@@ -1,0 +1,56 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  top: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 12,
+    padding: "18px 28px 4px",
+  } satisfies CSSProperties,
+  title: { margin: 0, fontSize: 20, fontWeight: 700 } satisfies CSSProperties,
+  quiet: { fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
+  right: { display: "flex", alignItems: "center", gap: 12, marginLeft: "auto" } satisfies CSSProperties,
+  switch: {
+    display: "inline-flex",
+    border: "1px solid var(--border-strong)",
+    borderRadius: 6,
+  } satisfies CSSProperties,
+  view: (chosen: boolean): CSSProperties => ({
+    padding: "6px 12px",
+    border: "none",
+    borderRadius: 5,
+    background: chosen ? "var(--bg-hover)" : "transparent",
+    color: chosen ? "var(--text-primary)" : "var(--text-secondary)",
+    fontWeight: chosen ? 600 : 400,
+    fontSize: 13,
+    cursor: "pointer",
+  }),
+  meta: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 12,
+    padding: "14px 28px",
+    borderBottom: "1px solid var(--border)",
+    fontSize: 12.5,
+  } satisfies CSSProperties,
+  pr: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 } satisfies CSSProperties,
+  prLink: { color: "var(--text-primary)", fontWeight: 600, overflowWrap: "anywhere" } satisfies CSSProperties,
+  commit: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 10,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  commitLink: { color: "var(--text-secondary)", textDecoration: "underline" } satisfies CSSProperties,
+  changed: { display: "inline-flex", alignItems: "center", gap: 5 } satisfies CSSProperties,
+  totals: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+} as const;

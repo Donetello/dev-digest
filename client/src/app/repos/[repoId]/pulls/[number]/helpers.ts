@@ -1,22 +1,15 @@
 /** Pure helpers shared by the PR detail route's components. */
-import type { LogLine } from "@devdigest/ui";
 import type { FindingRecord, ReviewRecord } from "@devdigest/shared";
 import {
+  MAX_LIVE_LOGS,
   SCORE_OK_MIN,
   SCORE_WARN_MIN,
-  SEV_COLOR,
-  SEV_COLOR_FALLBACK,
   TAB_ALIASES,
   TAB_DEFAULT,
   TAB_DIFF,
   VERDICT_COLOR_FALLBACK,
   VERDICT_META,
 } from "./constants";
-
-/** Colour token for a finding severity (fallback for a level the UI does not know). */
-export function severityColor(severity: string): string {
-  return SEV_COLOR[severity] ?? SEV_COLOR_FALLBACK;
-}
 
 /** Colour token for a review verdict (fallback when the run has no verdict yet). */
 export function verdictColor(verdict: string | null | undefined): string {
@@ -79,18 +72,12 @@ export function latestFindingsPerAgent(reviews: ReviewRecord[]): FindingRecord[]
   return out;
 }
 
-/** Format a finding's line range ("11" when single-line, else "11-15"). */
-export function lineLabel(f: Pick<FindingRecord, "start_line" | "end_line">): string {
-  return f.start_line === f.end_line ? `${f.start_line}` : `${f.start_line}-${f.end_line}`;
+/** Which active runs show their live log: the oldest by start time, then by id. The server does not
+ *  order the list, and a changed order would reconnect the streams. */
+export function shownLiveRuns(active: { run_id: string; ran_at: string | null }[]): string[] {
+  return [...active]
+    .sort((a, b) => (a.ran_at ?? "").localeCompare(b.ran_at ?? "") || a.run_id.localeCompare(b.run_id))
+    .slice(0, MAX_LIVE_LOGS)
+    .map((r) => r.run_id);
 }
 
-interface RawEvent {
-  t: string;
-  kind: string;
-  msg: string;
-}
-
-/** Map run-bus events to the LiveLogStream LogLine shape. */
-export function eventsToLog(events: RawEvent[]): LogLine[] {
-  return events.map((e) => ({ t: e.t, k: e.kind as LogLine["k"], m: e.msg }));
-}

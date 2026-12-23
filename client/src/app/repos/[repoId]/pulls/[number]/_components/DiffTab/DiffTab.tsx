@@ -14,7 +14,7 @@ import { usePrComments, useCreatePrComment, useFindingAction } from "@/lib/hooks
 import { usePrSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";
 import type { FindingRecord, PrFile } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
+import { FindingCard } from "../../../../_components/FindingCard";
 import { SmartDiffGroups } from "./_components/SmartDiffGroups";
 import { groupFiles, toDiffFindings } from "./helpers";
 import { s } from "./styles";
