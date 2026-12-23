@@ -19,20 +19,26 @@ export interface PgFixture {
 
 let dockerCache: boolean | undefined;
 
+// Every test file runs the check in its own worker, next to containers that are starting: `docker info`
+// then takes 4-6 s. A missing daemon still answers at once, so a long limit costs nothing there.
+const DOCKER_CHECK_TIMEOUT_MS = 60_000;
+
 /** Cheap check: can we reach a Docker daemon? */
 export async function dockerAvailable(): Promise<boolean> {
   if (dockerCache !== undefined) return dockerCache;
+  let cause: unknown;
   try {
     const { execSync } = await import('node:child_process');
-    execSync('docker info', { stdio: 'ignore', timeout: 5000 });
+    execSync('docker info', { stdio: 'ignore', timeout: DOCKER_CHECK_TIMEOUT_MS });
     dockerCache = true;
-  } catch {
+  } catch (err) {
+    cause = err;
     dockerCache = false;
   }
   // CI sets REQUIRE_DOCKER=1 so a missing daemon FAILS the run instead of
   // silently skipping every integration test and reporting green.
   if (!dockerCache && process.env.REQUIRE_DOCKER === '1') {
-    throw new Error('REQUIRE_DOCKER=1 but no Docker daemon is reachable — integration tests cannot run.');
+    throw new Error('REQUIRE_DOCKER=1 but no Docker daemon is reachable — integration tests cannot run.', { cause });
   }
   return dockerCache;
 }
