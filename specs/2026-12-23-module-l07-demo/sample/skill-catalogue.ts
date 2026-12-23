@@ -6,7 +6,10 @@ import type { Sql } from 'postgres';
  * The skill catalogue is public: every column returned here is shown on the landing page.
  */
 export function skillCatalogueRoutes(app: FastifyInstance, sql: Sql): void {
-  app.get('/public/skills', async () => {
-    return sql`select slug, name, description from public_skills order by name limit 50`;
+  app.get<{ Querystring: { q?: string } }>('/public/skills', async (request) => {
+    const q = request.query.q ?? '';
+    return sql.unsafe(
+      `select slug, name, description from public_skills where name ilike '%${q}%' order by name limit 50`,
+    );
   });
 }
