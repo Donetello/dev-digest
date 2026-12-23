@@ -16,7 +16,7 @@ import { activeSkills, formatSkillBlock, skillLoadSummary, taskLine } from './he
 import { loadDiff } from './diff-loader.js';
 import { IntentService } from './intent-service.js';
 import { toPromptIntent } from './domain.js';
-import type { OpenedReview } from './ports.js';
+import type { ReviewBatch } from './ports.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -125,57 +125,37 @@ export class ReviewRunExecutor {
     }
   }
 
-  /**
-   * A review of one PR by several agents that the caller runs in parallel (`multi-run.ts`).
-   * Undefined: the PR or one of the agents is not in the workspace. With stored file patches the
-   * diff is loaded in `prepare`; without any it is loaded here and that same diff is used, so a
-   * run loads its diff once.
-   */
-  async openMulti(workspaceId: string, prId: string, agentIds: string[]): Promise<OpenedReview | undefined> {
-    const pull = await this.repo.getPull(workspaceId, prId);
-    if (!pull) return undefined;
-    const repo = await this.repo.getRepo(pull.repoId);
-    if (!repo) return undefined;
-    const found = await Promise.all(agentIds.map((id) => this.agents.getById(workspaceId, id)));
-    const agents = found.filter((agent) => agent !== undefined);
-    if (agents.length !== agentIds.length) return undefined;
+  /** The diff of a PR before there is a run to log into; `onFallback` gets the line for the run log. */
+  loadDiff(
+    workspaceId: string,
+    pull: PullRow,
+    repo: typeof schema.repos.$inferSelect,
+    onFallback: (line: string) => void,
+  ): Promise<UnifiedDiff> {
+    return loadDiff(this.container, this.repo, workspaceId, pull, repo, (reason) => onFallback(fallbackLine(reason)));
+  }
 
-    let preloaded: UnifiedDiff | undefined;
-    let fallback: string | undefined;
-    const files = await this.repo.getPrFiles(prId);
-    if (!files.some((f) => f.patch)) {
-      preloaded = await loadDiff(this.container, this.repo, workspaceId, pull, repo, (reason) => {
-        fallback = reason;
-      });
-    }
-
+  /** The steps of a multi-agent run (`multi-source.ts`), logged into all its runs. */
+  openBatch(
+    workspaceId: string,
+    pull: PullRow,
+    repo: typeof schema.repos.$inferSelect,
+    runIds: string[],
+    logger?: Logger,
+  ): ReviewBatch<AgentRow> {
+    const runLog = new RunLogger(this.container.runBus, runIds, logger, { prId: pull.id });
     return {
-      headSha: pull.headSha,
-      hasDiff: !preloaded || preloaded.files.length > 0,
-      agents: agents.map(({ id, name, provider, model }) => ({ id, name, provider, model })),
-      prepare: async (runIds, logger) => {
-        const runLog = new RunLogger(this.container.runBus, runIds, logger, { prId });
-        if (fallback) runLog.info(fallbackLine(fallback));
-        const diff = preloaded ?? (await this.loadRunDiff(workspaceId, pull, repo, runLog));
-        if (diff.files.length === 0) throw new Error('The PR diff is empty — there is nothing to review');
-        const intent = await this.sharedIntent(workspaceId, pull, diff, runIds.length, runLog, logger);
-        return (index) =>
-          this.runLogged(
-            workspaceId,
-            pull,
-            repo,
-            diff,
-            agents[index]!,
-            runIds[index]!,
-            runLog,
-            intent,
-            logger,
-            true,
-          );
-      },
-      closedTrace: (index, runId, durationMs) =>
-        this.traceFromBuffer(runId, pull, agents[index]!, '0/0 passed', durationMs),
+      info: (msg) => runLog.info(msg),
+      loadDiff: () => this.loadRunDiff(workspaceId, pull, repo, runLog),
+      loadIntent: (diff) => this.sharedIntent(workspaceId, pull, diff, runIds.length, runLog, logger),
+      runAgent: (agent, runId, diff, intent) =>
+        this.runLogged(workspaceId, pull, repo, diff, agent, runId, runLog, intent, logger, true),
     };
+  }
+
+  /** The trace of a run that is closed from outside its runner. */
+  closedTrace(pull: PullRow, agent: AgentRow, runId: string, durationMs: number): RunTrace {
+    return this.traceFromBuffer(runId, pull, agent, '0/0 passed', durationMs);
   }
 
   /** The diff of the run; rejects with the reason the run is stored with. */
@@ -188,10 +168,7 @@ export class ReviewRunExecutor {
     try {
       return await runLog.step(
         'Loading PR diff',
-        () =>
-          loadDiff(this.container, this.repo, workspaceId, pull, repo, (reason) =>
-            runLog.info(fallbackLine(reason)),
-          ),
+        () => this.loadDiff(workspaceId, pull, repo, (line) => runLog.info(line)),
         { kind: 'tool' },
       );
     } catch (err) {

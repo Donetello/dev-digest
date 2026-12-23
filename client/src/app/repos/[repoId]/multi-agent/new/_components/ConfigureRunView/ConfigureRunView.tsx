@@ -15,7 +15,7 @@ import { useRepoNotFound } from "@/lib/repo-context";
 import { SelectionTotals, StartError, useAgentSelection } from "../../../../_components/AgentSelection";
 import { PrSelect } from "../PrSelect";
 import { PreviousRuns } from "../PreviousRuns";
-import { AgentRows } from "./AgentRows";
+import { AgentStep } from "./AgentStep";
 import { s } from "./styles";
 
 export function ConfigureRunView({ repoId }: { repoId: string }) {
@@ -74,49 +74,6 @@ export function ConfigureRunView({ repoId }: { repoId: string }) {
     );
   }
 
-  const agentStep = () => {
-    if (agents.isLoading) {
-      return (
-        <>
-          <span role="status" style={s.muted}>
-            {t("picker.loading")}
-          </span>
-          <Skeleton height={56} />
-          <Skeleton height={56} />
-        </>
-      );
-    }
-    if (!list) {
-      return (
-        <div style={s.block}>
-          <span role="alert">{t("picker.loadError")}</span>
-          <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => agents.refetch()}>
-            {t("picker.retry")}
-          </Button>
-        </div>
-      );
-    }
-    if (list.length === 0) {
-      return (
-        <div style={s.block}>
-          <span>{t("configure.enableTitle")}</span>
-          <Button kind="secondary" size="sm" icon="Cpu" onClick={() => router.push("/agents")}>
-            {t("configure.goAgents")}
-          </Button>
-        </div>
-      );
-    }
-    return (
-      <AgentRows
-        agents={list}
-        estimates={estimates.data}
-        checked={checked}
-        locked={starting}
-        onToggle={selection.toggle}
-      />
-    );
-  };
-
   return (
     <AppShell crumb={crumb}>
       <div style={s.page}>
@@ -165,7 +122,7 @@ export function ConfigureRunView({ repoId }: { repoId: string }) {
           </div>
           <div style={s.stepBody}>
             {pr ? (
-              agentStep()
+              <AgentStep selection={selection} locked={starting} />
             ) : (
               <div style={s.muted}>
                 <div style={{ fontWeight: 600 }}>{t("configure.pickFirst")}</div>

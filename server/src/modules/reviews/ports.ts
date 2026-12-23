@@ -1,4 +1,5 @@
-import type { GitHubClient, LLMProvider, PrDetail, RunTrace } from '@devdigest/shared';
+import type { GitHubClient, LLMProvider, PrDetail, RunTrace, UnifiedDiff } from '@devdigest/shared';
+import type { PromptIntent } from '@devdigest/reviewer-core';
 import type { ClosingIssueReader, FeatureModelSettings, GitRefReader } from '../../platform/ports.js';
 import type { PinoLike } from '../../platform/run-logger.js';
 import type { RunBus } from '../../platform/sse.js';
@@ -29,6 +30,47 @@ export interface OpenedReview {
   prepare(runIds: string[], log?: PinoLike): Promise<(index: number) => Promise<void>>;
   /** The trace of a run that is closed from outside its runner. */
   closedTrace(index: number, runId: string, durationMs: number): RunTrace;
+}
+
+/** What opening a multi-agent review reads of a pull request; the runner gets it back as it came. */
+export interface ReviewPullRef {
+  repoId: string;
+  headSha: string;
+}
+
+/** What opening a multi-agent review reads of an agent; the runner gets it back as it came. */
+export interface ReviewAgentRef {
+  id: string;
+  name: string;
+  provider: string;
+  model: string;
+}
+
+/** The steps of one multi-agent run, logged into all its runs. */
+export interface ReviewBatch<Agent> {
+  info(msg: string): void;
+  /** Rejects with a readable reason. */
+  loadDiff(): Promise<UnifiedDiff>;
+  /** Undefined: the agents run without an intent. */
+  loadIntent(diff: UnifiedDiff): Promise<PromptIntent | undefined>;
+  /** Never rejects. A run that has left `running` is not written again. */
+  runAgent(agent: Agent, runId: string, diff: UnifiedDiff, intent: PromptIntent | undefined): Promise<void>;
+}
+
+/** Everything opening a multi-agent review (`multi-source.ts`) needs. */
+export interface MultiSourceDeps<Pull extends ReviewPullRef, Repo, Agent extends ReviewAgentRef> {
+  reviews: {
+    getPull(workspaceId: string, prId: string): Promise<Pull | undefined>;
+    getRepo(repoId: string): Promise<Repo | undefined>;
+    getPrFiles(prId: string): Promise<{ patch: string | null }[]>;
+  };
+  agents: { getById(workspaceId: string, id: string): Promise<Agent | undefined> };
+  runner: {
+    /** `onFallback` gets a line for the run log when the stored patches are used. */
+    loadDiff(workspaceId: string, pull: Pull, repo: Repo, onFallback: (line: string) => void): Promise<UnifiedDiff>;
+    openBatch(workspaceId: string, pull: Pull, repo: Repo, runIds: string[], log?: PinoLike): ReviewBatch<Agent>;
+    closedTrace(pull: Pull, agent: Agent, runId: string, durationMs: number): RunTrace;
+  };
 }
 
 /** Everything the parallel run (`multi-run.ts`) needs. */

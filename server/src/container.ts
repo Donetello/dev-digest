@@ -49,6 +49,7 @@ import { ReviewRepository } from './modules/reviews/repository.js';
 import { ReviewRunExecutor } from './modules/reviews/run-executor.js';
 import { LearningRepository } from './modules/reviews/repository/learning.repo.js';
 import { MultiRunCoordinator } from './modules/reviews/multi-run.js';
+import { MultiReviewSource } from './modules/reviews/multi-source.js';
 import type {
   BriefDeps,
   BriefRepo,
@@ -360,7 +361,11 @@ export class Container {
     if (!this._multiRuns) {
       const runs = new ReviewRepository(this.db);
       this._multiRuns = new MultiRunCoordinator({
-        source: new ReviewRunExecutor(this, runs, this.agentsRepo),
+        source: new MultiReviewSource({
+          reviews: runs,
+          agents: this.agentsRepo,
+          runner: new ReviewRunExecutor(this, runs, this.agentsRepo),
+        }),
         runs,
         runBus: this.runBus,
         deadlineMs: this.overrides.multiRunDeadlineMs ?? MULTI_RUN_DEADLINE_MS,

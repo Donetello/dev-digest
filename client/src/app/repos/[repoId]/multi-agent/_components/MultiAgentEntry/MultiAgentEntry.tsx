@@ -3,14 +3,13 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ErrorState, Skeleton } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { useMultiAgentRuns } from "@/lib/hooks/multi-agent";
 import { useRepoNotFound } from "@/lib/repo-context";
+import { EntryBody } from "./EntryBody";
 
 export function MultiAgentEntry({ repoId }: { repoId: string }) {
   const t = useTranslations("multiAgent");
@@ -31,28 +30,13 @@ export function MultiAgentEntry({ repoId }: { repoId: string }) {
     if (target) router.replace(target);
   }, [target, router]);
 
-  const body = () => {
-    if (repoNotFound) return <RepoNotFound />;
-    if (runs.isError && !runs.isFetching) {
-      return (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-          <ErrorState title={t("entry.loadError")} onRetry={() => runs.refetch()} />
-          <Link href={`/repos/${repoId}/multi-agent/new`} style={{ textDecoration: "underline", fontSize: 13.5 }}>
-            {t("entry.startNew")}
-          </Link>
-        </div>
-      );
-    }
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "24px 28px" }}>
-        <span role="status" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-          {t("entry.loading")}
-        </span>
-        <Skeleton height={28} width={360} />
-        <Skeleton height={200} />
-      </div>
-    );
-  };
-
-  return <AppShell crumb={[{ label: t("crumb") }]}>{body()}</AppShell>;
+  return (
+    <AppShell crumb={[{ label: t("crumb") }]}>
+      {repoNotFound ? (
+        <RepoNotFound />
+      ) : (
+        <EntryBody repoId={repoId} failed={runs.isError && !runs.isFetching} onRetry={() => runs.refetch()} />
+      )}
+    </AppShell>
+  );
 }

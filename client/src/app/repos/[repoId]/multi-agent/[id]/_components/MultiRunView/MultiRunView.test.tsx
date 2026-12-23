@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, act, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { MultiAgentRun } from "@devdigest/shared";
 import common from "../../../../../../../../messages/en/common.json";
@@ -125,13 +125,18 @@ describe("MultiRunView", () => {
         column("r2", "Performance", { status: "failed", error: "Provider is down", findings: null }),
       ]),
     );
-    /** The columns with their results and actions, once the PR list has arrived. */
+    /** What the reader sees and can press in each column, once the PR list has arrived. */
     const columnsOnceLoaded = async () => {
       expect(await screen.findByRole("link", { name: "#482 Add rate limiting" }, WAIT)).toBeInTheDocument();
-      // React numbers its generated ids anew on the second render.
-      return ["Security", "Performance"].map((name) =>
-        screen.getByRole("region", { name }).outerHTML.replace(/_r_\w+_/g, "id"),
-      );
+      return ["Security", "Performance"].map((name) => {
+        const region = screen.getByRole("region", { name });
+        return {
+          text: region.textContent,
+          actions: within(region)
+            .getAllByRole("button")
+            .map((b) => b.textContent),
+        };
+      });
     };
 
     show();
@@ -144,8 +149,10 @@ describe("MultiRunView", () => {
     const changed = await columnsOnceLoaded();
     expect(screen.getByText("PR head changed since this run")).toBeInTheDocument();
     expect(changed).toEqual(unchanged);
-    expect(changed[0]).toContain("Title f1");
-    expect(changed[1]).toContain("Provider is down");
+    expect(changed[0]!.text).toContain("Title f1");
+    expect(changed[0]!.actions).toEqual([expect.stringContaining("Title f1"), "View trace"]);
+    expect(changed[1]!.text).toContain("Provider is down");
+    expect(changed[1]!.actions).toEqual(["View trace"]);
   });
 
   it("a press on a finding opens it in Tabs, and View trace is kept in the address", async () => {
