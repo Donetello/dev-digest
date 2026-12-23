@@ -431,6 +431,10 @@
   дає `401 Invalid API key: this is not an OpenRouter API key`, хоча ключ `sk-or-…`. Лік: перед прогоном `unset` усіх
   `CLAUDE*` і `ANTHROPIC_BASE_URL`. (2) На Windows `filesRead` мав `\`, і trace-кейс «файл не прочитано» падав, хоча файл
   прочитано. Виправлено в `run-claude.ts`: шлях нормалізується до `/`.
+  Update 2026-12-23: кейс «pipeline task … reviewer-core/README.md» упав у PR #8, і це не лише шум: `reviewer-core/CLAUDE.md` давав README
+  голим посиланням, і модель називала його «варто перевірити». Пряма вказівка «перед зміною пайплайна прочитай» дала локально 9/10 проти 4/6
+  (вибірка мала). Промах, що лишився: модель не відкриває сам `reviewer-core/CLAUDE.md`. Job `workflow` не блокує: у PR він червоний, а run
+  зелений, тож шукати падіння через `gh pr checks`, а не `gh run list`. Доказ: Actions run 51296279181.
 
 - **Скіл-евал на deepseek: повтор не лікує стабільний промах, а пункти «чогось немає» — монетка** · 2026-12-19 · confirmed
   `skill unit-testing`, кейс `pr-classifier-answer`, двічі поспіль у CI дав 0.78 < 0.8 (runs 50480976680, 50483375208).
