@@ -3,10 +3,6 @@
     "server": "2850b201d0c736be",
     "client": "fb1d05bf3ad7fa16"
   },
-  "contracts/eval-ci.ts": {
-    "server": "210cada186c4a9a5",
-    "client": "0c48084ab27f07d7"
-  },
   "contracts/knowledge.ts": {
     "server": "902993153a1a09c8",
     "client": "0e96041b1b4dd9a1"

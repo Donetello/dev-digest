@@ -6,6 +6,9 @@
 *.sh text eol=lf
 Dockerfile text eol=lf
 
+# The bundled CI runner: built and compared on Linux, copied as it is into other repositories.
+agent-runner/dist/index.cjs text eol=lf linguist-generated
+
 # Lockfiles: never diffed by hand, keep them out of merge conflicts' way.
 pnpm-lock.yaml -diff
 package-lock.json -diff

@@ -1,0 +1,21 @@
+{
+  "name": "@devdigest/agent-runner",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "DevDigest CI runner: reviews a pull request inside GitHub Actions with @devdigest/reviewer-core. Ships as the single bundled file dist/index.cjs.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.7.2"
+  }
+}
