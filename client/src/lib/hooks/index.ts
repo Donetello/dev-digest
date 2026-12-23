@@ -15,4 +15,5 @@ export * from "./brief";
 export * from "./project-context";
 export * from "./onboarding-tour";
 export * from "./eval";
+export * from "./ci";
 export * from "./resync-then-refresh";

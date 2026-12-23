@@ -7,9 +7,11 @@
  */
 import type {
   CloneOptions,
+  CommitFilesPayload,
   FeatureModelChoice,
   FeatureModelId,
   GitClient,
+  OpenPrPayload,
   RepoRef,
 } from '@devdigest/shared';
 import type { ExtractedReference, ExtractedSymbol } from './code-extract.js';
@@ -212,6 +214,49 @@ export interface ClosingIssueReader {
    * in GitHub's order. Throws on GitHub failure.
    */
   closingIssueRefs(repo: RepoRef, prNumber: number): Promise<{ owner: string; name: string; number: number }[]>;
+}
+
+// ---------- Export to CI (GitHub Actions) ----------
+
+export interface CiWorkflowRun {
+  id: string;
+  attempt: number;
+  event: string;
+  /** Path of the workflow file, without the `@ref` suffix. */
+  path: string;
+  headSha: string;
+  repositoryId: number;
+  htmlUrl: string;
+  /** When this attempt started. */
+  createdAt: string;
+  pullNumbers: number[];
+}
+
+export interface CiArtifactRef {
+  id: number;
+  name: string;
+  sizeBytes: number;
+  digest: string | null;
+  expired: boolean;
+  createdAt: string;
+}
+
+/** What the CI module needs from GitHub. Writes are sent once; reads may be retried. */
+export interface CiGitHub {
+  findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
+  /** fresh: build on `base` and move the branch there, whatever it held. */
+  commitFiles(repo: RepoRef, payload: CommitFilesPayload & { fresh?: boolean }): Promise<{ branch: string }>;
+  openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
+  repoSecretStatus(repo: RepoRef, name: string): Promise<'set' | 'not_set' | 'unknown'>;
+  listWorkflowRuns(repo: RepoRef, workflowFile: string, limit: number): Promise<CiWorkflowRun[]>;
+  listArtifacts(repo: RepoRef, runId: string): Promise<CiArtifactRef[]>;
+  downloadArtifact(repo: RepoRef, artifactId: number): Promise<Buffer>;
+  pullNumbersForCommit(repo: RepoRef, sha: string): Promise<number[]>;
+}
+
+/** The bundled agent-runner that is copied into the target repository; null when it was not built. */
+export interface RunnerBundle {
+  read(): Promise<{ contents: string; sizeBytes: number; sha256: string } | null>;
 }
 
 /** The per-workspace model override of a system LLM feature (Settings → feature models). */

@@ -85,6 +85,10 @@
   Update 2026-12-15 (PR Brief, 57 AC): так само — `run-checks --it` зелений (954 + 640 + 204 тести), `/code-review low` без знахідок,
   а огляд у браузері дав 4 дефекти: Back лишав сфокусовану кнопку поза екраном (AC-54), текст генерації і тост дублювались,
   підсвітка рядка при reduced motion не з'являлась. Два кола виправлень (implementer 35k і 32k токенів), `plan-verifier` 191k + 206k.
+  Update 2026-12-23 (Export to CI, сесія `8cec8926`): цифри вище — без читання кешу й головної сесії, для ціни не годяться. Повна
+  вартість за тарифами API ≈ $36 (51,8 млн токенів): рев'ю $11,1, головна сесія $10,1, спека й план $8,8, implementer'и з
+  виправленнями $5,6. Найдорожчі рев'ю — два на Opus (безпека $5,5, `/code-review low` $3,4); `plan-verifier` і
+  `architecture-reviewer` на Sonnet — по ~$1. Рахувати `message.usage` раз на `message.id`.
 
 - **`/pr-self-review` гарантовано дає `BLOCKED`, якщо змінено `client/src/vendor/ui/nav.ts`** · 2026-12-15 · confirmed
   `route.mjs` вважає будь-яку зміну вендореного файла critical з `verified: true`, тож рев'юери нічого не змінять. Але новий пункт меню
@@ -140,6 +144,14 @@
   і в `routing.json`; `node --test .claude/hooks/agent-guard.test.mjs` — 282 pass, 0 fail. Рецепт лишається для наступного пакета.
   Update 2026-12-17: той самий стан для `evals/` (L06): його немає в `RUN_FOLDERS`, `routing.json` і ще в `PACKAGES` у
   `scripts/run-checks.mjs` (четвертий список, у рецепті його бракувало). Пакет імпортовано, списки поки не змінено.
+  Update 2026-12-22: рецепт із чотирьох списків спрацював для `agent-runner/`. П'яте місце — споживач `reviewer-core` із власним alias.
+
+- **Повні набори тестів усіх пакетів одночасно вичерпують пам'ять (16 ГБ, WSL і Docker запущені)** · 2026-12-22 · confirmed
+  Прогін вбито, вільних лишилося 0,5 ГБ. Що робити: `REQUIRE_DOCKER=1 VITEST_MAX_FORKS=3 VITEST_MAX_THREADS=3 node scripts/run-checks.mjs
+  --pkg <усі> --it` одним процесом: він іде по черзі, ~7 хв, 239 інтеграційних без skipped. Під час прогону не міняти файлів, навіть
+  зайвих: інакше `INCOMPLETE - files changed`. Паралельно можна лише рев'ю без тестів.
+  Update 2026-12-23: `run-checks.mjs` тепер сам тримає ці межі: 3 воркери Vitest, якщо `VITEST_MAX_*` не задано, і lock, через який
+  другий одночасний запуск у тому ж worktree одразу дає `INCOMPLETE`. Прямі виклики `vitest` і інші worktree він не стримує.
 
 ## Tool & Library Notes
 

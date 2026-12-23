@@ -55,11 +55,15 @@ import { ProjectContextRepository } from './modules/project-context/repository.j
 import type { ProjectContextRepo, RunDocumentResolver } from './modules/project-context/ports.js';
 import { EvalRepository } from './modules/eval/repository.js';
 import type { EvalRepo } from './modules/eval/ports.js';
+import { CiRepository } from './modules/ci/repository.js';
+import type { CiRepo } from './modules/ci/ports.js';
 import { ProjectContextService } from './modules/project-context/service.js';
 import { PullsRepository } from './modules/pulls/repository.js';
 import type { PullLookupRepo, PullRefreshRepo } from './modules/pulls/ports.js';
+import { FileRunnerBundle } from './adapters/ci/runner-bundle.js';
 import type {
   AbortableGitClient,
+  CiGitHub,
   ClosingIssueReader,
   CodeParser,
   CommittedFileReader,
@@ -68,6 +72,7 @@ import type {
   FeatureModelSettings,
   GitRefReader,
   RepoSnapshotReader,
+  RunnerBundle,
   Tokenizer,
   UrlFetcher,
 } from './platform/ports.js';
@@ -160,6 +165,12 @@ export interface ContainerOverrides {
   evalRepo?: EvalRepo;
   /** Documents of a review run - tests inject a fixed answer. */
   projectContext?: RunDocumentResolver;
+  /** GitHub as the CI export and ingest use it - tests inject a fake. */
+  ciGitHub?: CiGitHub;
+  /** The bundled agent-runner - tests inject a fixed text. */
+  runnerBundle?: RunnerBundle;
+  /** CI installations and runs - tests inject an in-memory port. */
+  ciRepo?: CiRepo;
 }
 
 export class Container {
@@ -186,6 +197,7 @@ export class Container {
   private _onboardingTours?: OnboardingTourRepo;
   private _projectContextRepo?: ProjectContextRepo;
   private _evalRepo?: EvalRepo;
+  private _ciRepo?: CiRepo;
   private _projectContext?: ProjectContextService;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
@@ -319,6 +331,12 @@ export class Container {
     return (this._evalRepo ??= new EvalRepository(this.db));
   }
 
+  /** CI installations and the runs read back from GitHub. */
+  get ciRepo(): CiRepo {
+    if (this.overrides.ciRepo) return this.overrides.ciRepo;
+    return (this._ciRepo ??= new CiRepository(this.db));
+  }
+
   /** The documents of a review run (project context). One service serves the routes and the runs. */
   get projectContext(): RunDocumentResolver {
     if (this.overrides.projectContext) return this.overrides.projectContext;
@@ -408,6 +426,16 @@ export class Container {
   async github(): Promise<GitHubClient> {
     if (this.overrides.github) return this.overrides.github;
     return this.octokitClient();
+  }
+
+  /** GitHub for the CI module: the same Octokit client. Throws `ConfigError` without a token. */
+  async ciGitHub(): Promise<CiGitHub> {
+    if (this.overrides.ciGitHub) return this.overrides.ciGitHub;
+    return this.octokitClient();
+  }
+
+  get runnerBundle(): RunnerBundle {
+    return this.overrides.runnerBundle ?? new FileRunnerBundle();
   }
 
   /**

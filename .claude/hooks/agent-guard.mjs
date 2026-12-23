@@ -300,7 +300,7 @@ let here = null;
 // mcp: `npm test` = hermetic vitest (pretest builds dist/), `npm run typecheck`.
 const RUN_FOLDERS = {
   tests: ['client', 'server', 'reviewer-core', 'mcp'],
-  lint: ['client', 'server', 'reviewer-core', 'e2e', 'mcp'], // e2e has only `npm run typecheck` (tsc --noEmit)
+  lint: ['client', 'server', 'reviewer-core', 'e2e', 'mcp', 'agent-runner'], // e2e, agent-runner: only `npm run typecheck`
 };
 // Git Bash writes a drive as "/d/..."; node on Windows would read that as a folder "d" on the current drive.
 const fromShellPath = (p) => (process.platform === 'win32' ? p.replace(/^\/([A-Za-z])\//, '$1:/') : p);
