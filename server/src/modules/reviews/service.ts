@@ -83,6 +83,8 @@ export class ReviewService {
    * server restart) where signalling alone would do nothing.
    */
   async cancelRun(runId: string): Promise<void> {
+    // An open run of a multi-agent run is closed by its coordinator, at once and only once.
+    if (await this.container.multiRuns.stop(runId)) return;
     this.publish(runId, 'info', 'Cancellation requested — stopping…');
     this.container.runBus.cancel(runId);
     const wasRunning = await this.repo.cancelRunIfRunning(runId);
@@ -122,6 +124,7 @@ export class ReviewService {
       const runId = await this.repo.createAgentRun({
         workspaceId,
         agentId: agent.id,
+        agentName: agent.name,
         prId,
         provider: agent.provider,
         model: agent.model,

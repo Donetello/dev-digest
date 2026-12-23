@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { Badge, Button, Card, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
 import { usePrBlast } from "@/lib/hooks/blast";
 import { useResyncThenRefresh } from "@/lib/hooks/resync-then-refresh";
-import { usePrContext } from "../../pr-context";
+import { usePrContext } from "../../../../_components/pr-context";
 import { BlastSymbolGroup } from "./_components/BlastSymbolGroup";
 import { NO_RESYNC_REASONS } from "./constants";
 import { callerHref } from "./helpers";

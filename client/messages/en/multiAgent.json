@@ -1,0 +1,146 @@
+{
+  "crumb": "Multi-Agent Review",
+  "picker": {
+    "menuLabel": "Pick agents to run",
+    "title": "PICK AGENTS TO RUN",
+    "clear": "Clear",
+    "disabled": "disabled",
+    "run": "Run multi-agent review ({count})",
+    "configure": "Configure agents…",
+    "loading": "Loading agents…",
+    "loadError": "Couldn't load the agents.",
+    "retry": "Retry",
+    "noAgents": "No agents yet — create one",
+    "merged": "Already merged — review is informational"
+  },
+  "selection": {
+    "chooseOne": "Choose at least one agent",
+    "chooseMax": "Choose at most {max} agents"
+  },
+  "totals": {
+    "summary": "≈ {duration} · {cost} · from past runs",
+    "noHistory": "no history for {count, plural, one {# agent} other {# agents}}",
+    "none": "No estimate yet"
+  },
+  "noDiff": {
+    "title": "This pull request has no diff to review.",
+    "body": "Its files have no text changes, or they could not be loaded from GitHub."
+  },
+  "startError": {
+    "inProgress": "A multi-agent review of this pull request is already running.",
+    "viewResults": "View results",
+    "gone": "An agent or the pull request no longer exists. Reload the page.",
+    "tooMany": "Too many starts. Try again in a minute.",
+    "other": "Couldn't start the review. Try again."
+  },
+  "configure": {
+    "crumb": "Configure run",
+    "title": "Run a Multi-Agent Review",
+    "intro": "Pick a pull request and choose which agents to run — they run in parallel and you compare their findings side by side.",
+    "stepPr": "Pull request",
+    "stepAgents": "Agents to run",
+    "run": "Run multi-agent review",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "noDescription": "No description",
+    "pickFirst": "Pick a pull request first",
+    "pickFirstBody": "Choose which PR to review above, then select the agents to run on it.",
+    "noPrsTitle": "No pull requests",
+    "noPrsBody": "No PRs found for this repo yet. Refresh to sync from GitHub.",
+    "prsLoading": "Loading pull requests…",
+    "prsError": "Couldn't load the pull requests.",
+    "loadingPr": "Loading the pull request…",
+    "prError": "Couldn't load the pull request.",
+    "enableTitle": "Enable agents to run reviews",
+    "goAgents": "Go to Agents",
+    "previous": "Previous runs of this pull request",
+    "previousLoading": "Loading runs…",
+    "previousError": "Couldn't load the runs.",
+    "noPrevious": "No multi-agent run yet",
+    "viewResults": "View results",
+    "prLabel": "Pull request",
+    "prPlaceholder": "Search by number or title…",
+    "prMerged": "merged",
+    "prClosed": "closed",
+    "prNoMatch": "No pull requests match."
+  },
+  "runSummary": {
+    "agents": "{count, plural, one {# agent} other {# agents}}",
+    "running": "running",
+    "unknown": "+ unknown"
+  },
+  "entry": {
+    "loading": "Loading the multi-agent run…",
+    "loadError": "Couldn't load the multi-agent runs",
+    "retry": "Retry",
+    "startNew": "Start new review"
+  },
+  "results": {
+    "title": "Multi-Agent Review",
+    "parallel": "{count, plural, one {# agent} other {# agents}} · parallel",
+    "startNew": "Start new review",
+    "views": "View",
+    "columns": "Columns",
+    "tabs": "Tabs",
+    "finishedTotals": "{count, plural, one {# agent} other {# agents}} · {time} total · {cost} agents only",
+    "runningTotals": "{done} of {count} finished · {cost} so far, agents only",
+    "costUnknown": "cost unknown for {count, plural, one {# agent} other {# agents}}",
+    "commit": "commit {sha}",
+    "headChanged": "PR head changed since this run",
+    "recent": "Recent runs",
+    "recentLoading": "Loading runs…",
+    "recentError": "Couldn't load the runs.",
+    "recentEmpty": "No multi-agent run yet",
+    "retry": "Retry",
+    "shown": "shown",
+    "loading": "Loading the multi-agent run…",
+    "notFound": "This multi-agent run was not found",
+    "loadError": "Couldn't load this multi-agent run",
+    "refreshError": "Couldn't refresh. Showing the last known state.",
+    "allDeleted": "The results of this run were deleted",
+    "statusChanged": "{agent}: {status}"
+  },
+  "status": {
+    "running": "running",
+    "done": "done",
+    "failed": "failed",
+    "cancelled": "cancelled"
+  },
+  "column": {
+    "noFindings": "No findings.",
+    "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+    "preparing": "Preparing the diff…",
+    "reviewing": "Reviewing the diff…",
+    "deleted": "Results were deleted.",
+    "noError": "The run stopped without an error message.",
+    "stopped": "Stopped by you.",
+    "deletedAgent": "deleted agent",
+    "viewTrace": "View trace",
+    "also": "Also: {agents}",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed"
+  },
+  "conflicts": {
+    "title": "Where agents disagree",
+    "onlyConflicts": "Show only conflicts",
+    "empty": "No conflicts — the agents agree on every flagged location.",
+    "didNotFlag": "did not flag",
+    "conflict": "Conflict",
+    "noResultFailed": "no result · failed",
+    "noResultCancelled": "no result · cancelled",
+    "noResultDeleted": "no result · deleted",
+    "stillRunning": "still running",
+    "originals": "{count, plural, one {Show # original finding} other {Show # original findings}}",
+    "similar": "Similar findings · {agents}",
+    "openInTabs": "Open in Tabs",
+    "waiting": "Comparison appears when agents finish.",
+    "needsTwo": "Comparison needs at least two agents with a result.",
+    "nothingFlagged": "No agent flagged anything in this pull request.",
+    "showAll": "Show all locations"
+  },
+  "tabs": {
+    "noSummary": "No summary.",
+    "label": "Agents",
+    "gone": "This finding no longer exists."
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
 import type { RunSummary, PrCommit, FindingRecord } from "@devdigest/shared";
@@ -77,6 +78,7 @@ function tsOf(s: string | null | undefined): number {
 }
 
 export function RunHistory({
+  repoId,
   runs,
   commits = [],
   onOpenTrace,
@@ -84,6 +86,8 @@ export function RunHistory({
   onDelete,
   findingsByRun,
 }: {
+  /** For the link to a run's multi-agent run. */
+  repoId: string;
   runs: RunSummary[];
   /** Findings of each run (joined from the loaded reviews by run id). */
   findingsByRun?: Map<string, FindingRecord[]>;
@@ -189,6 +193,17 @@ export function RunHistory({
                   {r.provider}/{r.model}
                 </span>
               </div>
+              {r.multi_agent_run_id && (
+                <div>
+                  <Link
+                    href={`/repos/${repoId}/multi-agent/${r.multi_agent_run_id}`}
+                    onClick={stop}
+                    style={{ fontSize: 12, color: "var(--accent-text)", textDecoration: "underline" }}
+                  >
+                    {t("timeline.multiAgentRun")}
+                  </Link>
+                </div>
+              )}
               {r.status === "failed" && r.error && (
                 <div
                   style={{ fontSize: 12, color: "var(--crit)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}

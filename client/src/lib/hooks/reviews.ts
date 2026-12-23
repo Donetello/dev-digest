@@ -4,14 +4,13 @@
 
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, API_BASE } from "../api";
+import { api, API_BASE, ApiError } from "../api";
 import { queryKeys } from "./query-keys";
 import { notify } from "../toast";
 import type {
   FindingActionKind,
   PrReviewComment,
   ReviewRecord,
-  ReviewRunResponse,
   RunEvent,
   RunSummary,
 } from "@devdigest/shared";
@@ -63,10 +62,6 @@ export function usePrReviews(prId: string | null | undefined) {
  */
 export function useRefreshPrRuns(prId: string | null | undefined) {
   const qc = useQueryClient();
-  /** Runs were just started — pick up the in-flight list without waiting for a poll. */
-  const refreshActiveRuns = () => {
-    if (prId) qc.invalidateQueries({ queryKey: queryKeys.prActiveRuns(prId) });
-  };
   /** A run settled (done OR failed) — refresh the in-flight runs, the full run
      history (so a just-failed run shows up immediately) and the reviews. */
   const refreshAfterRun = () => {
@@ -79,7 +74,7 @@ export function useRefreshPrRuns(prId: string | null | undefined) {
     // Smart Diff counters and dots come from the newest reviews.
     qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
   };
-  return { refreshActiveRuns, refreshAfterRun };
+  return { refreshAfterRun };
 }
 
 /** Delete one run from the PR's run history (+ its trace). */
@@ -144,32 +139,12 @@ export function useCreatePrComment(prId: string | null | undefined) {
   });
 }
 
-// ---- Run a review (all enabled agents or a specific agent) ----
-export interface RunReviewInput {
-  prId: string;
-  agentId?: string;
-  all?: boolean;
-}
-
-export function useRunReview() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
-      api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
-        ...(agentId ? { agentId } : {}),
-        ...(all ? { all } : {}),
-      }),
-    onSuccess: (_d, { prId }) => {
-      qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
-    },
-  });
-}
-
 // ---- Finding actions (accept/dismiss) ----
-export function useFindingAction() {
+/** `goneText`: what the toast says when the finding no longer exists (404). */
+export function useFindingAction(opts?: { goneText?: string }) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       findingId,
       action,
       reply,
@@ -179,12 +154,21 @@ export function useFindingAction() {
       action: FindingActionKind;
       reply?: string;
       prId?: string;
-    }) =>
-      api.post<{ finding: ReviewRecord["findings"][number]; memoryId?: string }>(
-        `/findings/${findingId}/${action}`,
-        reply ? { reply } : undefined,
-      ),
+    }) => {
+      try {
+        return await api.post<{ finding: ReviewRecord["findings"][number]; memoryId?: string }>(
+          `/findings/${findingId}/${action}`,
+          reply ? { reply } : undefined,
+        );
+      } catch (e) {
+        if (opts?.goneText && e instanceof ApiError && e.status === 404) {
+          throw new ApiError(opts.goneText, e.status, e.code, e.details);
+        }
+        throw e;
+      }
+    },
     onSuccess: (_d, { prId }) => {
+      qc.invalidateQueries({ queryKey: queryKeys.multiAgentRunAll() });
       if (prId) {
         qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
         qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
@@ -196,7 +180,7 @@ export function useFindingAction() {
 /**
  * Subscribe to a run's SSE event stream. Returns the accumulated RunEvents and a
  * `running` flag (true until the stream closes). Live status for the
- * RunReviewDropdown / Live Log. Multiple runIds are subscribed in parallel.
+ * Live Log. Multiple runIds are subscribed in parallel.
  */
 export function useRunEvents(runIds: string[]) {
   const [events, setEvents] = React.useState<RunEvent[]>([]);

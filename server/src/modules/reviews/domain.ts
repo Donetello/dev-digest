@@ -7,6 +7,71 @@ import { SMART_DIFF_FALLBACK_ROLE, SMART_DIFF_ROLE_ORDER, SMART_DIFF_RULES } fro
  * entity types and the few pure rules around them. No I/O.
  */
 
+/** A finding with what the Learn use case needs of its PR and run. Severity and co. are free text in the DB. */
+export interface LearnableFinding {
+  id: string;
+  reviewId: string;
+  severity: string;
+  category: string;
+  title: string;
+  file: string;
+  startLine: number;
+  endLine: number;
+  rationale: string;
+  suggestion: string | null;
+  confidence: number;
+  kind: string;
+  trifectaComponents: string[] | null;
+  acceptedAt: Date | null;
+  dismissedAt: Date | null;
+  prNumber: number;
+  repoId: string;
+  /** The name at the start of the run, else the agent's current one; null when both are gone. */
+  agentName: string | null;
+}
+
+/** What the Learn use case answers. */
+export interface LearnedFinding {
+  finding: LearnableFinding;
+  memoryId: string;
+}
+
+/** What a learning keeps about the finding it was made from (`memory.sources`). */
+export interface LearningSource {
+  pr: number;
+  context: string;
+  finding_id: string;
+  file: string;
+  start_line: number;
+  end_line: number;
+  agent_name: string | null;
+}
+
+export interface Learning {
+  content: string;
+  confidence: number;
+  source: LearningSource;
+}
+
+/** The finding's own texts, unchanged, joined by a blank line. */
+export function learningOf(finding: LearnableFinding): Learning {
+  const { file, startLine, endLine, agentName } = finding;
+  const place = `${file}:${startLine}-${endLine}`;
+  return {
+    content: [finding.title, finding.rationale, finding.suggestion].filter(Boolean).join('\n\n'),
+    confidence: finding.confidence,
+    source: {
+      pr: finding.prNumber,
+      context: agentName ? `${place} · ${agentName}` : place,
+      finding_id: finding.id,
+      file,
+      start_line: startLine,
+      end_line: endLine,
+      agent_name: agentName,
+    },
+  };
+}
+
 /** A derived intent as it is stored and served. */
 export interface StoredIntent {
   prId: string;

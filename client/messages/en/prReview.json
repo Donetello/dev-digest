@@ -8,6 +8,9 @@
     "turnIntoEval": "Turn into eval case",
     "turnIntoEvalHint": "Accept or dismiss the finding first",
     "learn": "Learn",
+    "learned": "Learned",
+    "learnedNote": "Saved to memory. Reviews do not use memory yet.",
+    "toggle": "Details of {title}",
     "replyToAuthor": "Reply to author",
     "replyPlaceholder": "Reply to the author about this finding…",
     "sendReply": "Send reply",
@@ -37,14 +40,8 @@
     "categoryFilter": "Filter by category"
   },
   "runReview": {
-    "runAll": "Run all enabled agents",
-    "configureAgents": "Configure agents…",
-    "running": "Running…",
     "runReview": "Run Review",
-    "mergedWarning": "Already merged — review is informational",
-    "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code.",
-    "agentDisabledHint": "{model} · disabled",
-    "noAgents": "No agents yet — create one"
+    "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code."
   },
   "runStatus": {
     "elapsed": "Running · {count} agent(s)",
@@ -129,6 +126,7 @@
     "goToReview": "Jump to this run’s findings below",
     "findingsTooltip": "{count, plural, one {# finding} other {# findings}}",
     "openTrace": "Open run trace & logs",
+    "multiAgentRun": "View multi-agent run",
     "deleteRun": "Delete run",
     "runCost": "{tokens} tok · {cost}"
   },
@@ -201,6 +199,7 @@
     "cancel": "Cancel",
     "openTrace": "Open run trace",
     "liveReview": "Live review",
+    "liveLogCaption": "Live log of {shown} of {total} agents",
     "inProgress": "Review in progress…",
     "inProgressSub": "the agent is analyzing the diff — this can take a while on large PRs.",
     "lethalTrifecta": "Lethal Trifecta detected",
@@ -210,7 +209,7 @@
     "reviewRuns": "Review runs",
     "reviewRunsHint": "grouped by run · newest first",
     "emptyTitle": "No findings yet",
-    "emptyBody": "Run a review to generate findings. Use Run Review ▾ above (run all enabled agents or a specific one).",
+    "emptyBody": "Run a review to generate findings. Use Run Review ▾ above to pick the agents.",
     "deleteRunConfirm": "Delete this run from history? (its logs are removed too)"
   },
   "reviewRun": {

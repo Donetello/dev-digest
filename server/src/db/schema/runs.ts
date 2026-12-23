@@ -31,10 +31,17 @@ export const agentRuns = pgTable('agent_runs', {
   score: integer('score'),
   /** Findings that tripped the agent's gate (severity ≥ ciFailOn). */
   blockers: integer('blockers'),
+  /** The multi-agent run this run is a part of; null for every other run. */
+  multiAgentRunId: uuid('multi_agent_run_id').references(() => multiAgentRuns.id, {
+    onDelete: 'set null',
+  }),
+  /** The agent's name at the start of the run; null for runs that predate this column. */
+  agentName: text('agent_name'),
 }, (t) => ({
   // Run history / active runs of a PR, and "runs of this agent".
   prIdx: index('agent_runs_pr_idx').on(t.prId),
   agentIdx: index('agent_runs_agent_idx').on(t.agentId),
+  multiIdx: index('agent_runs_multi_idx').on(t.multiAgentRunId),
 }));
 
 /** Whole trace of one run as a SINGLE jsonb document. */
@@ -54,4 +61,9 @@ export const multiAgentRuns = pgTable('multi_agent_runs', {
     .notNull()
     .references(() => pullRequests.id, { onDelete: 'cascade' }),
   ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
-});
+  /** The commit of the PR the agents reviewed. */
+  headSha: text('head_sha').notNull(),
+}, (t) => ({
+  // "Runs of this PR, newest first".
+  prIdx: index('multi_agent_runs_pr_idx').on(t.prId, t.ranAt),
+}));

@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PrBlastRadius } from "@/lib/hooks/blast";
 import blast from "../../../../../../../../messages/en/blast.json";
-import { PrContextProvider } from "../../pr-context";
+import { PrContextProvider } from "../../../../_components/pr-context";
 import { BlastRadiusCard } from "./BlastRadiusCard";
 
 afterEach(() => {

@@ -16,6 +16,7 @@ import { activeSkills, formatSkillBlock, skillLoadSummary, taskLine } from './he
 import { loadDiff } from './diff-loader.js';
 import { IntentService } from './intent-service.js';
 import { toPromptIntent } from './domain.js';
+import type { OpenedReview } from './ports.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -41,6 +42,9 @@ export type RunOutcome = {
   grounding: string;
   raw: Review;
 };
+
+const fallbackLine = (reason: string): string =>
+  `Using the persisted PR file patches instead of a local git diff (${reason})`;
 
 /**
  * Owns the background execution of queued agent runs (extracted from
@@ -103,69 +107,173 @@ export class ReviewRunExecutor {
 
     let diff: UnifiedDiff;
     try {
-      diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo, (reason) =>
-        runLog.info(`Using the persisted PR file patches instead of a local git diff (${reason})`),
-      ), {
-        kind: 'tool',
-      });
+      diff = await this.loadRunDiff(workspaceId, pull, repo, runLog);
     } catch (err) {
-      runLog.error(`Failed to load PR diff: ${(err as Error).message}`);
-      await failAll(`Failed to load PR diff: ${(err as Error).message}`);
+      runLog.error((err as Error).message);
+      await failAll((err as Error).message);
       return;
     }
-    runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
+    const promptIntent = await this.sharedIntent(workspaceId, pull, diff, jobs.length, runLog, logger);
 
-    // Intent of the PR: ONE step shared by every agent of this batch. It never
-    // throws and is deliberately not wrapped in `runLog.step` (that emits an
-    // `error` event, which the client turns into a toast, on a failure that does
-    // not fail the review): without an intent the agents just run as before.
+    for (const { agent, runId } of jobs) {
+      try {
+        await this.runLogged(workspaceId, pull, repo, diff, agent, runId, runLog, promptIntent, logger);
+      } finally {
+        // This run's runner has returned; the cancel flag has no reader left.
+        this.container.runBus.settle(runId);
+      }
+    }
+  }
+
+  /**
+   * A review of one PR by several agents that the caller runs in parallel (`multi-run.ts`).
+   * Undefined: the PR or one of the agents is not in the workspace. With stored file patches the
+   * diff is loaded in `prepare`; without any it is loaded here and that same diff is used, so a
+   * run loads its diff once.
+   */
+  async openMulti(workspaceId: string, prId: string, agentIds: string[]): Promise<OpenedReview | undefined> {
+    const pull = await this.repo.getPull(workspaceId, prId);
+    if (!pull) return undefined;
+    const repo = await this.repo.getRepo(pull.repoId);
+    if (!repo) return undefined;
+    const found = await Promise.all(agentIds.map((id) => this.agents.getById(workspaceId, id)));
+    const agents = found.filter((agent) => agent !== undefined);
+    if (agents.length !== agentIds.length) return undefined;
+
+    let preloaded: UnifiedDiff | undefined;
+    let fallback: string | undefined;
+    const files = await this.repo.getPrFiles(prId);
+    if (!files.some((f) => f.patch)) {
+      preloaded = await loadDiff(this.container, this.repo, workspaceId, pull, repo, (reason) => {
+        fallback = reason;
+      });
+    }
+
+    return {
+      headSha: pull.headSha,
+      hasDiff: !preloaded || preloaded.files.length > 0,
+      agents: agents.map(({ id, name, provider, model }) => ({ id, name, provider, model })),
+      prepare: async (runIds, logger) => {
+        const runLog = new RunLogger(this.container.runBus, runIds, logger, { prId });
+        if (fallback) runLog.info(fallbackLine(fallback));
+        const diff = preloaded ?? (await this.loadRunDiff(workspaceId, pull, repo, runLog));
+        if (diff.files.length === 0) throw new Error('The PR diff is empty — there is nothing to review');
+        const intent = await this.sharedIntent(workspaceId, pull, diff, runIds.length, runLog, logger);
+        return (index) =>
+          this.runLogged(
+            workspaceId,
+            pull,
+            repo,
+            diff,
+            agents[index]!,
+            runIds[index]!,
+            runLog,
+            intent,
+            logger,
+            true,
+          );
+      },
+      closedTrace: (index, runId, durationMs) =>
+        this.traceFromBuffer(runId, pull, agents[index]!, '0/0 passed', durationMs),
+    };
+  }
+
+  /** The diff of the run; rejects with the reason the run is stored with. */
+  private async loadRunDiff(
+    workspaceId: string,
+    pull: PullRow,
+    repo: typeof schema.repos.$inferSelect,
+    runLog: RunLogger,
+  ): Promise<UnifiedDiff> {
+    try {
+      return await runLog.step(
+        'Loading PR diff',
+        () =>
+          loadDiff(this.container, this.repo, workspaceId, pull, repo, (reason) =>
+            runLog.info(fallbackLine(reason)),
+          ),
+        { kind: 'tool' },
+      );
+    } catch (err) {
+      throw new Error(`Failed to load PR diff: ${(err as Error).message}`);
+    }
+  }
+
+  /**
+   * Intent of the PR: ONE step shared by every agent of the batch. It never
+   * throws and is deliberately not wrapped in `runLog.step` (that emits an
+   * `error` event, which the client turns into a toast, on a failure that does
+   * not fail the review): without an intent the agents just run as before.
+   */
+  private async sharedIntent(
+    workspaceId: string,
+    pull: PullRow,
+    diff: UnifiedDiff,
+    agentCount: number,
+    runLog: RunLogger,
+    logger?: Logger,
+  ): Promise<PromptIntent | undefined> {
+    runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${agentCount} agent run(s)`);
     const storedIntent = await new IntentService(this.container, logger).deriveForReview(
       workspaceId,
       pull.id,
       runLog,
     );
-    const promptIntent = storedIntent ? toPromptIntent(storedIntent) : undefined;
+    return storedIntent ? toPromptIntent(storedIntent) : undefined;
+  }
 
-    for (const { agent, runId } of jobs) {
-      const agentStart = Date.now();
-      logger?.info(
-        { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
-        `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
+  /**
+   * One agent with its log lines around it; never rejects. `strict` is the rule of a multi-agent
+   * run: a run that has left `running` is not written again.
+   */
+  private async runLogged(
+    workspaceId: string,
+    pull: PullRow,
+    repo: typeof schema.repos.$inferSelect,
+    diff: UnifiedDiff,
+    agent: AgentRow,
+    runId: string,
+    runLog: RunLogger,
+    promptIntent?: PromptIntent,
+    logger?: Logger,
+    strict = false,
+  ): Promise<void> {
+    const agentStart = Date.now();
+    logger?.info(
+      { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
+      `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
+    );
+    try {
+      const outcome = await this.runOneAgent(
+        workspaceId,
+        pull,
+        repo,
+        diff,
+        agent,
+        runId,
+        runLog,
+        promptIntent,
+        logger,
+        strict,
       );
-      try {
-        const outcome = await this.runOneAgent(
-          workspaceId,
-          pull,
-          repo,
-          diff,
-          agent,
+      logger?.info(
+        {
           runId,
-          runLog,
-          promptIntent,
-          logger,
-        );
-        logger?.info(
-          {
-            runId,
-            agent: agent.name,
-            findings: outcome.findings.length,
-            grounding: outcome.grounding,
-            durationMs: Date.now() - agentStart,
-          },
-          `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
-        );
-      } catch (err) {
-        // runOneAgent already persisted the failure/cancel (status + error +
-        // trace) and completed the bus; here we only log at the run level.
-        const cancelled = err instanceof RunCancelledError;
-        logger?.[cancelled ? 'info' : 'error'](
-          { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
-          `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
-        );
-      } finally {
-        // This run's runner has returned; the cancel flag has no reader left.
-        this.container.runBus.settle(runId);
-      }
+          agent: agent.name,
+          findings: outcome.findings.length,
+          grounding: outcome.grounding,
+          durationMs: Date.now() - agentStart,
+        },
+        `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
+      );
+    } catch (err) {
+      // runOneAgent already persisted the failure/cancel (status + error +
+      // trace) and completed the bus; here we only log at the run level.
+      const cancelled = err instanceof RunCancelledError;
+      logger?.[cancelled ? 'info' : 'error'](
+        { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
+        `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
+      );
     }
   }
 
@@ -222,6 +330,7 @@ export class ReviewRunExecutor {
     parentLog: RunLogger,
     promptIntent?: PromptIntent,
     logger?: Logger,
+    strict = false,
   ): Promise<RunOutcome> {
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
@@ -358,18 +467,22 @@ export class ReviewRunExecutor {
         // Mark the commit this review ran against so the PR list can tell
         // reviewed / needs-review (head moved) / stale apart.
         await tx.markReviewed(pull.id, pull.headSha);
-        const completed = await tx.completeAgentRun(runId, {
-          status: 'done',
-          durationMs,
-          tokensIn,
-          tokensOut,
-          costUsd,
-          findingsCount: findingRows.length,
-          grounding,
-          score: outcome.review.score,
-          blockers,
-          error: null,
-        });
+        const completed = await tx.completeAgentRun(
+          runId,
+          {
+            status: 'done',
+            durationMs,
+            tokensIn,
+            tokensOut,
+            costUsd,
+            findingsCount: findingRows.length,
+            grounding,
+            score: outcome.review.score,
+            blockers,
+            error: null,
+          },
+          { onlyRunning: strict },
+        );
         if (!completed) throw new RunCancelledError();
         return { review, findingRows };
       });
@@ -416,23 +529,37 @@ export class ReviewRunExecutor {
       // Failure/cancel: persist status + the error text + the log-so-far so the
       // run (and WHY it failed) is visible on the UI after a reload.
       const cancelled = err instanceof RunCancelledError;
+      // A multi-agent run that was closed (Stop, deadline) has its end stored already.
+      if (strict && (cancelled || this.container.runBus.isCancelled(runId))) {
+        this.container.runBus.complete(runId);
+        throw new RunCancelledError();
+      }
       const status = cancelled ? 'cancelled' : 'failed';
       const msg = cancelled ? 'Cancelled by user' : (err as Error).message;
       runLog.error(cancelled ? 'Run cancelled by user' : `Run failed: ${msg}`);
-      await this.repo
-        .completeAgentRun(runId, {
-          status,
-          durationMs: Date.now() - start,
-          tokensIn: 0,
-          tokensOut: 0,
-          findingsCount: 0,
-          grounding: '0/0 passed',
-          error: msg,
-        })
-        .catch((e: unknown) => runLog.error(`Could not persist the run status: ${(e as Error).message}`));
-      await this.repo
-        .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start))
-        .catch((e: unknown) => runLog.error(`Could not persist the run trace: ${(e as Error).message}`));
+      const stored = await this.repo
+        .completeAgentRun(
+          runId,
+          {
+            status,
+            durationMs: Date.now() - start,
+            tokensIn: 0,
+            tokensOut: 0,
+            findingsCount: 0,
+            grounding: '0/0 passed',
+            error: msg,
+          },
+          { onlyRunning: strict },
+        )
+        .catch((e: unknown) => {
+          runLog.error(`Could not persist the run status: ${(e as Error).message}`);
+          return false;
+        });
+      if (!strict || stored) {
+        await this.repo
+          .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start))
+          .catch((e: unknown) => runLog.error(`Could not persist the run trace: ${(e as Error).message}`));
+      }
       this.container.runBus.complete(runId);
       throw err;
     }
