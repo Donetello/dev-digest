@@ -24,7 +24,7 @@ describe("activeKeyFor", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions", "eval"]],
-      ["GLOBAL", ["multi-agent"]],
+      ["GLOBAL", ["multi-agent", "ci-runs"]],
     ]);
   });
 
