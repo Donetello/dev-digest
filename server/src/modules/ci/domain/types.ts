@@ -117,6 +117,8 @@ export interface NewCiRun extends Omit<CiRunRecord, 'id'> {
   githubRunId: string;
   runAttempt: number;
   model: string | null;
+  /** Null without a cost, and when the runner did not say where the cost comes from. */
+  costSource: 'billed' | 'estimate' | null;
   tokensIn: number;
   tokensOut: number;
   score: number | null;

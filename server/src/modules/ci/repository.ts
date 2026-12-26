@@ -226,6 +226,7 @@ export class CiRepository implements CiRepo {
             tokensIn: run.tokensIn,
             tokensOut: run.tokensOut,
             costUsd: run.costUsd,
+            costSource: run.costSource,
             status: run.status === 'failed' ? 'failed' : 'done',
             error: run.error,
             source: 'ci',

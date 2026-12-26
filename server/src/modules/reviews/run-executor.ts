@@ -413,7 +413,7 @@ export class ReviewRunExecutor {
       // that lands while the (last) call is in flight must still win: persist
       // nothing and take the cancelled path below.
       if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
-      const { tokensIn, tokensOut, costUsd, grounding } = outcome;
+      const { tokensIn, tokensOut, costUsd, costSource, grounding } = outcome;
 
       const keptFindings = outcome.review.findings;
 
@@ -452,6 +452,7 @@ export class ReviewRunExecutor {
             tokensIn,
             tokensOut,
             costUsd,
+            costSource,
             findingsCount: findingRows.length,
             grounding,
             score: outcome.review.score,

@@ -69,6 +69,8 @@ export interface StructuredResult<T> {
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
+  /** `billed`: the provider reported the charged amount of every request. Absent: an estimate. */
+  costSource?: 'billed' | 'estimate';
   raw: string;
   attempts: number;
 }

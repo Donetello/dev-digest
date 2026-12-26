@@ -167,6 +167,8 @@ export async function completeAgentRun(
     tokensOut: number;
     /** Run cost in USD from reviewer-core; null on failed/cancelled runs and unknown model prices. */
     costUsd?: number | null;
+    /** Where the cost comes from; null without a cost. */
+    costSource?: 'billed' | 'estimate' | null;
     findingsCount: number;
     grounding: string;
     /** Review score (0-100); null on failed/cancelled runs. */
@@ -187,6 +189,7 @@ export async function completeAgentRun(
       tokensIn: values.tokensIn,
       tokensOut: values.tokensOut,
       costUsd: values.costUsd ?? null,
+      costSource: values.costSource ?? null,
       findingsCount: values.findingsCount,
       grounding: values.grounding,
       score: values.score ?? null,

@@ -24,7 +24,7 @@ describe("activeKeyFor", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions", "eval"]],
-      ["GLOBAL", ["multi-agent", "ci-runs"]],
+      ["GLOBAL", ["multi-agent", "agent-performance", "ci-runs"]],
     ]);
   });
 
@@ -41,6 +41,7 @@ describe("activeKeyFor", () => {
     expect(activeKeyFor("/repos/r1/pulls")).toBe("pulls");
     expect(activeKeyFor("/skills")).toBe("skills");
     expect(activeKeyFor("/agents")).toBe("agents");
+    expect(activeKeyFor("/agent-performance")).toBe("agent-performance");
     expect(activeKeyFor("/repos/r1/conventions")).toBe("conventions");
     expect(activeKeyFor("/repos/r1/context")).toBe("context");
   });

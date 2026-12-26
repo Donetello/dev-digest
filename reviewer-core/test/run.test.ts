@@ -154,6 +154,30 @@ describe('reviewPullRequest (engine)', () => {
     for (let i = 1; i < 3; i++) expect(sectionOf(withDocs, i)).toBe(first);
   });
 
+  it('a review is billed only when every call was, and has no source without a cost', async () => {
+    // Two files: a call each.
+    const one = (await new MockGitClient().diff()).files[0]!;
+    const diff = { raw: '', files: [one, { ...one, path: 'src/other.ts' }] };
+    const calls = diff.files.length;
+    const reviewWith = async (answers: Pick<StructuredResult<unknown>, 'costUsd' | 'costSource'>[]) => {
+      let i = 0;
+      const llm = {
+        id: 'openrouter',
+        completeStructured: async (req: StructuredRequest<unknown>) => ({
+          data: fixture, model: req.model, tokensIn: 0, tokensOut: 0, raw: '', attempts: 1, ...answers[i++]!,
+        }),
+      } as unknown as LLMProvider;
+      const out = await reviewPullRequest({ systemPrompt: 'x', model: 'm', diff, llm, strategy: 'map-reduce' });
+      expect(i).toBe(answers.length);
+      return out.costSource;
+    };
+    const all = (cost: Pick<StructuredResult<unknown>, 'costUsd' | 'costSource'>) => Array.from({ length: calls }, () => cost);
+    expect(await reviewWith(all({ costUsd: 0.1, costSource: 'billed' }))).toBe('billed');
+    expect(await reviewWith(all({ costUsd: 0.1 }))).toBe('estimate');
+    expect(await reviewWith([...all({ costUsd: 0.1, costSource: 'billed' }).slice(1), { costUsd: 0.1, costSource: 'estimate' }])).toBe('estimate');
+    expect(await reviewWith(all({ costUsd: null }))).toBeNull();
+  });
+
   it('forwards sessionId to every LLM call (OpenRouter session grouping)', async () => {
     const seen: (string | undefined)[] = [];
     const recorder: LLMProvider = {

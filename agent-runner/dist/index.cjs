@@ -19352,6 +19352,8 @@ var CiAgentResult = import_zod10.z.object({
   tokens_in: Count,
   tokens_out: Count,
   cost_usd: import_zod10.z.number().nonnegative().nullable(),
+  /** Absent in artifacts of older runners. */
+  cost_source: import_zod10.z.enum(["billed", "estimate"]).nullable().optional(),
   duration_ms: Count
 }).strict();
 var CiResultArtifact = import_zod10.z.object({
@@ -19564,29 +19566,6 @@ var MultiAgentRunSummary = MultiAgentRun.pick({
   cost_complete: true
 });
 var StatPoint = import_zod11.z.object({ label: import_zod11.z.string(), value: import_zod11.z.number() });
-var AgentStats = import_zod11.z.object({
-  agent_id: import_zod11.z.string(),
-  agent_name: import_zod11.z.string(),
-  runs: import_zod11.z.number().int(),
-  findings_total: import_zod11.z.number().int(),
-  /** accept-rate is the headline quality signal. 0..1 over acted findings. */
-  accepted: import_zod11.z.number().int(),
-  dismissed: import_zod11.z.number().int(),
-  pending: import_zod11.z.number().int(),
-  accept_rate: import_zod11.z.number().nullable(),
-  dismiss_rate: import_zod11.z.number().nullable(),
-  avg_findings_per_run: import_zod11.z.number().nullable(),
-  total_cost_usd: import_zod11.z.number().nullable(),
-  avg_cost_usd: import_zod11.z.number().nullable(),
-  avg_latency_ms: import_zod11.z.number().nullable(),
-  findings_by_severity: import_zod11.z.object({
-    CRITICAL: import_zod11.z.number().int(),
-    WARNING: import_zod11.z.number().int(),
-    SUGGESTION: import_zod11.z.number().int()
-  }),
-  /** recent runs for a small trend chart (oldest→newest). */
-  trend: import_zod11.z.array(StatPoint)
-});
 var CuratorMerge = import_zod11.z.object({
   kept_id: import_zod11.z.string(),
   merged_ids: import_zod11.z.array(import_zod11.z.string()),
@@ -19688,46 +19667,96 @@ var PluginImportResult = import_zod12.z.object({
     conventions: import_zod12.z.number().int()
   })
 });
-var AgentPerfRow = import_zod12.z.object({
-  agent_id: import_zod12.z.string(),
-  agent_name: import_zod12.z.string(),
-  provider: import_zod12.z.string().nullable(),
-  model: import_zod12.z.string().nullable(),
+var CostSource = import_zod12.z.enum(["billed", "estimate"]);
+var PerfPeriod = import_zod12.z.object({ from: import_zod12.z.string(), to: import_zod12.z.string().nullable() });
+var PerfTotals = import_zod12.z.object({
+  /** Runs that ended: done + failed + cancelled. */
   runs: import_zod12.z.number().int(),
-  findings_total: import_zod12.z.number().int(),
+  failed: import_zod12.z.number().int(),
+  cancelled: import_zod12.z.number().int(),
+  ci: import_zod12.z.number().int(),
+  /** Null when no counted run has a recorded cost. */
+  total_cost_usd: import_zod12.z.number().nullable(),
+  /** The part of the total that the provider reported as charged; the rest is an estimate. */
+  billed_cost_usd: import_zod12.z.number(),
+  runs_with_cost: import_zod12.z.number().int(),
+  /** Of `runs_with_cost`: the ones whose cost the provider reported. */
+  runs_billed: import_zod12.z.number().int(),
+  avg_cost_usd: import_zod12.z.number().nullable(),
+  avg_duration_ms: import_zod12.z.number().nullable(),
+  /** Stored findings; CI runs keep only counts and are not in it. */
+  findings: import_zod12.z.number().int(),
   accepted: import_zod12.z.number().int(),
   dismissed: import_zod12.z.number().int(),
-  /** headline quality signal: accepted / (accepted + dismissed), 0..1 or null. */
+  /** accepted / (accepted + dismissed), 0..1; null without a decision. */
   accept_rate: import_zod12.z.number().nullable(),
-  dismiss_rate: import_zod12.z.number().nullable(),
-  avg_findings_per_run: import_zod12.z.number().nullable(),
-  total_cost_usd: import_zod12.z.number().nullable(),
-  avg_cost_usd: import_zod12.z.number().nullable(),
-  avg_latency_ms: import_zod12.z.number().nullable(),
-  last_run_at: import_zod12.z.string().nullable(),
-  findings_by_severity: import_zod12.z.object({
-    CRITICAL: import_zod12.z.number().int(),
-    WARNING: import_zod12.z.number().int(),
-    SUGGESTION: import_zod12.z.number().int()
-  }),
-  /** recent findings-per-run trend (oldest→newest) for the sparkline. */
-  trend: import_zod12.z.array(import_zod12.z.number())
+  /** There are decisions, but too few to rank by. */
+  small_sample: import_zod12.z.boolean(),
+  last_run_at: import_zod12.z.string().nullable()
+});
+var AgentPerfRow = PerfTotals.extend({
+  /** Stable key of the row: the agent's id, or a key made of the name of a deleted agent. */
+  key: import_zod12.z.string(),
+  /** Null when the agent was deleted. */
+  agent_id: import_zod12.z.string().nullable(),
+  /** Null for a deleted agent whose name was not recorded. */
+  agent_name: import_zod12.z.string().nullable()
 });
 var PerfCostSegment = import_zod12.z.object({
-  label: import_zod12.z.string(),
-  value: import_zod12.z.number()
+  key: import_zod12.z.string(),
+  label: import_zod12.z.string().nullable(),
+  cost_usd: import_zod12.z.number(),
+  /** `mixed`: some of its runs were billed, the others estimated. */
+  source: import_zod12.z.enum(["billed", "estimate", "mixed"])
 });
 var AgentPerf = import_zod12.z.object({
-  summary: import_zod12.z.object({
+  period: PerfPeriod,
+  /** Decisions an agent needs before its accept rate is ranked. */
+  min_decisions: import_zod12.z.number().int(),
+  totals: PerfTotals,
+  /** Total cost of the equally long period before; null when it has no recorded cost. */
+  previous_cost_usd: import_zod12.z.number().nullable(),
+  /** Runs per equal part of the period, oldest first. */
+  runs_trend: import_zod12.z.array(import_zod12.z.number().int()),
+  most_active: import_zod12.z.object({
+    agent_id: import_zod12.z.string().nullable(),
+    agent_name: import_zod12.z.string().nullable(),
     runs: import_zod12.z.number().int(),
-    total_cost_usd: import_zod12.z.number().nullable(),
-    avg_accept_rate: import_zod12.z.number().nullable(),
-    most_active_agent: import_zod12.z.string().nullable()
-  }),
+    /** Other agents with the same number of runs. */
+    tied_with: import_zod12.z.number().int()
+  }).nullable(),
   agents: import_zod12.z.array(AgentPerfRow),
-  /** cost split by agent and by model (for the two cost-breakdown donuts). */
   cost_by_agent: import_zod12.z.array(PerfCostSegment),
-  cost_by_model: import_zod12.z.array(PerfCostSegment)
+  cost_by_model: import_zod12.z.array(PerfCostSegment),
+  /** The latest run that ended, in any period; null when there never was one. */
+  latest_run_at: import_zod12.z.string().nullable()
+});
+var AgentStatsRun = import_zod12.z.object({
+  id: import_zod12.z.string(),
+  ran_at: import_zod12.z.string(),
+  status: import_zod12.z.string().nullable(),
+  source: import_zod12.z.enum(["local", "ci"]),
+  model: import_zod12.z.string().nullable(),
+  duration_ms: import_zod12.z.number().nullable(),
+  tokens_in: import_zod12.z.number().nullable(),
+  tokens_out: import_zod12.z.number().nullable(),
+  cost_usd: import_zod12.z.number().nullable(),
+  /** Null when there is no cost. */
+  cost_source: CostSource.nullable(),
+  findings: import_zod12.z.number().int().nullable(),
+  repo_id: import_zod12.z.string().nullable(),
+  pr_number: import_zod12.z.number().int().nullable(),
+  github_url: import_zod12.z.string().nullable()
+});
+var AgentStats = import_zod12.z.object({
+  period: PerfPeriod,
+  min_decisions: import_zod12.z.number().int(),
+  totals: PerfTotals,
+  latest_run_at: import_zod12.z.string().nullable(),
+  findings_by_severity: import_zod12.z.array(import_zod12.z.object({ key: import_zod12.z.string(), count: import_zod12.z.number().int() })),
+  findings_by_category: import_zod12.z.array(import_zod12.z.object({ key: import_zod12.z.string(), count: import_zod12.z.number().int() })),
+  /** The newest runs of the period; `totals.runs` says how many there are. */
+  history: import_zod12.z.array(AgentStatsRun)
 });
 var Digest = import_zod12.z.object({
   id: import_zod12.z.string(),
@@ -23506,6 +23535,7 @@ async function reviewPullRequest(input) {
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd = 0;
+  let allBilled = true;
   const raws = [];
   for (const [i2, chunk] of chunks.entries()) {
     input.checkCancelled?.();
@@ -23541,6 +23571,7 @@ async function reviewPullRequest(input) {
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
     costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;
+    allBilled &&= res.costSource === "billed";
     raws.push(res.raw);
     partials.push(res.data);
     emit("result", `${chunk.label}: ${res.data.findings.length} candidate finding(s)`);
@@ -23572,6 +23603,7 @@ async function reviewPullRequest(input) {
     tokensIn,
     tokensOut,
     costUsd,
+    costSource: costUsd == null ? null : allBilled ? "billed" : "estimate",
     raw: raws.join("\n---\n")
   };
 }
@@ -28473,6 +28505,11 @@ var OpenRouterProvider = class {
     let tokensIn = 0;
     let tokensOut = 0;
     let costFromApi = null;
+    let everyCostReported = true;
+    const cost = () => {
+      const estimate = () => this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null;
+      return everyCostReported ? costFromApi : estimate() ?? costFromApi;
+    };
     let lastRaw = "";
     let reasoningOff = this.id === "openrouter" && this.disableReasoning;
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
@@ -28512,8 +28549,8 @@ var OpenRouterProvider = class {
         if (res.usage) {
           const inTok = tokensIn + (res.usage.prompt_tokens ?? 0);
           const outTok = tokensOut + (res.usage.completion_tokens ?? 0);
-          const cost = res.usage.cost;
-          const total = typeof cost === "number" ? (costFromApi ?? 0) + cost : costFromApi;
+          const cost2 = res.usage.cost;
+          const total = typeof cost2 === "number" ? (costFromApi ?? 0) + cost2 : costFromApi;
           throw markUnusableAnswer(err, {
             tokensIn: inTok,
             tokensOut: outTok,
@@ -28527,6 +28564,7 @@ var OpenRouterProvider = class {
       tokensOut += res.usage?.completion_tokens ?? 0;
       const apiCost = res.usage?.cost;
       if (typeof apiCost === "number") costFromApi = (costFromApi ?? 0) + apiCost;
+      else everyCostReported = false;
       const parsed = parseWithRepair(req.schema, lastRaw);
       if (parsed.ok) {
         return {
@@ -28534,7 +28572,8 @@ var OpenRouterProvider = class {
           model: req.model,
           tokensIn,
           tokensOut,
-          costUsd: costFromApi ?? this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null,
+          costUsd: cost(),
+          costSource: everyCostReported ? "billed" : "estimate",
           raw: lastRaw,
           attempts: attempt
         };
@@ -28547,7 +28586,7 @@ var OpenRouterProvider = class {
       {
         tokensIn,
         tokensOut,
-        costUsd: costFromApi ?? this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null
+        costUsd: cost()
       }
     );
   }
@@ -28942,6 +28981,7 @@ async function reviewAgent(agent, diff, event, deadline) {
         tokens_in: outcome.tokensIn,
         tokens_out: outcome.tokensOut,
         cost_usd: outcome.costUsd,
+        cost_source: outcome.costSource,
         duration_ms: elapsed()
       }
     };

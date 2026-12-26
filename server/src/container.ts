@@ -71,6 +71,8 @@ import { MultiAgentRepository } from './modules/multi-agent/repository.js';
 import type { MultiAgentRepo } from './modules/multi-agent/ports.js';
 import { CiRepository } from './modules/ci/repository.js';
 import type { CiRepo } from './modules/ci/ports.js';
+import { PerformanceRepository } from './modules/performance/repository.js';
+import type { PerformanceRepo } from './modules/performance/ports.js';
 import { ProjectContextService } from './modules/project-context/service.js';
 import { PullsRepository } from './modules/pulls/repository.js';
 import type { PullLookupRepo, PullRefreshRepo } from './modules/pulls/ports.js';
@@ -193,6 +195,8 @@ export interface ContainerOverrides {
   runnerBundle?: RunnerBundle;
   /** CI installations and runs - tests inject an in-memory port. */
   ciRepo?: CiRepo;
+  /** Stored runs and decisions for Stats and Agent Performance - tests inject an in-memory port. */
+  performanceRepo?: PerformanceRepo;
 }
 
 export class Container {
@@ -223,6 +227,7 @@ export class Container {
   private _multiRuns?: MultiRunCoordinator;
   private _learnings?: LearningRepo;
   private _ciRepo?: CiRepo;
+  private _performanceRepo?: PerformanceRepo;
   private _projectContext?: ProjectContextService;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
@@ -390,6 +395,12 @@ export class Container {
   get ciRepo(): CiRepo {
     if (this.overrides.ciRepo) return this.overrides.ciRepo;
     return (this._ciRepo ??= new CiRepository(this.db));
+  }
+
+  /** Stored runs and decisions, read by the Stats tab and Agent Performance. */
+  get performanceRepo(): PerformanceRepo {
+    if (this.overrides.performanceRepo) return this.overrides.performanceRepo;
+    return (this._performanceRepo ??= new PerformanceRepository(this.db));
   }
 
   /** The documents of a review run (project context). One service serves the routes and the runs. */

@@ -1,6 +1,6 @@
 /* AgentEditor — agent editor tabs: Config (model + system prompt), Skills
    (linked skills in prompt order), Context (project documents attached to the agent), Evals
-   (eval cases and metrics) and CI (Export to CI and its runs). Later milestones add Stats.
+   (eval cases and metrics), Stats (runs, cost and accept rate of a period) and CI (Export to CI and its runs).
    Tab state still lives in ?tab= for forward-compatibility. */
 "use client";
 
@@ -14,6 +14,7 @@ import { EvalsPanel } from "@/components/eval/EvalsPanel/EvalsPanel";
 import { CiTab } from "./_components/CiTab";
 import { ConfigTab } from "./_components/ConfigTab";
 import { SkillsTab } from "./_components/SkillsTab";
+import { StatsTab } from "./_components/StatsTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
 
@@ -37,6 +38,8 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
             badge={(attached, total) => t("context.badge", { attached, total })}
             hint={agent.strategy === "single-pass" ? undefined : t(`context.hint.${agent.strategy}`)}
           />
+        ) : tab === "stats" ? (
+          <StatsTab key={agent.id} agentId={agent.id} />
         ) : tab === "ci" ? (
           <CiTab key={agent.id} agent={agent} />
         ) : tab === "evals" ? (

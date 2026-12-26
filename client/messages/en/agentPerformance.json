@@ -1,32 +1,132 @@
 {
   "title": "Agent Performance",
-  "subtitle": "Accept-rate is the headline quality signal · cost shown as a breakdown",
+  "subtitle": "Which agents earn their keep — accept rate is the quality signal",
+  "loading": "Loading agent performance",
   "loadError": "Could not load agent performance.",
   "summary": {
     "totalRuns": "Total runs",
-    "avgAcceptRate": "Avg accept-rate",
     "totalCost": "Total cost",
-    "mostActive": "Most active"
-  },
-  "costByAgent": "Cost by agent",
-  "costByModel": "Cost by model",
-  "noCost": "No cost recorded yet.",
-  "sort": {
-    "acceptRate": "accept-rate",
-    "runs": "runs",
-    "cost": "cost"
+    "avgAcceptRate": "Avg accept rate",
+    "mostActive": "Most-active agent",
+    "mostActiveRuns": "{runs, plural, one {# run} other {# runs}}",
+    "tied": "{count, plural, one {tied with # other agent} other {tied with # other agents}}",
+    "costMore": "{amount} more than the period before",
+    "costLess": "{amount} less than the period before",
+    "costSame": "same as the period before",
+    "trend": "Runs over the period"
   },
   "table": {
+    "caption": "Agents",
     "agent": "Agent",
-    "accept": "Accept",
     "runs": "Runs",
+    "avgCost": "Avg cost",
+    "avgDuration": "Avg duration",
+    "accept": "Accept rate",
+    "lastRun": "Last run",
+    "view": "View",
+    "viewLabel": "View the stats of {name}",
+    "actions": "Actions",
+    "notInWorkspace": "not in this workspace",
+    "unknownAgent": "Unknown agent",
+    "noRuns": "No runs in this period",
+    "expand": "Details of {name}",
+    "rankNote": "Agents with fewer than {min} decisions are not ranked by accept rate: they come after the ranked ones, by the number of decisions."
+  },
+  "details": {
+    "total": "Total cost",
+    "runs": "Runs",
+    "runsValue": "{done} done · {failed} failed · {cancelled} cancelled",
+    "source": "Where",
+    "sourceValue": "{local} local · {ci} CI",
     "findings": "Findings",
-    "cost": "Cost",
-    "trend": "Trend"
+    "findingsValue": "{accepted} accepted · {dismissed} dismissed · {open} undecided"
+  },
+  "breakdown": {
+    "title": "Cost breakdown",
+    "byAgent": "By agent",
+    "byModel": "By model",
+    "total": "total",
+    "other": "Other",
+    "unknownModel": "Unknown model",
+    "none": "No recorded cost in this period."
   },
   "empty": {
-    "title": "No agent runs yet",
-    "body": "Run a review (manually) to populate per-agent performance."
+    "neverTitle": "No agent runs yet",
+    "neverBody": "Run a review on a pull request; its runs, cost and decisions will show up here.",
+    "periodTitle": "No runs in this period",
+    "periodBody": "The latest run was on {date}. Choose a longer period to see it."
   },
-  "perAgent": "Per-agent"
+  "metric": {
+    "runs": "Runs",
+    "avgCost": "Avg cost / run",
+    "avgDuration": "Avg duration",
+    "acceptRate": "Accept rate",
+    "failed": "{count} failed",
+    "cancelled": "{count} cancelled",
+    "ci": "{count} from CI",
+    "decided": "{accepted} of {decided} decided",
+    "noDecisions": "no decisions yet",
+    "ofFindings": "{count, plural, one {# finding} other {# findings}}",
+    "smallSample": "small sample",
+    "smallSampleTitle": "Fewer than {min} decisions: too few to compare agents by.",
+    "withoutCost": "{count, plural, one {# run without a cost} other {# runs without a cost}}",
+    "totalCost": "{cost} in total",
+    "doneOnly": "finished reviews only"
+  },
+  "cost": {
+    "billed": "billed",
+    "estimate": "estimate",
+    "mixed": "partly billed",
+    "mixedTitle": "{billed} billed, {estimate} estimated",
+    "billedTitle": "The amount the provider reported as charged.",
+    "estimateTitle": "DevDigest's own figure, not confirmed by the provider.",
+    "note": "“Billed” is the amount the provider returned with each answer. “Estimate” is DevDigest’s own figure: computed from token prices, or recorded before DevDigest stored where a cost came from. Neither is checked against an invoice."
+  },
+  "period": {
+    "label": "Period",
+    "1d": "1 day",
+    "30d": "30 days",
+    "custom": "Custom",
+    "from": "From",
+    "to": "To",
+    "apply": "Apply",
+    "invalid": "Choose days from 2000 on, the first not after the last.",
+    "range": "{from} – {to}",
+    "now": "now"
+  },
+  "stats": {
+    "loading": "Loading stats",
+    "loadError": "Could not load the stats of this agent.",
+    "neverTitle": "This agent has not run yet",
+    "neverBody": "Run it on a pull request to see its runs, cost and accept rate.",
+    "bySeverity": "Findings by severity",
+    "byCategory": "Findings by category",
+    "noFindings": "No stored findings in this period.",
+    "ciFindings": "CI runs store only the number of findings, so theirs are not here.",
+    "history": "Run history",
+    "historyCount": "The latest {shown} of {total} runs",
+    "columns": {
+      "time": "Time",
+      "pr": "PR",
+      "status": "Status",
+      "duration": "Duration",
+      "tokens": "Tokens",
+      "cost": "Cost",
+      "findings": "Findings",
+      "source": "Source",
+      "link": "Link"
+    },
+    "status": {
+      "done": "done",
+      "failed": "failed",
+      "cancelled": "cancelled",
+      "unknown": "unknown"
+    },
+    "source": {
+      "local": "local",
+      "ci": "CI"
+    },
+    "viewTrace": "View trace",
+    "viewJob": "CI job"
+  }
 }
