@@ -89,6 +89,9 @@ export {
   type PromptLogRecord,
 } from './review/run.js';
 
+// Unified-diff parser — shared by the server and the CI runner.
+export { parseUnifiedDiff } from './diff.js';
+
 // Output: grounded Review → GitHubReviewPayload (body + inline comments + event).
 export {
   toReviewPayload,

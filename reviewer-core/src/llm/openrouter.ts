@@ -42,6 +42,17 @@ export interface OpenRouterProviderOptions {
    * thrown. Absent: no own deadline.
    */
   deadlineMs?: number;
+  /**
+   * Ask OpenRouter to turn the model's reasoning off. On a large prompt a model can
+   * reason until the deadline and never answer. A model that cannot work without
+   * reasoning refuses this with a 400; the request is then sent again without the field.
+   */
+  disableReasoning?: boolean;
+}
+
+/** The model refused `reasoning: { enabled: false }`. */
+function isReasoningRefusal(err: unknown): boolean {
+  return err instanceof OpenAI.APIError && err.status === 400 && /reasoning/i.test(err.message);
 }
 
 function timeoutError(ms: number): Error {
@@ -58,6 +69,7 @@ export class OpenRouterProvider implements LLMProvider {
   private estimateCost?: OpenRouterProviderOptions['estimateCost'];
   private fetchImpl?: typeof fetch;
   private deadlineMs?: number;
+  private disableReasoning: boolean;
 
   constructor(apiKey: string, opts: OpenRouterProviderOptions = {}) {
     this.id = opts.id ?? 'openrouter';
@@ -66,6 +78,7 @@ export class OpenRouterProvider implements LLMProvider {
     this.estimateCost = opts.estimateCost;
     this.fetchImpl = opts.fetch;
     this.deadlineMs = opts.deadlineMs;
+    this.disableReasoning = opts.disableReasoning ?? false;
     this.client = new OpenAI({
       apiKey,
       baseURL: this.baseURL,
@@ -110,9 +123,10 @@ export class OpenRouterProvider implements LLMProvider {
     let tokensOut = 0;
     let costFromApi: number | null = null;
     let lastRaw = '';
+    let reasoningOff = this.id === 'openrouter' && this.disableReasoning;
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await this.withDeadline((signal) =>
+      const send = () => this.withDeadline((signal) =>
         this.client.chat.completions.create(
           {
             model: req.model,
@@ -129,10 +143,16 @@ export class OpenRouterProvider implements LLMProvider {
             // OpenRouter usage accounting — ask it to return the REAL generation
             // cost (USD) in `usage.cost`, instead of estimating from a price book.
             ...(this.id === 'openrouter' ? { usage: { include: true } } : {}),
+            ...(reasoningOff ? { reasoning: { enabled: false } } : {}),
           },
           signal ? { signal } : undefined,
         ),
       );
+      const res = await send().catch((err: unknown) => {
+        if (!reasoningOff || !isReasoningRefusal(err)) throw err;
+        reasoningOff = false;
+        return send();
+      });
 
       // OpenRouter can return HTTP 200 with no `choices` (an upstream provider
       // error / moderation / free-tier limit in the body) — surface it. When the

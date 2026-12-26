@@ -32,4 +32,5 @@ TypeScript (ESM) · Zod · `openai` SDK (через OpenRouter) · vitest. **npm
 
 ## Далі читати
 - **Перед роботою** (одразу після запиту користувача) прочитай [INSIGHTS.md](INSIGHTS.md) цього модуля. **Наприкінці** запиши лише суттєве й нове і прокоментуй (`Update YYYY-MM-DD:`) записи, на які спирався, через skill `engineering-insights` (спершу перечитай файл: дубль не пиши; нема суттєвого — нічого не пиши).
-[README.md](README.md) (діаграма пайплайна) · [docs/](docs/README.md) · [specs/](specs/README.md) · [INSIGHTS.md](INSIGHTS.md)
+- **Перед зміною пайплайна рев'ю** (промпт, grounding, оркестрація, score) прочитай [README.md](README.md): діаграма пайплайна й порядок кроків.
+- [docs/](docs/README.md) · [specs/](specs/README.md) · [INSIGHTS.md](INSIGHTS.md)

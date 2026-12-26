@@ -1,4 +1,5 @@
 import type { Finding, UnifiedDiff } from '@devdigest/shared';
+import { unquoteGitPaths } from './diff.js';
 
 /**
  * Citation grounding — the mandatory mechanical gate for diff-findings.
@@ -53,6 +54,16 @@ function rangeIntersects(lines: Set<number>, start: number, end: number): boolea
   return false;
 }
 
+/**
+ * The diff file a citation names, or undefined. The model reads the raw diff, where git escapes a non-ASCII
+ * name (`"b/\303\251.js"`), so a citation that names no file is tried again decoded.
+ */
+function citedFile(cited: string, files: Set<string>): string | undefined {
+  if (files.has(cited)) return cited;
+  const decoded = unquoteGitPaths(`"${cited.replace(/^"|"$/g, '')}"`);
+  return [decoded, decoded.replace(/^b\//, '')].find((path) => files.has(path));
+}
+
 export interface GroundingOptions {
   /**
    * Kinds that only need their file to be in the diff (no line check). Defaults
@@ -81,20 +92,23 @@ export function groundFindings(
   for (const finding of findings) {
     const isFullFile = finding.kind ? fullFileKinds.has(finding.kind) : false;
 
-    if (!filesInDiff.has(finding.file)) {
+    const file = citedFile(finding.file, filesInDiff);
+    if (file === undefined) {
       dropped.push({ finding, reason: `file '${finding.file}' not present in diff` });
       continue;
     }
+    // Kept under the real path: inline comments are anchored by it.
+    const located = file === finding.file ? finding : { ...finding, file };
 
     if (isFullFile) {
       // full-file scanners only need the file to be in the diff
-      kept.push(finding);
+      kept.push(located);
       continue;
     }
 
-    const lines = lineIndex.get(finding.file) ?? new Set<number>();
+    const lines = lineIndex.get(file) ?? new Set<number>();
     if (rangeIntersects(lines, finding.start_line, finding.end_line)) {
-      kept.push(finding);
+      kept.push(located);
     } else {
       dropped.push({
         finding,
