@@ -133,6 +133,7 @@ export async function reviewAgent(
         tokens_in: outcome.tokensIn,
         tokens_out: outcome.tokensOut,
         cost_usd: outcome.costUsd,
+        cost_source: outcome.costSource,
         duration_ms: elapsed(),
       },
     };

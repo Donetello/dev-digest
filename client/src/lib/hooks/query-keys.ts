@@ -22,6 +22,10 @@ export const queryKeys = {
   providerModelsAll: () => ["provider-models"] as const,
   providerModels: (provider: Id) => ["provider-models", provider] as const,
 
+  // ---- performance: Stats tab and Agent Performance ----
+  agentPerformance: (query: string) => ["agent-performance", query] as const,
+  agentStats: (id: Id, query: string) => ["agent-stats", id, query] as const,
+
   // ---- skills ----
   skills: () => ["skills"] as const,
   skill: (id: Id) => ["skill", id] as const,

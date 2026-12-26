@@ -15,6 +15,6 @@ export const AGENT_TEMPLATES = [
 ] as const;
 
 /** Editor tabs that exist today; any other ?tab= value falls back to the default. */
-export const AGENT_TABS = ["config", "skills", "context", "evals", "ci"] as const;
+export const AGENT_TABS = ["config", "skills", "context", "evals", "stats", "ci"] as const;
 export type AgentTab = (typeof AGENT_TABS)[number];
 export const DEFAULT_AGENT_TAB: AgentTab = "config";

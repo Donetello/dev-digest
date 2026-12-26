@@ -214,6 +214,7 @@ function toNewRun(
     suggestion: agent.suggestion,
     durationMs: agent.duration_ms,
     costUsd: agent.cost_usd,
+    costSource: agent.cost_usd === null ? null : (agent.cost_source ?? null),
     githubUrl: run.htmlUrl,
     model: agent.model,
     tokensIn: agent.tokens_in,

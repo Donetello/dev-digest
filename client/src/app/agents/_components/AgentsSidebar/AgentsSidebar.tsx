@@ -8,6 +8,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ErrorState, Icon, Skeleton, TextInput } from "@devdigest/ui";
 import { useAgents, useUpdateAgent } from "@/lib/hooks/agents";
+import { parsePeriod, periodParams } from "@/lib/period";
 import { filterAgents, resolveAgentTab } from "../../helpers";
 import { AddAgentMenu } from "../AddAgentMenu";
 import { AgentCard } from "../AgentCard";
@@ -16,7 +17,10 @@ import { s } from "./styles";
 export function AgentsSidebar() {
   const t = useTranslations("agents");
   const router = useRouter();
-  const tab = resolveAgentTab(useSearchParams().get("tab"));
+  const search = useSearchParams();
+  const tab = resolveAgentTab(search.get("tab"));
+  // Comparing the Stats of two agents only makes sense over the same period.
+  const period = tab === "stats" ? `&${periodParams(parsePeriod(search))}` : "";
   const { id: selectedId } = useParams<{ id?: string }>();
   const agents = useAgents();
   const update = useUpdateAgent();
@@ -58,7 +62,7 @@ export function AgentsSidebar() {
                   active={a.id === selectedId}
                   skillCount={a.skill_count}
                   onClick={() => {
-                    if (a.id !== selectedId) router.push(`/agents/${a.id}?tab=${tab}`);
+                    if (a.id !== selectedId) router.push(`/agents/${a.id}?tab=${tab}${period}`);
                   }}
                   onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
                 />

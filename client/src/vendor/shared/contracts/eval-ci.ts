@@ -152,6 +152,8 @@ export const CiAgentResult = z
     tokens_in: Count,
     tokens_out: Count,
     cost_usd: z.number().nonnegative().nullable(),
+    /** Absent in artifacts of older runners. */
+    cost_source: z.enum(['billed', 'estimate']).nullable().optional(),
     duration_ms: Count,
   })
   .strict();

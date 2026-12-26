@@ -76,6 +76,33 @@ describe('OpenRouterProvider with an injected fetch', () => {
     expect(f.seen[0]!.url).toContain('/chat/completions');
   });
 
+  it('calls the cost billed only when the API reported it for every request', async () => {
+    const ask = async (usages: Record<string, unknown>[], answers: string[]) => {
+      let i = 0;
+      const f = fake(() => completion(answers[i]!, usages[i++]));
+      const llm = make(f.fn, {});
+      return llm.completeStructured({ ...req, maxRetries: answers.length - 1 });
+    };
+    const paid = { prompt_tokens: 1, completion_tokens: 1, cost: 0.001 };
+    const silent = { prompt_tokens: 1, completion_tokens: 1 };
+    expect((await ask([paid], ['{"ok":true}'])).costSource).toBe('billed');
+    expect((await ask([silent], ['{"ok":true}'])).costSource).toBe('estimate');
+    // The repaired answer was paid for in two requests, one of them without a price.
+    expect((await ask([silent, paid], ['{"ok":"yes"}', '{"ok":true}'])).costSource).toBe('estimate');
+  });
+
+  it('estimates all calls when one of them came without a price', async () => {
+    let i = 0;
+    const usages = [{ prompt_tokens: 100, completion_tokens: 1 }, { prompt_tokens: 100, completion_tokens: 1, cost: 0.001 }];
+    const f = fake(() => completion(i === 0 ? '{"ok":"yes"}' : '{"ok":true}', usages[i++]));
+    const llm = new OpenRouterProvider('not-a-real-key', {
+      fetch: f.fn,
+      maxRetries: 0,
+      estimateCost: (_model, tokensIn) => tokensIn / 1000,
+    });
+    expect(await llm.completeStructured({ ...req, maxRetries: 1 })).toMatchObject({ costUsd: 0.2, costSource: 'estimate' });
+  });
+
   it('accepts a valid object inside a code fence or prose', async () => {
     const f = fake(() => completion('Here you go:\n```json\n{"ok":true}\n```'));
     const res = await make(f.fn).completeStructured(req);

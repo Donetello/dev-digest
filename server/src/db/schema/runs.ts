@@ -21,6 +21,9 @@ export const agentRuns = pgTable('agent_runs', {
   /** Run cost in USD, fixed at completion (sum of per-call costs from reviewer-core).
    *  Null on running/failed/cancelled runs, runs that predate this column, and models without a known price. */
   costUsd: doublePrecision('cost_usd'),
+  /** `billed`: the provider reported the charged amount; `estimate`: computed from token prices.
+   *  Null without a cost and on runs that predate this column (read as an estimate). */
+  costSource: text('cost_source', { enum: ['billed', 'estimate'] }),
   status: text('status'),
   /** Failure reason when status='failed' (LLM/API error, timeout, quota, …). */
   error: text('error'),

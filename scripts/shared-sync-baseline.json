@@ -1,14 +1,14 @@
 {
   "adapters.ts": {
-    "server": "2850b201d0c736be",
-    "client": "fb1d05bf3ad7fa16"
+    "server": "9bfe1e5e500782cd",
+    "client": "5e61fa9b321d4c7c"
   },
   "contracts/knowledge.ts": {
     "server": "902993153a1a09c8",
     "client": "0e96041b1b4dd9a1"
   },
   "contracts/productionize.ts": {
-    "server": "ee894993590482b0",
-    "client": "21f243736783da04"
+    "server": "53fc46de9893ebe9",
+    "client": "1a0846f9335fe4e9"
   }
 }

@@ -151,6 +151,8 @@ export interface ReviewOutcome {
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
+  /** `billed` only when the provider reported the charge of every call; null without a cost. */
+  costSource: 'billed' | 'estimate' | null;
   /** Joined raw model outputs (for the run trace). */
   raw: string;
 }
@@ -201,6 +203,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd: number | null = 0;
+  let allBilled = true;
   const raws: string[] = [];
 
   for (const [i, chunk] of chunks.entries()) {
@@ -241,6 +244,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
     costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;
+    allBilled &&= res.costSource === 'billed';
     raws.push(res.raw);
     partials.push(res.data);
     emit('result', `${chunk.label}: ${res.data.findings.length} candidate finding(s)`);
@@ -283,6 +287,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     tokensIn,
     tokensOut,
     costUsd,
+    costSource: costUsd == null ? null : allBilled ? 'billed' : 'estimate',
     raw: raws.join('\n---\n'),
   };
 }

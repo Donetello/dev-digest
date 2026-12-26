@@ -116,7 +116,11 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await pg?.stop();
   });
 
-  function appWith(structured: unknown, provider: 'openai' | 'anthropic' = 'openai') {
+  function appWith(
+    structured: unknown,
+    provider: 'openai' | 'anthropic' = 'openai',
+    costSource?: 'billed' | 'estimate',
+  ) {
     return buildApp({
       config: config(),
       db: pg.handle.db,
@@ -128,7 +132,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
         llm: {
-          [provider]: new MockLLMProvider(provider, { structured }),
+          [provider]: new MockLLMProvider(provider, { structured, costSource }),
         },
       },
     });
@@ -223,7 +227,31 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     expect(run!.costUsd).toBeGreaterThan(0);
     expect(trace.stats.cost_usd).toBe(run!.costUsd);
     expect(review.cost_usd).toBe(run!.costUsd);
+    // The provider did not say it charged this, so it is DevDigest's own figure.
+    expect(run!.costSource).toBe('estimate');
 
+    await app.close();
+  });
+
+  it('stores a cost as billed when the provider reported it', async () => {
+    const app = await appWith(REVIEW_FIXTURE, 'openai', 'billed');
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name: 'Billed', provider: 'openai', model: 'gpt-4.1', system_prompt: 'sec' },
+      })
+    ).json();
+    const { runs } = (
+      await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } })
+    ).json();
+    const runId = runs[0].run_id;
+    await expect
+      .poll(async () => (await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId)))[0], {
+        timeout: 10_000,
+      })
+      .toMatchObject({ status: 'done', costSource: 'billed' });
     await app.close();
   });
 

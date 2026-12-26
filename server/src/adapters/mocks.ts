@@ -60,6 +60,8 @@ export interface MockLLMOptions {
    */
   structuredBySchema?: Record<string, unknown>;
   completionText?: string;
+  /** What the provider says about the cost of a structured answer; not said by default. */
+  costSource?: StructuredResult<unknown>['costSource'];
   embedding?: number[];
 }
 
@@ -107,6 +109,7 @@ export class MockLLMProvider implements LLMProvider {
       tokensIn: 100,
       tokensOut: 50,
       costUsd: 0.001,
+      ...(this.opts.costSource ? { costSource: this.opts.costSource } : {}),
       raw: JSON.stringify(fixture),
       attempts: 1,
     };

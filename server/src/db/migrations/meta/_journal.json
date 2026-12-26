@@ -169,6 +169,13 @@
       "when": 1798003255434,
       "tag": "0023_thick_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798290518071,
+      "tag": "0024_watery_red_skull",
+      "breakpoints": true
     }
   ]
 }

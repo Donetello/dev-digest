@@ -161,6 +161,7 @@ export class ReviewRepository {
       tokensOut: number;
       /** Run cost in USD from reviewer-core; null on failed/cancelled runs and unknown model prices. */
       costUsd?: number | null;
+      costSource?: 'billed' | 'estimate' | null;
       findingsCount: number;
       grounding: string;
       /** Review score (0-100); null on failed/cancelled runs. */

@@ -122,6 +122,12 @@ export class OpenRouterProvider implements LLMProvider {
     let tokensIn = 0;
     let tokensOut = 0;
     let costFromApi: number | null = null;
+    let everyCostReported = true;
+    // With one price missing, the reported sum is only a part: the token prices of all calls come first.
+    const cost = () => {
+      const estimate = () => this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null;
+      return everyCostReported ? costFromApi : (estimate() ?? costFromApi);
+    };
     let lastRaw = '';
     let reasoningOff = this.id === 'openrouter' && this.disableReasoning;
 
@@ -182,6 +188,7 @@ export class OpenRouterProvider implements LLMProvider {
       // `usage.cost` is an OpenRouter extension (USD), absent from the OpenAI SDK type.
       const apiCost = (res.usage as { cost?: number } | null | undefined)?.cost;
       if (typeof apiCost === 'number') costFromApi = (costFromApi ?? 0) + apiCost;
+      else everyCostReported = false;
 
       const parsed = parseWithRepair(req.schema, lastRaw);
       if (parsed.ok) {
@@ -190,7 +197,8 @@ export class OpenRouterProvider implements LLMProvider {
           model: req.model,
           tokensIn,
           tokensOut,
-          costUsd: costFromApi ?? this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null,
+          costUsd: cost(),
+          costSource: everyCostReported ? 'billed' : 'estimate',
           raw: lastRaw,
           attempts: attempt,
         };
@@ -203,7 +211,7 @@ export class OpenRouterProvider implements LLMProvider {
       {
         tokensIn,
         tokensOut,
-        costUsd: costFromApi ?? this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null,
+        costUsd: cost(),
       },
     );
   }

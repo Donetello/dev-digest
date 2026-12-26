@@ -6,7 +6,8 @@ describe("resolveAgentTab", () => {
     expect(resolveAgentTab("skills")).toBe("skills");
     expect(resolveAgentTab("context")).toBe("context");
     expect(resolveAgentTab("evals")).toBe("evals");
-    expect(resolveAgentTab("stats")).toBe("config");
+    expect(resolveAgentTab("stats")).toBe("stats");
+    expect(resolveAgentTab("nonsense")).toBe("config");
     expect(resolveAgentTab(null)).toBe("config");
   });
 });

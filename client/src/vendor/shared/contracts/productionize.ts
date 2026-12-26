@@ -6,7 +6,7 @@ import { Severity } from './findings.js';
  *
  * NEW file (A6 owns it; the barrel re-exports it). Covers:
  *   - PluginBundle / InstalledPlugin   POST /plugins/export, /plugins/import, GET /plugins
- *   - AgentPerf / AgentPerfRow         GET /agents/performance
+ *   - AgentPerf / AgentStats           GET /agents/performance, GET /agents/:id/stats
  *   - Digest / DigestSettings          Weekly Digest (settings + cron-built rows)
  *
  * Nothing here mutates an existing contract — these sit alongside A2's
@@ -132,58 +132,124 @@ export const PluginImportResult = z.object({
 export type PluginImportResult = z.infer<typeof PluginImportResult>;
 
 // ---------------------------------------------------------------------------
-// Agent Performance  (GET /agents/performance)
+// Agent Performance  (GET /agents/performance, GET /agents/:id/stats)
 // ---------------------------------------------------------------------------
 
-/** Per-agent performance row (aggregate across agent_runs + findings). */
-export const AgentPerfRow = z.object({
-  agent_id: z.string(),
-  agent_name: z.string(),
-  provider: z.string().nullable(),
-  model: z.string().nullable(),
+/** Where the cost of a run comes from: the amount the provider charged, or a DevDigest estimate. */
+export const CostSource = z.enum(['billed', 'estimate']);
+export type CostSource = z.infer<typeof CostSource>;
+
+/** The period as it was applied: `from` inclusive, `to` exclusive; no `to` means until now. */
+export const PerfPeriod = z.object({ from: z.string(), to: z.string().nullable() });
+export type PerfPeriod = z.infer<typeof PerfPeriod>;
+
+/** Numbers of a set of runs. The dashboard and an agent's Stats tab get them from one function. */
+export const PerfTotals = z.object({
+  /** Runs that ended: done + failed + cancelled. */
   runs: z.number().int(),
-  findings_total: z.number().int(),
+  failed: z.number().int(),
+  cancelled: z.number().int(),
+  ci: z.number().int(),
+  /** Null when no counted run has a recorded cost. */
+  total_cost_usd: z.number().nullable(),
+  /** The part of the total that the provider reported as charged; the rest is an estimate. */
+  billed_cost_usd: z.number(),
+  runs_with_cost: z.number().int(),
+  /** Of `runs_with_cost`: the ones whose cost the provider reported. */
+  runs_billed: z.number().int(),
+  avg_cost_usd: z.number().nullable(),
+  avg_duration_ms: z.number().nullable(),
+  /** Stored findings; CI runs keep only counts and are not in it. */
+  findings: z.number().int(),
   accepted: z.number().int(),
   dismissed: z.number().int(),
-  /** headline quality signal: accepted / (accepted + dismissed), 0..1 or null. */
+  /** accepted / (accepted + dismissed), 0..1; null without a decision. */
   accept_rate: z.number().nullable(),
-  dismiss_rate: z.number().nullable(),
-  avg_findings_per_run: z.number().nullable(),
-  total_cost_usd: z.number().nullable(),
-  avg_cost_usd: z.number().nullable(),
-  avg_latency_ms: z.number().nullable(),
+  /** There are decisions, but too few to rank by. */
+  small_sample: z.boolean(),
   last_run_at: z.string().nullable(),
-  findings_by_severity: z.object({
-    CRITICAL: z.number().int(),
-    WARNING: z.number().int(),
-    SUGGESTION: z.number().int(),
-  }),
-  /** recent findings-per-run trend (oldest→newest) for the sparkline. */
-  trend: z.array(z.number()),
+});
+export type PerfTotals = z.infer<typeof PerfTotals>;
+
+export const AgentPerfRow = PerfTotals.extend({
+  /** Stable key of the row: the agent's id, or a key made of the name of a deleted agent. */
+  key: z.string(),
+  /** Null when the agent was deleted. */
+  agent_id: z.string().nullable(),
+  /** Null for a deleted agent whose name was not recorded. */
+  agent_name: z.string().nullable(),
 });
 export type AgentPerfRow = z.infer<typeof AgentPerfRow>;
 
-/** A donut segment {label,value,color}. */
+/** One part of the total cost. `label` is null when the name is not known. */
 export const PerfCostSegment = z.object({
-  label: z.string(),
-  value: z.number(),
+  key: z.string(),
+  label: z.string().nullable(),
+  cost_usd: z.number(),
+  /** `mixed`: some of its runs were billed, the others estimated. */
+  source: z.enum(['billed', 'estimate', 'mixed']),
 });
 export type PerfCostSegment = z.infer<typeof PerfCostSegment>;
 
 /** Response of GET /agents/performance. */
 export const AgentPerf = z.object({
-  summary: z.object({
-    runs: z.number().int(),
-    total_cost_usd: z.number().nullable(),
-    avg_accept_rate: z.number().nullable(),
-    most_active_agent: z.string().nullable(),
-  }),
+  period: PerfPeriod,
+  /** Decisions an agent needs before its accept rate is ranked. */
+  min_decisions: z.number().int(),
+  totals: PerfTotals,
+  /** Total cost of the equally long period before; null when it has no recorded cost. */
+  previous_cost_usd: z.number().nullable(),
+  /** Runs per equal part of the period, oldest first. */
+  runs_trend: z.array(z.number().int()),
+  most_active: z
+    .object({
+      agent_id: z.string().nullable(),
+      agent_name: z.string().nullable(),
+      runs: z.number().int(),
+      /** Other agents with the same number of runs. */
+      tied_with: z.number().int(),
+    })
+    .nullable(),
   agents: z.array(AgentPerfRow),
-  /** cost split by agent and by model (for the two cost-breakdown donuts). */
   cost_by_agent: z.array(PerfCostSegment),
   cost_by_model: z.array(PerfCostSegment),
+  /** The latest run that ended, in any period; null when there never was one. */
+  latest_run_at: z.string().nullable(),
 });
 export type AgentPerf = z.infer<typeof AgentPerf>;
+
+/** One run in an agent's history. */
+export const AgentStatsRun = z.object({
+  id: z.string(),
+  ran_at: z.string(),
+  status: z.string().nullable(),
+  source: z.enum(['local', 'ci']),
+  model: z.string().nullable(),
+  duration_ms: z.number().nullable(),
+  tokens_in: z.number().nullable(),
+  tokens_out: z.number().nullable(),
+  cost_usd: z.number().nullable(),
+  /** Null when there is no cost. */
+  cost_source: CostSource.nullable(),
+  findings: z.number().int().nullable(),
+  repo_id: z.string().nullable(),
+  pr_number: z.number().int().nullable(),
+  github_url: z.string().nullable(),
+});
+export type AgentStatsRun = z.infer<typeof AgentStatsRun>;
+
+/** Response of GET /agents/:id/stats. */
+export const AgentStats = z.object({
+  period: PerfPeriod,
+  min_decisions: z.number().int(),
+  totals: PerfTotals,
+  latest_run_at: z.string().nullable(),
+  findings_by_severity: z.array(z.object({ key: z.string(), count: z.number().int() })),
+  findings_by_category: z.array(z.object({ key: z.string(), count: z.number().int() })),
+  /** The newest runs of the period; `totals.runs` says how many there are. */
+  history: z.array(AgentStatsRun),
+});
+export type AgentStats = z.infer<typeof AgentStats>;
 
 // re-export Severity-adjacent helper to keep the import surface tidy
 export { Severity };
