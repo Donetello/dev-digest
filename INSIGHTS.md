@@ -362,6 +362,21 @@
   картку розгортає шеврон, а це SVG без `.click()`, тому `dispatchEvent(new MouseEvent('click',{bubbles:true}))`. Toast у перші ~1,5 с
   напівпрозорий. Кадри 16:10 у 1920×1080 — `scale=1728:1080,pad=1920:1080:96:0`, бо обрізання знизу ховає toast.
   Доказ: `specs/2026-12-19-eval-pipeline/eval-pipeline-demo.mp4`.
+  Update 2026-12-23: виняток — блок Merge на GitHub, бо без входу його немає. Знято панеллю, де ввійшов власник: з `resize_window` 1440×900
+  знімок уже 1280×799 і лежить файлом у `tool-results/` сесії; текст читається з `document.documentElement.style.zoom='1.5'`. Пастка
+  склейки: `concat` з `-c copy` для кліпів, зібраних різними командами, дав правильну тривалість, але після перемотування — чужі кадри.
+  Склеювати фільтром `concat` з перекодуванням і перевіряти кадри через `-ss`. Доказ: `specs/2026-12-23-module-l07-demo/module-l07-demo.mp4`.
+
+- **GitHub ruleset зі станом Active може не діяти на жодну гілку** · 2026-12-23 · confirmed
+  Ruleset із порожнім списком Target branches виглядає ввімкненим, показує обов'язковий check, а мерж нічого не блокує. Перевіряти не сам
+  ruleset, а гілку: `gh api repos/<repo>/rules/branches/<гілка>` (порожньо = не діє) і `mergeStateStatus` PR через GraphQL. Якщо увімкнено
+  «Require conversation resolution», `BLOCKED` дає ще й незакритий коментар бота, тож доказ для check — лише із закритими обговореннями.
+  Доказ: ruleset 29081813, Donetello/dev-digest#9.
+
+- **Евал агента в CI, що падає швидше ніж за секунду, — це відмова API, а не відповідь моделі** · 2026-12-23 · confirmed
+  `workflow tier` писав лише `expected [] to include 'test-writer'` за ~0,6 с (справжній виклик — 7–40 с), а «негативний» кейс при цьому
+  зелений. Причина — ліміт ключа OpenRouter у секретах Actions: `403 Key limit exceeded`; текст видно тільки в `devdigest-review`, який
+  бере той самий ключ. Баланс акаунта й локальний ключ цього не показують. Доказ: Actions runs 51310328085, 51310321591.
 
 - **Сесія, запущена з іншої сесії в тій самій теці, не може писати в `.claude/`** · 2026-12-13 · confirmed
   `Write` у `.claude/skills/**` відхилено: «This session only shares the folder, so it can't edit them»; `docs/` і решта
