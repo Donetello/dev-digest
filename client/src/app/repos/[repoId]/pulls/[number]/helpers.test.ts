@@ -3,16 +3,14 @@ import type { FindingRecord, ReviewRecord } from "@devdigest/shared";
 import {
   briefFileHref,
   readFileTarget,
-  eventsToLog,
   findingsByRun,
   latestFindingsPerAgent,
-  lineLabel,
   resolveTab,
+  shownLiveRuns,
   scoreColor,
-  severityColor,
   verdictColor,
 } from "./helpers";
-import { SEV_COLOR_FALLBACK, TAB_RUNS, VERDICT_COLOR_FALLBACK, VERDICT_META } from "./constants";
+import { TAB_RUNS, VERDICT_COLOR_FALLBACK, VERDICT_META } from "./constants";
 
 describe("resolveTab", () => {
   it("defaults to overview and accepts the design's 'runs' as an alias of the runs tab", () => {
@@ -74,18 +72,6 @@ describe("findingsByRun", () => {
   });
 });
 
-describe("severityColor", () => {
-  it("gives every contract severity its own colour token", () => {
-    expect(severityColor("CRITICAL")).toBe("var(--crit)");
-    expect(severityColor("WARNING")).toBe("var(--warn)");
-    expect(severityColor("SUGGESTION")).toBe("var(--sugg)");
-  });
-
-  it("falls back to the muted colour for an unknown severity", () => {
-    expect(severityColor("NOPE")).toBe(SEV_COLOR_FALLBACK);
-  });
-});
-
 describe("verdictColor", () => {
   it("uses the same colour as the verdict banner for each verdict", () => {
     expect(verdictColor("request_changes")).toBe(VERDICT_META.request_changes.c);
@@ -100,24 +86,24 @@ describe("verdictColor", () => {
   });
 });
 
-describe("lineLabel", () => {
-  it("shows one number for a single-line finding and a range otherwise", () => {
-    expect(lineLabel({ start_line: 11, end_line: 11 })).toBe("11");
-    expect(lineLabel({ start_line: 11, end_line: 15 })).toBe("11-15");
-  });
-});
+describe("shownLiveRuns (AC-82)", () => {
+  const run = (run_id: string, ran_at: string | null) => ({ run_id, ran_at });
 
-describe("eventsToLog", () => {
-  it("maps run events to log lines in order", () => {
-    expect(
-      eventsToLog([
-        { t: "00:01", kind: "info", msg: "start" },
-        { t: "00:02", kind: "error", msg: "boom" },
-      ]),
-    ).toEqual([
-      { t: "00:01", k: "info", m: "start" },
-      { t: "00:02", k: "error", m: "boom" },
-    ]);
+  it("takes the 4 oldest, by start time and then by id, whatever the order of the list", () => {
+    const list = [
+      run("f", "2026-12-22T10:00:05Z"),
+      run("c", "2026-12-22T10:00:01Z"),
+      run("b", "2026-12-22T10:00:01Z"),
+      run("a", "2026-12-22T10:00:09Z"),
+      run("e", "2026-12-22T10:00:02Z"),
+    ];
+    expect(shownLiveRuns(list)).toEqual(["b", "c", "e", "f"]);
+    expect(shownLiveRuns([...list].reverse())).toEqual(["b", "c", "e", "f"]);
+  });
+
+  it("takes all of 4 or fewer", () => {
+    expect(shownLiveRuns([run("a", null)])).toEqual(["a"]);
+    expect(shownLiveRuns([])).toEqual([]);
   });
 });
 

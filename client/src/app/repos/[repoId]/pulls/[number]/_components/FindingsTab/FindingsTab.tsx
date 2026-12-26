@@ -17,9 +17,12 @@ import { findingsByRun } from "../../helpers";
 import { s } from "./styles";
 
 interface FindingsTabProps {
+  repoId: string;
   prId: string | null;
   /** Ids of the in-flight runs (server-sourced). */
   liveRunIds: string[];
+  /** The ones of them whose live log is shown, in a stable order. */
+  shownRunIds: string[];
   /** Persisted reviews, newest first — one accordion each. */
   runs: ReviewRecord[];
   prRuns: RunSummary[] | undefined;
@@ -27,7 +30,16 @@ interface FindingsTabProps {
   onOpenTrace: (id: string) => void;
 }
 
-export function FindingsTab({ prId, liveRunIds, runs, prRuns, prCommits, onOpenTrace }: FindingsTabProps) {
+export function FindingsTab({
+  repoId,
+  prId,
+  liveRunIds,
+  shownRunIds,
+  runs,
+  prRuns,
+  prCommits,
+  onOpenTrace,
+}: FindingsTabProps) {
   const t = useTranslations("prReview");
   const cancel = useCancelRun();
   const deleteRun = useDeleteRun(prId);
@@ -89,7 +101,12 @@ export function FindingsTab({ prId, liveRunIds, runs, prRuns, prCommits, onOpenT
           </SectionLabel>
           {/* When a run settles (done OR failed) refresh the in-flight runs, the
               run history and the reviews, so the result shows without a reload. */}
-          <RunStatus runIds={liveRunIds} onDone={refreshAfterRun} />
+          {shownRunIds.length < liveRunIds.length && (
+            <div role="status" style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 6 }}>
+              {t("runsTab.liveLogCaption", { shown: shownRunIds.length, total: liveRunIds.length })}
+            </div>
+          )}
+          <RunStatus runIds={shownRunIds} onDone={refreshAfterRun} />
         </div>
       )}
 
@@ -120,6 +137,7 @@ export function FindingsTab({ prId, liveRunIds, runs, prRuns, prCommits, onOpenT
             {t("runsTab.timeline")}
           </SectionLabel>
           <RunHistory
+            repoId={repoId}
             runs={prRuns ?? []}
             commits={prCommits}
             onOpenTrace={onOpenTrace}

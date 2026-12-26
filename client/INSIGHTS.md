@@ -85,6 +85,12 @@ _Конвенції й архітектурні рішення, яких нем�
   зелені. Новий маршрут: `layout.tsx` → клієнтський `<Route>Layout` з `<AppShell crumb={…}>` і тест, що пункт nav активний.
   Доказ: `client/src/app/eval/_components/EvalLayout/` (SPEC-04, 2026-12-19).
 
+- **`const body = () => <JSX/>` усередині компонента блокує PR у `/pr-self-review`** · 2026-12-23 · confirmed
+  Функція з малої літери, що повертає JSX і викликається як `{body()}`, працює без помилок, але skill `react-best-practices` позначає
+  правило «Render Factories» як CRITICAL, тож вердикт — `BLOCKED`. Одні рев'юери ставлять critical, інші major. Що робити: стани екрана —
+  окремий компонент на рівні модуля з ранніми `return` (не всередині батька: піддерево перемонтовуватиметься). Приклад:
+  `multi-agent/[id]/_components/MultiRunView/RunContent.tsx`. Старий такий хелпер лишився в `DiffTab.tsx`.
+
 - **Компонент із `useTranslations` ламає тести без `NextIntlClientProvider`** · 2026-12-07 · confirmed
   Після перенесення рядків у `messages/en/*.json` тест мусить рендерити з провайдером (приклад: `ReviewRunAccordion.test.tsx`).
   Новий файл простору назв реєструвати не треба: `src/i18n/request.ts` читає всі `messages/en/*.json`. JSON там у LF — не

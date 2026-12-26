@@ -45,7 +45,19 @@ import { IntentRepository } from './modules/reviews/repository/intent.repo.js';
 import { SmartDiffRepository } from './modules/reviews/repository/smart-diff.repo.js';
 import { RunResultRepository } from './modules/reviews/repository/run-result.repo.js';
 import { BriefRepository } from './modules/reviews/repository/brief.repo.js';
-import type { BriefDeps, BriefRepo, IntentRepo, RunResultRepo, SmartDiffRepo } from './modules/reviews/ports.js';
+import { ReviewRepository } from './modules/reviews/repository.js';
+import { ReviewRunExecutor } from './modules/reviews/run-executor.js';
+import { LearningRepository } from './modules/reviews/repository/learning.repo.js';
+import { MultiRunCoordinator } from './modules/reviews/multi-run.js';
+import { MultiReviewSource } from './modules/reviews/multi-source.js';
+import type {
+  BriefDeps,
+  BriefRepo,
+  IntentRepo,
+  LearningRepo,
+  RunResultRepo,
+  SmartDiffRepo,
+} from './modules/reviews/ports.js';
 import { BlastRepository } from './modules/blast/repository.js';
 import { BlastService } from './modules/blast/service.js';
 import type { BlastRepo } from './modules/blast/ports.js';
@@ -55,11 +67,17 @@ import { ProjectContextRepository } from './modules/project-context/repository.j
 import type { ProjectContextRepo, RunDocumentResolver } from './modules/project-context/ports.js';
 import { EvalRepository } from './modules/eval/repository.js';
 import type { EvalRepo } from './modules/eval/ports.js';
+import { MultiAgentRepository } from './modules/multi-agent/repository.js';
+import type { MultiAgentRepo } from './modules/multi-agent/ports.js';
+import { CiRepository } from './modules/ci/repository.js';
+import type { CiRepo } from './modules/ci/ports.js';
 import { ProjectContextService } from './modules/project-context/service.js';
 import { PullsRepository } from './modules/pulls/repository.js';
 import type { PullLookupRepo, PullRefreshRepo } from './modules/pulls/ports.js';
+import { FileRunnerBundle } from './adapters/ci/runner-bundle.js';
 import type {
   AbortableGitClient,
+  CiGitHub,
   ClosingIssueReader,
   CodeParser,
   CommittedFileReader,
@@ -68,6 +86,7 @@ import type {
   FeatureModelSettings,
   GitRefReader,
   RepoSnapshotReader,
+  RunnerBundle,
   Tokenizer,
   UrlFetcher,
 } from './platform/ports.js';
@@ -99,6 +118,8 @@ const NO_CLOSING_ISSUES: ClosingIssueReader = { closingIssueRefs: async () => []
  */
 /** Deadline of the one request of `llmOnce` (headers and body), ms. */
 const ONCE_DEADLINE_MS = 90_000;
+/** A multi-agent run is closed this long after its start, shared preparation included. */
+const MULTI_RUN_DEADLINE_MS = 600_000;
 
 export interface ContainerOverrides {
   secrets?: SecretsProvider;
@@ -158,8 +179,20 @@ export interface ContainerOverrides {
   projectContextRepo?: ProjectContextRepo;
   /** Eval pipeline persistence (cases, runs, results) — tests inject an in-memory port. */
   evalRepo?: EvalRepo;
+  /** Multi-agent review persistence - tests inject an in-memory port. */
+  multiAgent?: MultiAgentRepo;
+  /** Deadline of a multi-agent run, ms - tests shorten it. */
+  multiRunDeadlineMs?: number;
+  /** Learn persistence (a finding with its context, `memory`) - tests inject an in-memory port. */
+  learnings?: LearningRepo;
   /** Documents of a review run - tests inject a fixed answer. */
   projectContext?: RunDocumentResolver;
+  /** GitHub as the CI export and ingest use it - tests inject a fake. */
+  ciGitHub?: CiGitHub;
+  /** The bundled agent-runner - tests inject a fixed text. */
+  runnerBundle?: RunnerBundle;
+  /** CI installations and runs - tests inject an in-memory port. */
+  ciRepo?: CiRepo;
 }
 
 export class Container {
@@ -186,6 +219,10 @@ export class Container {
   private _onboardingTours?: OnboardingTourRepo;
   private _projectContextRepo?: ProjectContextRepo;
   private _evalRepo?: EvalRepo;
+  private _multiAgent?: MultiAgentRepo;
+  private _multiRuns?: MultiRunCoordinator;
+  private _learnings?: LearningRepo;
+  private _ciRepo?: CiRepo;
   private _projectContext?: ProjectContextService;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
@@ -319,6 +356,42 @@ export class Container {
     return (this._evalRepo ??= new EvalRepository(this.db));
   }
 
+  /** Parent runs, estimates and reading of the multi-agent review. */
+  get multiAgent(): MultiAgentRepo {
+    if (this.overrides.multiAgent) return this.overrides.multiAgent;
+    return (this._multiAgent ??= new MultiAgentRepository(this.db));
+  }
+
+  /** A finding with its context and the learnings made from findings (`memory`). */
+  get learnings(): LearningRepo {
+    if (this.overrides.learnings) return this.overrides.learnings;
+    return (this._learnings ??= new LearningRepository(this.db));
+  }
+
+  /** The open runs of multi-agent reviews. One per app: Stop must find what a start registered. */
+  get multiRuns(): MultiRunCoordinator {
+    if (!this._multiRuns) {
+      const runs = new ReviewRepository(this.db);
+      this._multiRuns = new MultiRunCoordinator({
+        source: new MultiReviewSource({
+          reviews: runs,
+          agents: this.agentsRepo,
+          runner: new ReviewRunExecutor(this, runs, this.agentsRepo),
+        }),
+        runs,
+        runBus: this.runBus,
+        deadlineMs: this.overrides.multiRunDeadlineMs ?? MULTI_RUN_DEADLINE_MS,
+      });
+    }
+    return this._multiRuns;
+  }
+
+  /** CI installations and the runs read back from GitHub. */
+  get ciRepo(): CiRepo {
+    if (this.overrides.ciRepo) return this.overrides.ciRepo;
+    return (this._ciRepo ??= new CiRepository(this.db));
+  }
+
   /** The documents of a review run (project context). One service serves the routes and the runs. */
   get projectContext(): RunDocumentResolver {
     if (this.overrides.projectContext) return this.overrides.projectContext;
@@ -408,6 +481,16 @@ export class Container {
   async github(): Promise<GitHubClient> {
     if (this.overrides.github) return this.overrides.github;
     return this.octokitClient();
+  }
+
+  /** GitHub for the CI module: the same Octokit client. Throws `ConfigError` without a token. */
+  async ciGitHub(): Promise<CiGitHub> {
+    if (this.overrides.ciGitHub) return this.overrides.ciGitHub;
+    return this.octokitClient();
+  }
+
+  get runnerBundle(): RunnerBundle {
+    return this.overrides.runnerBundle ?? new FileRunnerBundle();
   }
 
   /**

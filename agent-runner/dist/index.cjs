@@ -18804,7 +18804,9 @@ var RunSummary = import_zod5.z.object({
   blockers: import_zod5.z.number().int().nullable(),
   // Run cost in USD, fixed at completion; null while running/failed/cancelled, for runs that
   // predate the column, and for models without a known price.
-  cost_usd: import_zod5.z.number().nullable()
+  cost_usd: import_zod5.z.number().nullable(),
+  // The multi-agent run this run is a part of; null for runs without a parent.
+  multi_agent_run_id: import_zod5.z.string().nullable()
 });
 
 // ../server/src/vendor/shared/contracts/platform.ts
@@ -19464,41 +19466,74 @@ var HookScanResult = import_zod10.z.object({
 // ../server/src/vendor/shared/contracts/observability.ts
 init_define_DEPENDENCIES();
 var import_zod11 = __toESM(require_zod(), 1);
+var MULTI_AGENT_MAX = 8;
+var MultiAgentRunStart = import_zod11.z.object({
+  agent_ids: import_zod11.z.array(import_zod11.z.string().uuid()).min(1).max(MULTI_AGENT_MAX).refine((ids) => new Set(ids).size === ids.length, "agent_ids must be different")
+});
+var MultiAgentRunStarted = import_zod11.z.object({
+  id: import_zod11.z.string(),
+  pr_id: import_zod11.z.string(),
+  runs: import_zod11.z.array(import_zod11.z.object({ run_id: import_zod11.z.string(), agent_id: import_zod11.z.string(), agent_name: import_zod11.z.string() }))
+});
+var AgentRunEstimate = import_zod11.z.object({
+  agent_id: import_zod11.z.string(),
+  duration_ms: import_zod11.z.number().nullable(),
+  cost_usd: import_zod11.z.number().nullable(),
+  runs_used: import_zod11.z.number().int()
+});
 var AgentColumnFinding = import_zod11.z.object({
   id: import_zod11.z.string(),
+  review_id: import_zod11.z.string(),
   severity: Severity,
   category: import_zod11.z.string(),
   title: import_zod11.z.string(),
   file: import_zod11.z.string(),
   start_line: import_zod11.z.number().int(),
-  kind: import_zod11.z.string().nullish()
+  end_line: import_zod11.z.number().int(),
+  rationale: import_zod11.z.string(),
+  suggestion: import_zod11.z.string().nullish(),
+  confidence: import_zod11.z.number(),
+  kind: import_zod11.z.string().nullish(),
+  accepted_at: import_zod11.z.string().nullable(),
+  dismissed_at: import_zod11.z.string().nullable(),
+  /** A learning made from this finding exists. */
+  learned: import_zod11.z.boolean()
 });
 var AgentColumn = import_zod11.z.object({
   run_id: import_zod11.z.string(),
-  agent_id: import_zod11.z.string(),
-  agent_name: import_zod11.z.string(),
+  /** Null: the agent was deleted. */
+  agent_id: import_zod11.z.string().nullable(),
+  agent_name: import_zod11.z.string().nullable(),
   provider: import_zod11.z.string().nullable(),
   model: import_zod11.z.string().nullable(),
-  status: import_zod11.z.enum(["done", "failed", "running"]),
+  status: import_zod11.z.enum(["running", "done", "failed", "cancelled"]),
+  /** Only of a running column; known from the running process, not stored. */
+  phase: import_zod11.z.enum(["preparing", "reviewing"]).nullable(),
   verdict: import_zod11.z.string().nullable(),
   score: import_zod11.z.number().int().nullable(),
   summary: import_zod11.z.string().nullable(),
   duration_ms: import_zod11.z.number().int().nullable(),
   cost_usd: import_zod11.z.number().nullable(),
-  findings: import_zod11.z.array(AgentColumnFinding)
+  error: import_zod11.z.string().nullable(),
+  grounding: import_zod11.z.string().nullable(),
+  /** Null: there is no result (not done, or the review was deleted). */
+  findings: import_zod11.z.array(AgentColumnFinding).nullable()
 });
-var ConflictTake = import_zod11.z.object({
-  agent_id: import_zod11.z.string(),
-  persona: import_zod11.z.string(),
-  /** Severity if the agent flagged it, or 'ignored' when it did not. */
-  verdict: import_zod11.z.union([Severity, import_zod11.z.literal("ignored")]),
-  note: import_zod11.z.string()
+var LocationTake = import_zod11.z.object({
+  run_id: import_zod11.z.string(),
+  agent_name: import_zod11.z.string().nullable(),
+  state: import_zod11.z.enum(["flagged", "did_not_flag", "no_result", "running"]),
+  severity: Severity.nullable(),
+  finding_ids: import_zod11.z.array(import_zod11.z.string())
 });
-var Conflict = import_zod11.z.object({
+var Location = import_zod11.z.object({
   file: import_zod11.z.string(),
-  line: import_zod11.z.number().int(),
+  start_line: import_zod11.z.number().int(),
+  end_line: import_zod11.z.number().int(),
   title: import_zod11.z.string(),
-  takes: import_zod11.z.array(ConflictTake)
+  is_conflict: import_zod11.z.boolean(),
+  groups: import_zod11.z.array(import_zod11.z.object({ finding_ids: import_zod11.z.array(import_zod11.z.string()) })),
+  takes: import_zod11.z.array(LocationTake)
 });
 var MultiAgentRun = import_zod11.z.object({
   id: import_zod11.z.string(),
@@ -19506,10 +19541,27 @@ var MultiAgentRun = import_zod11.z.object({
   pr_number: import_zod11.z.number().int().nullish(),
   ran_at: import_zod11.z.string(),
   agent_count: import_zod11.z.number().int(),
-  total_duration_ms: import_zod11.z.number().int(),
+  status: import_zod11.z.enum(["running", "finished"]),
+  head_sha: import_zod11.z.string(),
+  head_changed: import_zod11.z.boolean(),
+  /** Null until the run is finished. */
+  total_duration_ms: import_zod11.z.number().int().nullable(),
   total_cost_usd: import_zod11.z.number().nullable(),
+  /** False when the cost of any finished agent run is unknown. */
+  cost_complete: import_zod11.z.boolean(),
   columns: import_zod11.z.array(AgentColumn),
-  conflicts: import_zod11.z.array(Conflict)
+  locations: import_zod11.z.array(Location)
+});
+var MultiAgentRunSummary = MultiAgentRun.pick({
+  id: true,
+  pr_id: true,
+  pr_number: true,
+  ran_at: true,
+  status: true,
+  agent_count: true,
+  total_duration_ms: true,
+  total_cost_usd: true,
+  cost_complete: true
 });
 var StatPoint = import_zod11.z.object({ label: import_zod11.z.string(), value: import_zod11.z.number() });
 var AgentStats = import_zod11.z.object({

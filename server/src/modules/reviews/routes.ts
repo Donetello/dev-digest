@@ -9,7 +9,8 @@ import { IntentService } from './intent-service.js';
 import { SmartDiffService } from './smart-diff-service.js';
 import { RunResultService } from './run-result-service.js';
 import { BriefService } from './brief-service.js';
-import { PrBriefStarted, PrBriefState, RunResultResponse, RunReviewBody, toPrIntentDto, toRunResultDto, toSmartDiffDto } from './schemas.js';
+import { LearnService } from './learn-service.js';
+import { LearnFindingResponse, PrBriefStarted, PrBriefState, RunResultResponse, RunReviewBody, toLearnDto, toPrIntentDto, toRunResultDto, toSmartDiffDto } from './schemas.js';
 import { getRunStatus } from './repository/run-status.repo.js';
 
 /**
@@ -25,6 +26,7 @@ import { getRunStatus } from './repository/run-status.repo.js';
  *   POST   /pulls/:id/brief                            → 202 { status: 'generating' }; no body; 5 per minute
  *   GET    /pulls/:id/smart-diff                       → the PR's files grouped by role + finding lines; no model
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
+ *   POST   /findings/:id/learn                         → keep the finding as a learning (once); no model
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
 export default async function reviewsRoutes(appBase: FastifyInstance) {
@@ -35,6 +37,7 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
   const briefs = new BriefService(container, intents, app.log);
   const smartDiffs = new SmartDiffService(container);
   const runResults = new RunResultService(container);
+  const learner = new LearnService(container);
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
@@ -266,4 +269,13 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       return result;
     });
   }
+
+  app.post(
+    '/findings/:id/learn',
+    { schema: { params: IdParams, response: { 200: LearnFindingResponse } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return toLearnDto(await learner.learn(workspaceId, req.params.id));
+    },
+  );
 }

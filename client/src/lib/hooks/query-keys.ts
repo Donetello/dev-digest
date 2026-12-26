@@ -64,6 +64,16 @@ export const queryKeys = {
   // ---- onboarding tour ----
   onboardingTour: (repoId: Id) => ["onboarding-tour", repoId] as const,
 
+  // ---- multi-agent review ----
+  runEstimates: () => ["run-estimates"] as const,
+  /** The runs of one repository, of all its PRs (`prId` null) or of one. */
+  multiAgentRuns: (repoId: Id, prId: Id) => ["multi-agent-runs", repoId, prId ?? null] as const,
+  /** Prefix of every run list. */
+  multiAgentRunsAll: () => ["multi-agent-runs"] as const,
+  multiAgentRun: (id: Id) => ["multi-agent-run", id] as const,
+  /** Prefix of every run's results. */
+  multiAgentRunAll: () => ["multi-agent-run"] as const,
+
   // ---- repo-intel ----
   repoIntelState: (repoId: Id) => ["repo-intel-state", repoId] as const,
 
@@ -79,4 +89,12 @@ export const queryKeys = {
   evalRun: (id: Id) => ["eval-run", id] as const,
   evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
   evalDashboard: () => ["eval-dashboard"] as const,
+
+  // ---- export to CI ----
+  ciPreview: (agentId: Id, repoId: Id, settings: unknown) => ["ci-preview", agentId, repoId, settings] as const,
+  agentCi: (agentId: Id) => ["agent-ci", agentId] as const,
+  /** Prefix of every agent's installations and CI history. */
+  agentCiAll: () => ["agent-ci"] as const,
+  ciRuns: () => ["ci-runs"] as const,
+  ciRefresh: () => ["ci-refresh"] as const,
 };

@@ -2,17 +2,6 @@
 import type { IconName } from "@devdigest/ui";
 import type { Verdict } from "@devdigest/shared";
 
-/** Severity → CSS colour token (FindingCard accent, trace drawer badge). */
-export const SEV_COLOR: Record<string, string> = {
-  CRITICAL: "var(--crit)",
-  WARNING: "var(--warn)",
-  SUGGESTION: "var(--sugg)",
-  INFO: "var(--info)",
-};
-
-/** Fallback colour for an unknown severity. */
-export const SEV_COLOR_FALLBACK = "var(--text-muted)";
-
 /** Per-verdict visual meta. `labelKey` resolves under the `verdict` namespace. */
 export const VERDICT_META: Record<
   Verdict,
@@ -41,6 +30,9 @@ export const TAB_ALIASES: Record<string, string> = { runs: TAB_RUNS };
 /** Score thresholds for the run-card score colour (design: ≥75 ok, ≥50 warn, else crit). */
 export const SCORE_OK_MIN = 75;
 export const SCORE_WARN_MIN = 50;
+
+/** The most agent runs whose live log is shown at once (each holds one open stream). */
+export const MAX_LIVE_LOGS = 4;
 
 /** Colour for a run that has no (or an unknown) verdict. */
 export const VERDICT_COLOR_FALLBACK = "var(--text-muted)";

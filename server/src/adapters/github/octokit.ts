@@ -15,7 +15,7 @@ import type {
 import { extractClosingIssueRefs } from '@devdigest/reviewer-core';
 import { withRetry, TimeoutError, type RetryOptions } from '../../platform/resilience.js';
 import { AppError, ExternalServiceError } from '../../platform/errors.js';
-import type { ClosingIssueReader } from '../../platform/ports.js';
+import type { CiArtifactRef, CiGitHub, CiWorkflowRun, ClosingIssueReader } from '../../platform/ports.js';
 
 /** Deadline for one HTTP request to GitHub. */
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -82,6 +82,11 @@ interface ClosingIssuesResponse {
   } | null;
 }
 
+/** A failed `read`/`write` whose GitHub status was 404. */
+function isNotFound(err: unknown): boolean {
+  return err instanceof ExternalServiceError && statusOf(err.details) === 404;
+}
+
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
   if (state === 'closed') return 'closed';
@@ -123,7 +128,7 @@ function warnTruncated(info: TruncationInfo): void {
  * - lists are paginated up to `maxListItems`, and a short list is reported;
  * - failures surface as ExternalServiceError (status + GitHub's message, no token).
  */
-export class OctokitGitHubClient implements GitHubClient, ClosingIssueReader {
+export class OctokitGitHubClient implements GitHubClient, ClosingIssueReader, CiGitHub {
   private octokit: Octokit;
   private token: string;
   private timeoutMs: number;
@@ -466,6 +471,102 @@ export class OctokitGitHubClient implements GitHubClient, ClosingIssueReader {
     return res.data.login;
   }
 
+  // ---- CI (Actions) reads ---------------------------------------------------
+
+  async repoSecretStatus(repo: RepoRef, name: string): Promise<'set' | 'not_set' | 'unknown'> {
+    try {
+      // Returns the secret's name and dates only; GitHub never returns its value.
+      await this.read('get repository secret', (signal) =>
+        this.octokit.rest.actions.getRepoSecret({
+          owner: repo.owner,
+          repo: repo.name,
+          secret_name: name,
+          request: { signal },
+        }),
+      );
+      return 'set';
+    } catch (err) {
+      return isNotFound(err) ? 'not_set' : 'unknown';
+    }
+  }
+
+  async listWorkflowRuns(repo: RepoRef, workflowFile: string, limit: number): Promise<CiWorkflowRun[]> {
+    try {
+      const res = await this.read('list workflow runs', (signal) =>
+        this.octokit.rest.actions.listWorkflowRuns({
+          owner: repo.owner,
+          repo: repo.name,
+          workflow_id: workflowFile,
+          event: 'pull_request',
+          status: 'completed',
+          per_page: limit,
+          request: { signal },
+        }),
+      );
+      return res.data.workflow_runs.map((run) => ({
+        id: String(run.id),
+        attempt: run.run_attempt ?? 1,
+        event: run.event,
+        path: run.path.split('@')[0]!,
+        headSha: run.head_sha,
+        repositoryId: run.repository.id,
+        htmlUrl: run.html_url,
+        // `created_at` stays the same on a re-run.
+        createdAt: run.run_started_at ?? run.created_at,
+        pullNumbers: (run.pull_requests ?? []).map((pr) => pr.number),
+      }));
+    } catch (err) {
+      // The workflow file is not in the repository (yet).
+      if (isNotFound(err)) return [];
+      throw err;
+    }
+  }
+
+  async listArtifacts(repo: RepoRef, runId: string): Promise<CiArtifactRef[]> {
+    const res = await this.read('list run artifacts', (signal) =>
+      this.octokit.rest.actions.listWorkflowRunArtifacts({
+        owner: repo.owner,
+        repo: repo.name,
+        run_id: Number(runId),
+        per_page: PAGE_SIZE,
+        request: { signal },
+      }),
+    );
+    return res.data.artifacts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      sizeBytes: a.size_in_bytes,
+      digest: (a as { digest?: string | null }).digest ?? null,
+      expired: a.expired,
+      createdAt: a.created_at ?? '',
+    }));
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number): Promise<Buffer> {
+    const res = await this.read('download artifact', (signal) =>
+      this.octokit.rest.actions.downloadArtifact({
+        owner: repo.owner,
+        repo: repo.name,
+        artifact_id: artifactId,
+        archive_format: 'zip',
+        request: { signal },
+      }),
+    );
+    return Buffer.from(res.data as ArrayBuffer);
+  }
+
+  async pullNumbersForCommit(repo: RepoRef, sha: string): Promise<number[]> {
+    const res = await this.read('list pull requests of a commit', (signal) =>
+      this.octokit.rest.repos.listPullRequestsAssociatedWithCommit({
+        owner: repo.owner,
+        repo: repo.name,
+        commit_sha: sha,
+        request: { signal },
+      }),
+    );
+    return res.data.map((pr) => pr.number);
+  }
+
   // ---- writes (never retried) ---------------------------------------------
 
   async postReview(
@@ -543,22 +644,25 @@ export class OctokitGitHubClient implements GitHubClient, ClosingIssueReader {
 
   async commitFiles(
     repo: RepoRef,
-    payload: CommitFilesPayload,
+    payload: CommitFilesPayload & { fresh?: boolean },
   ): Promise<{ branch: string }> {
     const owner = repo.owner;
     const name = repo.name;
     const g = this.octokit.rest.git;
 
-    // Parent commit: the target branch if it already exists, else the base.
-    let parentSha: string;
+    // Parent commit: the target branch if it already exists (unless `fresh`), else the base.
+    let parentSha: string | undefined;
     let branchExists = false;
     try {
       const ref = await this.read('get branch ref', (signal) =>
         g.getRef({ owner, repo: name, ref: `heads/${payload.branch}`, request: { signal } }),
       );
-      parentSha = ref.data.object.sha;
+      if (!payload.fresh) parentSha = ref.data.object.sha;
       branchExists = true;
     } catch {
+      // No such branch yet.
+    }
+    if (parentSha === undefined) {
       const baseRef = await this.read('get base ref', (signal) =>
         g.getRef({ owner, repo: name, ref: `heads/${payload.base}`, request: { signal } }),
       );
@@ -566,8 +670,9 @@ export class OctokitGitHubClient implements GitHubClient, ClosingIssueReader {
     }
 
     // New tree layered on the parent's tree (so unrelated files are kept).
+    const parent = parentSha;
     const parentCommit = await this.read('get parent commit', (signal) =>
-      g.getCommit({ owner, repo: name, commit_sha: parentSha, request: { signal } }),
+      g.getCommit({ owner, repo: name, commit_sha: parent, request: { signal } }),
     );
     const tree = await this.write('create tree', (signal) =>
       g.createTree({
